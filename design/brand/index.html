@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>守伴 · 品牌与动效规范（Logo / 3D 登录场景 / 加载动效 / 守夜屏保）</title>
+<link rel="icon" type="image/svg+xml" href="../assets/logo/guardcare-mark.svg">
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* ---------- 页面外壳 ---------- */
+  .bg-hero{background:var(--ink);color:#F2F6F3;position:relative;overflow:hidden}
+  .bg-hero::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 70% at 82% 0%,rgb(31 143 122 / .34),transparent 62%),radial-gradient(46% 56% at 12% 100%,rgb(231 165 60 / .14),transparent 64%);pointer-events:none}
+  .bg-hero .in{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:26px 28px 46px}
+  .bg-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .bg-back{font-size:12.5px;font-weight:700;color:#C5D5CF;text-decoration:none;border:1px solid rgb(255 255 255 / .18);border-radius:8px;padding:7px 12px}
+  .bg-back:hover{background:rgb(255 255 255 / .06)}
+  .bg-hero h1{margin-top:40px;font-size:clamp(32px,4.6vw,56px);line-height:1.12;letter-spacing:-.02em;font-weight:800}
+  .bg-hero h1 em{font-style:normal;color:var(--amber)}
+  .bg-hero p{margin-top:16px;max-width:64ch;color:#B9CCC5;font-size:14px;line-height:1.85}
+  .bg-hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+  .bg-hero .chips span{border:1px solid rgb(255 255 255 / .18);background:rgb(255 255 255 / .04);border-radius:4px;padding:5px 10px;font-size:12px;color:#D8E4DF}
+  .bg-hero .chips b{color:#fff;font-weight:600}
+  .bg-anchors{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
+  .bg-anchors a{font-size:12.5px;font-weight:700;text-decoration:none;color:#F2F6F3;border:1px solid rgb(255 255 255 / .2);border-radius:999px;padding:7px 14px;transition:background .15s,border-color .15s}
+  .bg-anchors a:hover{background:rgb(231 165 60 / .16);border-color:rgb(231 165 60 / .6);color:#FFE2B0}
+
+  .bg-main{max-width:1180px;margin:0 auto;padding:34px 28px 64px}
+  .bg-sec{margin-top:44px;scroll-margin-top:18px}
+  .bg-sec:first-child{margin-top:0}
+  .bg-sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:16px}
+  .bg-sec-head h2{font-size:24px;font-weight:800;line-height:1.25;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .bg-sec-head h2::before{content:"";width:4px;height:18px;border-radius:1px;background:var(--amber)}
+  .bg-sec-head p{font-size:12.5px;color:var(--muted);max-width:62ch;line-height:1.75}
+  .bg-kicker{font-family:var(--font-num);font-size:11px;letter-spacing:.14em;color:var(--teal);font-weight:600;margin-bottom:4px}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+  .card.dark{background:var(--ink);border-color:var(--ink);color:#F2F6F3}
+  .card h3{font-size:14px;font-weight:800;margin-bottom:10px}
+  .card h3 small{font-family:var(--font-num);font-size:10.5px;letter-spacing:.12em;color:var(--faint);font-weight:600;margin-left:6px}
+  .card.dark h3 small{color:#9FB8AF}
+  .card ul{display:flex;flex-direction:column;gap:8px}
+  .card li{font-size:12.5px;line-height:1.7;color:var(--muted);padding-left:13px;position:relative}
+  .card li::before{content:"";position:absolute;left:0;top:.68em;width:5px;height:5px;border-radius:1px;background:var(--teal)}
+  .card.dark li{color:#B9CCC5}
+  .card.dark li::before{background:var(--amber)}
+  .card li b{color:var(--ink)}
+  .card.dark li b{color:#F2F6F3}
+  .num{font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+
+  /* ---------- 品牌标展示 ---------- */
+  .logo-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+  .logo-stage{display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding:28px 26px}
+  .logo-stage .big{width:132px;height:132px;filter:drop-shadow(0 18px 30px rgb(10 74 64 / .26))}
+  .logo-stage .lock{display:flex;flex-direction:column;gap:6px}
+  .logo-stage .lock b{font-size:44px;line-height:1;font-weight:800;letter-spacing:.08em;color:var(--ink)}
+  .logo-stage .lock small{font-family:var(--font-num);font-size:13px;letter-spacing:.34em;font-weight:600;color:var(--muted)}
+  .logo-stage.dark .lock b{color:#F3F7F4}
+  .logo-stage.dark .lock small{color:#9FB8AF}
+  .logo-stage .mark-bare{width:112px;height:112px;filter:drop-shadow(0 16px 26px rgb(0 0 0 / .4))}
+  .size-row{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:18px 20px}
+  .size-row figure{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .size-row figcaption{font-family:var(--font-num);font-size:10.5px;color:var(--faint);letter-spacing:.04em}
+  .variant-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+  .variant{display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
+  .variant.dark{background:var(--ink);border-color:var(--ink)}
+  .variant .ico-wrap{height:64px;display:grid;place-items:center}
+  .variant svg{width:64px;height:64px}
+  .variant svg.lockup-svg{width:112px;height:29px}
+  .variant .mono{color:var(--teal)}
+  .variant b{font-size:13px;font-weight:800}
+  .variant small{font-size:11px;color:var(--muted);line-height:1.6}
+  .variant.dark b{color:#F3F7F4}
+  .variant.dark small{color:#9FB8AF}
+  .variant code{font-family:var(--font-num);font-size:10px;color:var(--faint);letter-spacing:.02em}
+  .variant.dark code{color:#7E978E}
+  .meaning{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  .mean{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--surface);position:relative;overflow:hidden}
+  .mean .sw{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;margin-bottom:10px}
+  .mean b{display:block;font-size:13px;font-weight:800}
+  .mean span{display:block;font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:4px}
+  .mean i{position:absolute;right:-18px;top:-18px;width:66px;height:66px;border-radius:50%;opacity:.1;background:var(--teal)}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .rules-list{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
+  .rules-list div{font-size:12.5px;line-height:1.7;color:var(--muted);padding-left:13px;position:relative}
+  .rules-list div::before{content:"";position:absolute;left:0;top:.68em;width:5px;height:5px;border-radius:1px;background:var(--amber)}
+  .rules-list b{color:var(--ink)}
+  .path-list{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .path-list code{font-family:var(--font-num);font-size:11.5px;color:var(--teal);background:var(--teal-50);border-radius:6px;padding:3px 8px;max-width:100%;overflow-wrap:anywhere}
+  .card li code,.card li .num{overflow-wrap:anywhere}
+  .two-col>*,.logo-grid>*,.scene-grid>*,.ss-grid>*{min-width:0}
+
+  /* ---------- 登录 3D 场景静态示意 ---------- */
+  .scene-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:12px}
+  .scene-preview{position:relative;height:330px;border-radius:16px;overflow:hidden;background:linear-gradient(165deg,#10231e 0%,#0b1815 58%,#08120f 100%);border:1px solid var(--ink)}
+  .scene-preview::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(1.6px 1.6px at 14% 18%,rgb(243 247 244 / .8),transparent 100%),
+    radial-gradient(1.6px 1.6px at 76% 12%,rgb(231 165 60 / .85),transparent 100%),
+    radial-gradient(1.8px 1.8px at 88% 42%,rgb(207 233 223 / .7),transparent 100%),
+    radial-gradient(1.4px 1.4px at 26% 44%,rgb(207 233 223 / .55),transparent 100%),
+    radial-gradient(1.6px 1.6px at 64% 22%,rgb(243 247 244 / .6),transparent 100%),
+    radial-gradient(1.4px 1.4px at 40% 8%,rgb(231 165 60 / .5),transparent 100%);
+    animation:gcStarTwinkle 4.8s ease-in-out infinite alternate}
+  .scene-preview svg{position:absolute;inset:0;width:100%;height:100%}
+  .scene-cap{position:absolute;left:16px;top:14px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:#CFE3DC;letter-spacing:.08em;z-index:2}
+  .scene-cap i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgb(231 165 60 / .18);animation:gcWakeBreathe 2.4s ease-in-out infinite}
+  .scene-note{position:absolute;left:16px;bottom:12px;font-size:10.5px;color:#7E978E;letter-spacing:.04em;z-index:2}
+  .lamp-halo{animation:gcLampHalo 2.8s ease-in-out infinite;transform-origin:240px 190px}
+  .lamp-core{animation:gcLampCore 2.8s ease-in-out infinite;transform-origin:240px 190px}
+  .orbit-dash{stroke-dasharray:5 9;animation:gcDashMove 3.2s linear infinite}
+  @keyframes gcStarTwinkle{from{opacity:.55}to{opacity:1}}
+  @keyframes gcWakeBreathe{0%,100%{opacity:.6}50%{opacity:1}}
+  @keyframes gcLampHalo{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:.95;transform:scale(1.08)}}
+  @keyframes gcLampCore{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+  @keyframes gcDashMove{to{stroke-dashoffset:-56}}
+  .spec-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+  .spec-table th{text-align:left;font-size:11px;letter-spacing:.06em;color:var(--faint);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--line)}
+  .spec-table td{padding:8px 10px;border-bottom:1px dashed var(--line);color:var(--muted);line-height:1.65;vertical-align:top;overflow-wrap:anywhere}
+  .spec-table tr:last-child td{border-bottom:0}
+  .spec-table td:first-child{color:var(--ink);font-weight:700;width:7.6em;word-break:break-word}
+  .spec-table code{font-family:var(--font-num);font-size:11px;color:var(--teal);background:var(--teal-50);border-radius:5px;padding:1px 6px}
+
+  /* ---------- 加载动效（与 motion.css 同款动画） ---------- */
+  .loader-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .loader-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px;min-height:236px}
+  .loader-card .lc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .loader-card .lc-head b{font-size:13px;font-weight:800}
+  .loader-card .lc-head span{font-family:var(--font-num);font-size:10.5px;letter-spacing:.08em;color:var(--faint)}
+  .loader-card .lc-stage{flex:1;display:grid;place-items:center;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line);padding:14px;min-height:150px}
+  .loader-card .lc-desc{font-size:11.5px;color:var(--muted);line-height:1.65}
+  .loader-card .lc-desc code{font-family:var(--font-num);font-size:10.5px;color:var(--teal)}
+
+  .gl{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+  .gl-visual{position:relative;width:78px;height:78px;display:grid;place-items:center}
+  .gl-halo{position:absolute;inset:2px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .42),rgb(231 165 60 / 0) 68%);animation:gcLampHalo2 2.6s ease-in-out infinite}
+  .gl-orbit{position:absolute;inset:0;border-radius:50%;border:1.5px dashed rgb(14 107 92 / .36);animation:gcOrbit 16s linear infinite}
+  .gl-orbit::before{content:"";position:absolute;top:-3.5px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px rgb(231 165 60 / .85)}
+  .gl-mark{position:relative;z-index:1;animation:gcBreathe 2.6s ease-in-out infinite;filter:drop-shadow(0 8px 16px rgb(10 74 64 / .28))}
+  .gl-mark svg{width:48px;height:48px;display:block}
+  .gl-label{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.3}
+  .gl-sub{font-size:11.5px;color:var(--muted);margin-top:3px;letter-spacing:.04em}
+  .gl-track{position:relative;width:170px;height:4px;border-radius:99px;background:rgb(14 107 92 / .12);overflow:hidden}
+  .gl-track i{position:absolute;top:0;bottom:0;left:-44%;width:42%;border-radius:99px;background:linear-gradient(90deg,var(--teal),#2FA890 48%,var(--amber));animation:gcTrack 1.3s cubic-bezier(.45,.05,.35,1) infinite}
+  .gl-track.det i{left:0;width:64%;animation:none}
+  @keyframes gcLampHalo2{0%,100%{opacity:.4;transform:scale(.84)}50%{opacity:.85;transform:scale(1.1)}}
+  @keyframes gcOrbit{to{transform:rotate(360deg)}}
+  @keyframes gcBreathe{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.055) translateY(-2px)}}
+  @keyframes gcTrack{0%{left:-44%}100%{left:100%}}
+
+  .spinner-demo{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px}
+  .spinner-demo svg{width:20px;height:20px;animation:gcSpin .95s linear infinite}
+  @keyframes gcSpin{to{transform:rotate(360deg)}}
+
+  .page-demo{width:100%;height:150px;border-radius:12px;background:radial-gradient(circle at 20% 16%,#DCEFE8 0%,transparent 46%),radial-gradient(circle at 82% 84%,rgb(231 165 60 / .16) 0%,transparent 44%),var(--wall);display:grid;place-items:center;overflow:hidden}
+  .page-demo .gl{transform:scale(.82)}
+
+  .overlay-demo{position:relative;width:100%;height:150px;border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--line)}
+  .overlay-demo .rows{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;gap:9px}
+  .overlay-demo .rows i{display:block;height:11px;border-radius:4px;background:#E7EDE8}
+  .overlay-demo .rows i:nth-child(1){width:52%;background:#D6E7E0}
+  .overlay-demo .rows i:nth-child(3){width:84%}
+  .overlay-demo .rows i:nth-child(4){width:68%}
+  .overlay-demo .rows i:nth-child(6){width:76%}
+  .overlay-demo .veil{position:absolute;inset:0;display:grid;place-items:center;background:rgb(239 242 237 / .72);backdrop-filter:blur(2.5px)}
+  .overlay-demo .veil .gl{transform:scale(.74)}
+  .overlay-demo .veil .gl-track{display:none}
+
+  .rprog-demo{width:100%;display:flex;flex-direction:column;gap:12px;align-items:center}
+  .rprog-frame{position:relative;width:100%;height:84px;border-radius:10px;border:1px solid var(--line);background:var(--wall);overflow:hidden}
+  .rprog-frame .bar{position:absolute;left:0;top:0;height:3px;width:0;background:linear-gradient(90deg,var(--teal),#2FA890 55%,var(--amber));box-shadow:0 0 10px rgb(231 165 60 / .55);opacity:0}
+  .rprog-frame.run .bar{animation:gcRouteProg 1.5s cubic-bezier(.3,.7,.3,1) forwards}
+  .rprog-frame .mock{position:absolute;left:14px;right:14px;top:22px;display:flex;gap:8px}
+  .rprog-frame .mock i{flex:1;height:44px;border-radius:7px;background:#fff;border:1px solid var(--line)}
+  @keyframes gcRouteProg{0%{width:0;opacity:1}18%{width:22%;opacity:1}58%{width:68%;opacity:1}82%{width:100%;opacity:1}100%{width:100%;opacity:0}}
+
+  .btn-demo{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:#fff;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--ink)}
+  .btn-demo:hover{border-color:var(--teal);color:var(--teal)}
+
+  /* ---------- 守夜屏保 ---------- */
+  .ss-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:12px;align-items:stretch}
+  .ss-preview{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--ink);background:radial-gradient(120% 90% at 50% -12%,#16453C 0%,#0D221D 46%,#07110E 100%);min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#EEF5F1;padding:26px 18px 20px}
+  .ss-preview::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,rgb(231 165 60 / .16),transparent 46%);pointer-events:none}
+  .ss-preview .pv-stars{position:absolute;inset:0;background:
+    radial-gradient(1.4px 1.4px at 12% 22%,rgb(207 233 223 / .8),transparent 100%),
+    radial-gradient(1.6px 1.6px at 78% 16%,rgb(242 182 90 / .9),transparent 100%),
+    radial-gradient(1.4px 1.4px at 88% 62%,rgb(207 233 223 / .6),transparent 100%),
+    radial-gradient(1.6px 1.6px at 22% 74%,rgb(207 233 223 / .55),transparent 100%),
+    radial-gradient(1.4px 1.4px at 62% 82%,rgb(242 182 90 / .6),transparent 100%),
+    radial-gradient(1.4px 1.4px at 42% 10%,rgb(207 233 223 / .5),transparent 100%),
+    radial-gradient(1.4px 1.4px at 94% 34%,rgb(207 233 223 / .5),transparent 100%)}
+  .ss-preview .pv-mark{width:54px;height:54px;position:relative;z-index:1;filter:drop-shadow(0 10px 22px rgb(0 0 0 / .45));animation:gcBreathe 3.4s ease-in-out infinite}
+  .ss-preview .pv-clock{position:relative;z-index:1;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:62px;line-height:.95;font-weight:600;letter-spacing:.02em;text-shadow:0 0 40px rgb(231 165 60 / .2)}
+  .ss-preview .pv-date{position:relative;z-index:1;font-size:12px;letter-spacing:.22em;color:#B9D1C8}
+  .ss-preview .pv-rule{width:40px;height:3px;border-radius:99px;background:var(--amber);box-shadow:0 0 14px rgb(231 165 60 / .65);margin:2px 0}
+  .ss-preview .pv-tag{position:relative;z-index:1;font-size:11.5px;letter-spacing:.2em;color:#8FB0A5}
+  .ss-preview .pv-wake{position:relative;z-index:1;margin-top:6px;display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:#CFE3DC;border:1px solid rgb(255 255 255 / .14);background:rgb(255 255 255 / .045);border-radius:99px;padding:6px 13px;animation:gcWakeBreathe 2.8s ease-in-out infinite}
+  .ss-preview .pv-foot{position:absolute;left:16px;right:16px;bottom:12px;display:flex;justify-content:space-between;gap:10px;font-size:10.5px;color:#8FB0A5;z-index:1}
+  .ss-preview .pv-foot b{color:#F2C477;font-weight:600}
+
+  /* 全屏屏保预览层 */
+  .ss{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;overflow:hidden;color:#EEF5F1;user-select:none;outline:none;background:radial-gradient(120% 90% at 50% -12%,#16453C 0%,#0D221D 46%,#07110E 100%);animation:gcSsIn .5s ease both}
+  .ss[hidden]{display:none}
+  @keyframes gcSsIn{from{opacity:0}to{opacity:1}}
+  .ss::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 44%,rgb(231 165 60 / .16),transparent 46%)}
+  .ss-aurora{position:absolute;inset:-20%;pointer-events:none;background:radial-gradient(38% 34% at 22% 28%,rgb(28 143 122 / .34),transparent 70%),radial-gradient(34% 30% at 78% 70%,rgb(231 165 60 / .16),transparent 70%),radial-gradient(30% 26% at 62% 18%,rgb(47 95 137 / .2),transparent 72%);filter:blur(10px);animation:gcAurora 20s ease-in-out infinite alternate}
+  @keyframes gcAurora{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.08)}}
+  .ss-stars{position:absolute;inset:0;pointer-events:none}
+  .ss-star{position:absolute;border-radius:50%;background:#CFE9DF;animation:gcTwinkle 4s ease-in-out infinite alternate}
+  .ss-star.amber{background:#F2B65A;box-shadow:0 0 8px rgb(242 182 90 / .75)}
+  @keyframes gcTwinkle{from{opacity:.1;transform:translateY(0) scale(.8)}to{opacity:.78;transform:translateY(-9px) scale(1.15)}}
+  .ss-main{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;padding:36px 24px 10px;min-height:0}
+  .ss-lamp{position:relative;display:grid;place-items:center;width:104px;height:104px;margin-bottom:2px}
+  .ss-lamp i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .42),rgb(231 165 60 / 0) 68%);animation:gcLampHalo 3.4s ease-in-out infinite}
+  .ss-lamp svg{position:relative;z-index:1;width:70px;height:70px;animation:gcBreathe 3.4s ease-in-out infinite;filter:drop-shadow(0 12px 26px rgb(0 0 0 / .45))}
+  .ss-clock{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:clamp(72px,13vw,140px);font-weight:600;line-height:.95;letter-spacing:.02em;text-shadow:0 0 46px rgb(231 165 60 / .2)}
+  .ss-date{font-size:clamp(13px,1.5vw,15px);letter-spacing:.22em;color:#B9D1C8}
+  .ss-rule{width:44px;height:3px;margin:4px 0 2px;border-radius:99px;background:var(--amber);box-shadow:0 0 14px rgb(231 165 60 / .65)}
+  .ss-tag{font-size:13px;letter-spacing:.2em;color:#8FB0A5}
+  .ss-wake{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:8px 16px;border-radius:99px;border:1px solid rgb(255 255 255 / .14);background:rgb(255 255 255 / .045);font-size:12.5px;color:#CFE3DC;animation:gcWakeBreathe 2.8s ease-in-out infinite}
+  .ss-foot{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;padding:0 34px 24px}
+  .ss-user{display:flex;align-items:center;gap:12px}
+  .ss-avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#2B1D05;background:linear-gradient(140deg,#F2C477,#E7A53C);box-shadow:0 0 0 2px rgb(255 255 255 / .16)}
+  .ss-user b{display:block;font-size:13.5px}
+  .ss-user small{display:block;margin-top:2px;font-size:11.5px;color:#93B0A7}
+  .ss-cd{min-width:216px}
+  .ss-cd-row{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:#A9C4BA}
+  .ss-cd-row b{color:#F2C477;font-weight:600}
+  .ss-cd-bar{margin-top:7px;height:3px;border-radius:99px;background:rgb(255 255 255 / .12);overflow:hidden}
+  .ss-cd-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#2FA890,var(--amber));transition:width 1s linear}
+  .ss-brand{font-size:11px;letter-spacing:.16em;color:#6F8C83;white-space:nowrap}
+
+  .bg-foot{border-top:1px solid var(--line);margin-top:20px}
+  .bg-foot .in{max-width:1180px;margin:0 auto;padding:18px 28px 40px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);letter-spacing:.03em}
+
+  @media (max-width:1000px){
+    .logo-grid,.scene-grid,.ss-grid,.two-col{grid-template-columns:1fr}
+    .variant-grid{grid-template-columns:repeat(2,1fr)}
+    .meaning{grid-template-columns:1fr}
+    .loader-grid{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:640px){
+    .spec-table td:first-child{white-space:normal;width:5.2em}
+    .spec-table th,.spec-table td{padding:7px 6px}
+    .loader-grid{grid-template-columns:1fr}
+    .variant-grid{grid-template-columns:1fr 1fr}
+    .rules-list{grid-template-columns:1fr}
+    .bg-hero .in,.bg-main,.bg-foot .in{padding-left:18px;padding-right:18px}
+    .ss-foot{padding:0 18px 18px}
+    .ss-brand{display:none}
+    .ss-cd{min-width:0;width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  }
+</style>
+</head>
+<body>
+<!-- 品牌标符号（同一套几何，供本页多处复用） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gcBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient>
+    <radialGradient id="gcGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient>
+    <symbol id="gc-mark" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="15" fill="url(#gcBg)"/>
+      <circle cx="32" cy="32" r="15" fill="url(#gcGlow)"/>
+      <ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/>
+      <circle cx="32" cy="32" r="6.4" fill="#E7A53C"/>
+      <circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/>
+    </symbol>
+    <symbol id="gc-mark-bare" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="16" fill="url(#gcGlow)"/>
+      <ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".74" stroke-width="2.3"/>
+      <circle cx="32" cy="32" r="6.4" fill="#E7A53C"/>
+      <circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/>
+    </symbol>
+    <symbol id="gc-mark-mono" viewBox="0 0 64 64">
+      <ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2.4"/>
+      <circle cx="32" cy="32" r="6.6" fill="currentColor"/>
+      <circle cx="45.35" cy="19.71" r="3.5" fill="currentColor"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="bg-hero">
+  <div class="in">
+    <div class="bg-top">
+      <span style="display:inline-flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.06em">
+        <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg>
+        <span style="display:flex;flex-direction:column;gap:5px;line-height:1"><b style="font-size:21px">守伴</b><small style="font-family:var(--font-num);font-size:10px;letter-spacing:.24em;color:#9FB8AF;font-weight:600">GUARDCARE</small></span>
+      </span>
+      <a class="bg-back" href="../index.html">← 返回五端总览</a>
+    </div>
+    <h1>一盏灯，一条轨，<br><em>一颗陪着它的星。</em></h1>
+    <p>守伴品牌标「同轨守夜灯」、运营工作台登录页 3D 场景「守夜穹顶」、一套加载动效「守夜灯点亮」与闲置休眠「守夜屏保」的统一规范。灯、轨道与星是同一套语言：它们同时出现在品牌标、登录页 3D 与屏保夜空里。全部资源随仓库离线可预览；真实实现见 <span class="num">apps/admin-web</span>（three.js 0.188）。</p>
+    <div class="chips">
+      <span>主标 <b>同轨守夜灯</b></span>
+      <span>松绿 <b>#0E6B5C</b></span>
+      <span>深墨 <b>#12211D</b></span>
+      <span>守夜灯 <b>#E7A53C</b></span>
+      <span>纯 SVG · 无外链</span>
+      <span>屏保 <b>180s</b> / 退出 <b>900s</b></span>
+    </div>
+    <nav class="bg-anchors" aria-label="本页导航">
+      <a href="#logo">01 品牌标</a>
+      <a href="#scene">02 登录 3D 场景</a>
+      <a href="#loaders">03 加载动效</a>
+      <a href="#screensaver">04 守夜屏保</a>
+    </nav>
+  </div>
+</header>
+
+<main class="bg-main">
+
+  <!-- ================= 01 品牌标 ================= -->
+  <section class="bg-sec" id="logo">
+    <div class="bg-sec-head">
+      <div>
+        <div class="bg-kicker">01 · LOGO · THE LAMP AND ITS ORBIT</div>
+        <h2>品牌标：同轨守夜灯</h2>
+      </div>
+      <p>不再画具象的伞或盾，把「守护」与「陪伴」收进一个 64×64 的抽象图形：中心一粒琥珀是<b>守夜灯</b>，倾斜的环是<b>守护轨</b>，轨道上的另一颗星是<b>同行星</b>。它同时是登录页 3D 场景与守夜屏保的定格——灯、轨道、星，本来就是同一套品牌语言。</p>
+    </div>
+
+    <div class="logo-grid">
+      <div class="card logo-stage">
+        <svg class="big" viewBox="0 0 64 64" aria-label="守伴 GuardCare 主标"><use href="#gc-mark"/></svg>
+        <div class="lock">
+          <b>守伴</b>
+          <small>GUARDCARE</small>
+          <span style="font-size:12px;color:var(--muted);margin-top:8px;max-width:24ch;line-height:1.7">横版主标：图形标高 = 字标中文高的 1.35 倍，字距 +0.06em；图形即「灯 + 轨 + 星」的定格。</span>
+        </div>
+      </div>
+      <div class="card dark logo-stage dark">
+        <svg class="mark-bare" viewBox="0 0 64 64" aria-label="守伴透明底标"><use href="#gc-mark-bare"/></svg>
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="lock">
+            <b>守伴</b>
+            <small>GUARDCARE OPS</small>
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:16px;color:#F3F7F4">
+            <svg width="44" height="44" viewBox="0 0 64 64" aria-label="单色标"><use href="#gc-mark-mono"/></svg>
+            <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark-mono"/></svg>
+            <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark-mono"/></svg>
+            <span style="font-size:11.5px;color:#9FB8AF;line-height:1.6">深色底：透明底标<br>或单色描边标</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card size-row" style="margin-top:12px" aria-label="多尺寸展示">
+      <figure><svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>96</figcaption></figure>
+      <figure><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>64</figcaption></figure>
+      <figure><svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>48</figcaption></figure>
+      <figure><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>32</figcaption></figure>
+      <figure><svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>24</figcaption></figure>
+      <figure><svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg><figcaption>16</figcaption></figure>
+      <span style="font-size:12px;color:var(--muted);line-height:1.7;max-width:40ch;margin-left:auto">最小 16px：16–24px 只用于 favicon / 侧栏小标，保留圆角方块底以保证识别；&lt; 16px 请勿使用。安全边距 ≥ 标高的 1/4。</span>
+    </div>
+
+    <div class="variant-grid">
+      <div class="variant">
+        <div class="ico-wrap"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg></div>
+        <b>主标 · 圆角方块</b>
+        <small>默认形态：松绿渐变底 + 守夜灯光晕 + 倾斜轨道，用于侧栏、加载器、屏保、应用图标</small>
+        <code>guardcare-mark.svg</code>
+      </div>
+      <div class="variant dark">
+        <div class="ico-wrap"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark-bare"/></svg></div>
+        <b>透明底标</b>
+        <small>深墨 / 深绿底使用：无底板，灯晕、轨道与同行星直接落在夜空与深色品牌区上</small>
+        <code>guardcare-mark-bare.svg</code>
+      </div>
+      <div class="variant">
+        <div class="ico-wrap mono"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark-mono"/></svg></div>
+        <b>单色描边标</b>
+        <small>currentColor 取色：水印、印刷、单色场景；去掉底板与光晕，保留轨道与双星</small>
+        <code>guardcare-mark-mono.svg</code>
+      </div>
+      <div class="variant">
+        <div class="ico-wrap"><svg class="lockup-svg" width="112" height="29" viewBox="0 0 248 64" aria-label="守伴 GuardCare 横版主标">
+          <use href="#gc-mark" width="64" height="64" x="0" y="0"/>
+          <text x="78" y="34" fill="#12211D" font-family="HarmonyOS Sans SC,MiSans,PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif" font-size="27" font-weight="800" letter-spacing="1.5">守伴</text>
+          <text x="79" y="52" fill="#566860" font-family="Bahnschrift,DIN Alternate,Segoe UI,sans-serif" font-size="10.5" font-weight="600" letter-spacing="3.4">GUARDCARE</text>
+        </svg></div>
+        <b>横版主标</b>
+        <small>图形 + 「守伴」+ GUARDCARE 字标，用于登录页、官网页头、文档封面</small>
+        <code>guardcare-logo.svg</code>
+      </div>
+    </div>
+
+    <div class="meaning">
+      <div class="mean"><span class="sw" style="background:#FBF0D6"><svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="15" fill="#E7A53C"/></svg></span><b>守夜灯</b><span>中心那粒琥珀：被守护的人，也是深夜里始终亮着的灯；光晕随呼吸明灭。</span><i style="background:var(--amber)"></i></div>
+      <div class="mean"><span class="sw" style="background:#0B5649"><svg width="22" height="14" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="32" rx="24" ry="11" fill="none" stroke="#F3F7F4" stroke-width="5"/></svg></span><b>守护轨</b><span>一条倾斜的环：不把人圈住，而是划定「有人在看」的范围；轨道在转，值守就没停。</span><i style="background:var(--teal-800)"></i></div>
+      <div class="mean"><span class="sw" style="background:#0E6B5C"><svg width="24" height="18" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="34" rx="22" ry="10" transform="rotate(-26 32 34)" fill="none" stroke="#CFE4DC" stroke-width="4"/><circle cx="20" cy="41" r="6" fill="#E7A53C"/><circle cx="44" cy="23" r="4" fill="#F3F7F4"/></svg></span><b>同行星</b><span>轨道上的另一颗星：同一轨道、一前一后——不是替你做主，是始终陪在旁边的守伴。</span><i></i></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3>使用规范 <small>DO &amp; DON'T</small></h3>
+        <div class="rules-list">
+          <div><b>底板渐变</b> #12806E → #0A4A40，灯晕 #E7A53C 55% → 0%</div>
+          <div><b>最小尺寸</b> 16px；&lt; 24px 只用圆角方块版</div>
+          <div><b>安全边距</b> 不小于标高的 1/4</div>
+          <div><b>深底</b> 用透明底标或单色描边标</div>
+          <div><b>禁止</b> 拉伸、旋转、换色、加描边阴影</div>
+          <div><b>禁止</b> 拆开灯 / 轨 / 星单独使用，或置于杂乱底图</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>资源与落点 <small>FILES</small></h3>
+        <div class="path-list">
+          <code>design/assets/logo/guardcare-mark.svg</code>
+          <code>design/assets/logo/guardcare-mark-bare.svg</code>
+          <code>design/assets/logo/guardcare-mark-mono.svg</code>
+          <code>design/assets/logo/guardcare-logo.svg</code>
+        </div>
+        <ul style="margin-top:12px">
+          <li><b>admin-web</b>：<span class="num">components/brand/BrandLogo.tsx</span>（BrandMark / BrandLockup）用于登录页、侧栏、加载器、守夜屏保；<span class="num">public/favicon.svg</span>。</li>
+          <li><b>website</b>：<span class="num">components/BrandMark.tsx</span> 与 <span class="num">public/favicon.svg</span> 同步替换。</li>
+          <li><b>设计稿</b>：五端 HTML 中的内联旧标已统一替换为新标。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 登录 3D 场景 ================= -->
+  <section class="bg-sec" id="scene">
+    <div class="bg-sec-head">
+      <div>
+        <div class="bg-kicker">02 · LOGIN 3D SCENE · THREE.JS</div>
+        <h2>登录页 3D 场景「守夜穹顶」</h2>
+      </div>
+      <p>运营工作台登录页左侧深墨品牌区：一把撑开的伞骨穹顶罩着一盏呼吸的琥珀守夜灯，轨道微粒与两道护盾弧缓慢环绕，星尘在远处漂移。鼠标移动时整个穹顶轻微视差倾斜，像值夜的人抬眼看了一眼门口。</p>
+    </div>
+
+    <div class="scene-grid">
+      <div class="scene-preview" aria-label="守夜穹顶静态示意">
+        <span class="scene-cap"><i></i>守夜穹顶 · 静态示意（实时 WebGL 见登录页）</span>
+        <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <radialGradient id="pvLampGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFD89A" stop-opacity=".95"/><stop offset=".38" stop-color="#E7A53C" stop-opacity=".5"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient>
+            <radialGradient id="pvDome" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#1F8F7A" stop-opacity=".5"/><stop offset="1" stop-color="#1F8F7A" stop-opacity="0"/></radialGradient>
+          </defs>
+          <ellipse cx="240" cy="140" rx="190" ry="130" fill="url(#pvDome)"/>
+          <!-- 伞骨 -->
+          <g fill="none" stroke="#A9ECDB" stroke-opacity=".28" stroke-width="1">
+            <path d="M240 58 C 205 60 168 132 160 212"/>
+            <path d="M240 58 C 220 62 200 140 198 212"/>
+            <path d="M240 58 C 232 70 226 150 224 212"/>
+            <path d="M240 58 V 212"/>
+            <path d="M240 58 C 248 70 254 150 256 212"/>
+            <path d="M240 58 C 260 62 280 140 282 212"/>
+            <path d="M240 58 C 275 60 312 132 320 212"/>
+          </g>
+          <!-- 纬线圈 -->
+          <g fill="none" stroke="#3FAE97" stroke-opacity=".3" stroke-width="1">
+            <ellipse cx="240" cy="128" rx="112" ry="20"/>
+            <ellipse cx="240" cy="170" rx="138" ry="25"/>
+          </g>
+          <!-- 伞沿（扇贝波浪） -->
+          <path d="M90 212 Q115 228 140 212 Q165 228 190 212 Q215 228 240 212 Q265 228 290 212 Q315 228 340 212 Q365 228 390 212" fill="none" stroke="#8FE6CF" stroke-opacity=".62" stroke-width="1.6"/>
+          <!-- 护盾弧 -->
+          <ellipse class="orbit-dash" cx="240" cy="190" rx="204" ry="44" fill="none" stroke="#E7A53C" stroke-opacity=".42" stroke-width="1.4" transform="rotate(-7 240 190)"/>
+          <ellipse class="orbit-dash" cx="240" cy="190" rx="220" ry="58" fill="none" stroke="#8FE6CF" stroke-opacity=".26" stroke-width="1.2" transform="rotate(6 240 190)"/>
+          <!-- 灯下光柱 -->
+          <path d="M240 192 L 196 300 L 284 300 Z" fill="#E7A53C" fill-opacity=".08"/>
+          <!-- 守夜灯 -->
+          <circle class="lamp-halo" cx="240" cy="190" r="78" fill="url(#pvLampGlow)"/>
+          <circle class="lamp-core" cx="240" cy="190" r="15" fill="#FFD89A"/>
+        </svg>
+        <span class="scene-note">12 根伞骨 · 波浪伞沿 · 150 轨道微粒 · 2 道护盾弧 · 420 星尘</span>
+      </div>
+
+      <div class="card">
+        <h3>场景构成与工程口径 <small>THREE.JS r188</small></h3>
+        <table class="spec-table">
+          <tr><td>伞骨穹顶</td><td>12 根经线 + 2 道纬线圈 + 波浪伞沿（每两根伞骨间下垂）+ 极淡加色伞面；整体绕 Y 轴缓慢自转并上下轻浮。</td></tr>
+          <tr><td>守夜灯</td><td>琥珀灯芯球体 + 双层径向光晕 Sprite + 极淡向下光锥；1.45Hz 呼吸缩放与透明度脉动。</td></tr>
+          <tr><td>陪伴轨道</td><td>150 颗微粒（22% 琥珀 / 其余薄荷绿）沿倾斜椭圆轨道反向缓转；2 道 Torus 护盾弧反向缓转。</td></tr>
+          <tr><td>星尘</td><td>420 颗远景点，8–17 半径球壳内分布，极慢旋转。</td></tr>
+          <tr><td>交互</td><td><code>pointermove</code> 驱动视差（Y 轴 ±0.26 rad、X 轴 ±0.16 rad），缓动跟随；不改页面滚动。</td></tr>
+          <tr><td>性能</td><td>动态 <code>import("three")</code> 独立 chunk（约 137 kB gzip），不拖慢登录表单；<code>IntersectionObserver</code> + <code>visibilitychange</code> 不可见即停；<code>devicePixelRatio</code> 上限 2。</td></tr>
+          <tr><td>降级</td><td>无 WebGL / 初始化失败 → CSS 星空底；<code>prefers-reduced-motion</code> → 只渲染一帧静态画面；移动端（≤900px）隐藏画布。</td></tr>
+          <tr><td>释放</td><td>组件卸载时取消 rAF、移除监听、dispose 几何体 / 材质 / 纹理 / 渲染器并 <code>forceContextLoss</code>。</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 加载动效 ================= -->
+  <section class="bg-sec" id="loaders">
+    <div class="bg-sec-head">
+      <div>
+        <div class="bg-kicker">03 · LOADING · LIGHTING THE NIGHT LAMP</div>
+        <h2>加载动效：守夜灯点亮</h2>
+      </div>
+      <p>统一语义：品牌标像灯一样呼吸，虚线轨道缓转，琥珀灯带在轨道里走一遍。共四档形态 + 一条路由灯带；快请求不闪、慢请求给文案、减弱动态时静止。</p>
+    </div>
+
+    <div class="loader-grid">
+      <div class="loader-card">
+        <div class="lc-head"><b>行内 · 守夜灯环</b><span>DutySpinner</span></div>
+        <div class="lc-stage">
+          <div class="spinner-demo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-width="2.6"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round"/><path d="M21 12a9 9 0 0 1-2.6 6.3" fill="none" stroke="var(--amber)" stroke-width="2.6" stroke-linecap="round"/></svg>
+            正在读取县区陪护员…
+          </div>
+        </div>
+        <div class="lc-desc">按钮旁、下拉加载、弹层内小区域。松绿主弧 + 琥珀尾弧，0.95s 匀速旋转。<code>GuardLoader variant="inline"</code></div>
+      </div>
+
+      <div class="loader-card">
+        <div class="lc-head"><b>区块 · 守夜灯点亮</b><span>GuardLoader block</span></div>
+        <div class="lc-stage">
+          <div class="gl">
+            <div class="gl-visual"><span class="gl-halo"></span><span class="gl-orbit"></span><span class="gl-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg></span></div>
+            <div><div class="gl-label">正在读取值守数据…</div><div class="gl-sub">经营总览 · 实时统计</div></div>
+            <div class="gl-track"><i></i></div>
+          </div>
+        </div>
+        <div class="lc-desc">卡片 / 面板内首次加载（如经营总览）。不确定进度走循环灯带；传 <code>progress</code> 变确定进度。<code>variant="block"</code></div>
+      </div>
+
+      <div class="loader-card">
+        <div class="lc-head"><b>整页 · 启动屏</b><span>GuardLoader page</span></div>
+        <div class="lc-stage" style="padding:0;overflow:hidden">
+          <div class="page-demo">
+            <div class="gl">
+              <div class="gl-visual"><span class="gl-halo"></span><span class="gl-orbit"></span><span class="gl-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg></span></div>
+              <div><div class="gl-label">正在确认登录状态…</div><div class="gl-sub">守伴运营后台 · 值守导视</div></div>
+              <div class="gl-track"><i></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="lc-desc">刷新页面校验会话（RouteGuard 启动屏）。墙面白底 + 左上松绿光晕 + 右下琥珀微光。<code>variant="page"</code></div>
+      </div>
+
+      <div class="loader-card">
+        <div class="lc-head"><b>覆盖层 · 局部遮罩</b><span>GuardLoader overlay</span></div>
+        <div class="lc-stage" style="padding:0;overflow:hidden">
+          <div class="overlay-demo" aria-hidden="true">
+            <div class="rows"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="veil">
+              <div class="gl">
+                <div class="gl-visual"><span class="gl-halo"></span><span class="gl-orbit"></span><span class="gl-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg></span></div>
+                <div><div class="gl-label">正在提交…</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="lc-desc">保留上下文、阻止重复操作（保存 / 提交 / 切换视图）。半透明墙面白 + 4px 模糊；<code>fullscreen</code> 可铺满视口。</div>
+      </div>
+
+      <div class="loader-card">
+        <div class="lc-head"><b>路由 · 值守灯带</b><span>RouteProgress</span></div>
+        <div class="lc-stage">
+          <div class="rprog-demo">
+            <div class="rprog-frame" id="rprogFrame"><span class="bar"></span><div class="mock"><i></i><i></i><i></i></div></div>
+            <button type="button" class="btn-demo" id="rprogReplay">重播灯带</button>
+          </div>
+        </div>
+        <div class="lc-desc">页面切换时顶部 2px 松绿→琥珀渐变灯带：14% → 68% → 100%，约 0.76s 后收起，不阻塞点击。</div>
+      </div>
+
+      <div class="loader-card">
+        <div class="lc-head"><b>确定进度</b><span>GuardLoader progress</span></div>
+        <div class="lc-stage">
+          <div class="gl">
+            <div class="gl-visual"><span class="gl-halo"></span><span class="gl-orbit"></span><span class="gl-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark"/></svg></span></div>
+            <div><div class="gl-label">正在上传证照 64%</div><div class="gl-sub">资质核验 · 单张不超过 20MB</div></div>
+            <div class="gl-track det" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64"><i></i></div>
+          </div>
+        </div>
+        <div class="lc-desc">可估算进度时传 <code>progress</code>（0–100）：灯带宽度过渡，灯芯呼吸不停。</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3>使用规则 <small>RULES</small></h3>
+        <ul>
+          <li><b>不闪：</b>预计 &lt; 300ms 的请求不显示加载器；<code>delayMs</code> 延迟出现，请求先完成则永不出现。</li>
+          <li><b>只用一个：</b>同屏只允许一个主加载器（区块 / 覆盖层 / 整页三选一），行内环可并存但不得堆叠。</li>
+          <li><b>文案：</b>「正在 + 动作…」，如「正在读取值守数据…」「正在确认登录状态…」；超过 10 秒在 <code>sub</code> 补充原因或下一步。</li>
+          <li><b>无障碍：</b><code>role="status"</code> + <code>aria-busy</code>；确定进度带 <code>role="progressbar"</code> 与 <code>aria-valuenow</code>；装饰图形 <code>aria-hidden</code>。</li>
+          <li><b>减弱动态：</b><code>prefers-reduced-motion</code> 下停止呼吸 / 旋转 / 滑动，灯带静止为静态色条。</li>
+          <li><b>不造第二套：</b>按钮内加载继续用 soforge-design 的 <code>SoButton loading</code>，不重复实现。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>组件接口 <small>API</small></h3>
+        <table class="spec-table">
+          <tr><td>DutySpinner</td><td><code>size</code> · <code>label</code> · <code>className</code></td></tr>
+          <tr><td>GuardLoader</td><td><code>variant</code>: inline / block / overlay / page · <code>size</code>: sm / md / lg · <code>label</code> · <code>sub</code> · <code>progress</code> · <code>delayMs</code> · <code>fullscreen</code></td></tr>
+          <tr><td>RouteProgress</td><td>无入参，挂在 <code>AppLayout</code>，监听 <code>location.pathname / search</code></td></tr>
+          <tr><td>落点</td><td><code>components/feedback/{DutySpinner,GuardLoader,RouteProgress}.tsx</code> + <code>styles/motion.css</code>；已接入 RouteGuard 启动屏、经营总览首次加载、全站路由切换</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 04 守夜屏保 ================= -->
+  <section class="bg-sec" id="screensaver">
+    <div class="bg-sec-head">
+      <div>
+        <div class="bg-kicker">04 · IDLE SCREENSAVER · NIGHT WATCH</div>
+        <h2>守夜屏保（闲置休眠）</h2>
+      </div>
+      <p>像 Windows 锁屏屏保：长时间没人动键鼠，工作台自动盖上一层全屏夜空——大时钟、呼吸的品牌标、缓慢流动的极光与星点。它不是装饰，是值守数据的第一道遮蔽：屏保期间业务内容不可见、不可点，继续闲置到 15 分钟自动退出登录。</p>
+    </div>
+
+    <div class="ss-grid">
+      <div class="ss-preview">
+        <div class="pv-stars"></div>
+        <svg class="pv-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-mark-bare"/></svg>
+        <div class="pv-clock">19:02</div>
+        <div class="pv-date">2026 年 12 月 26 日 · 星期六</div>
+        <div class="pv-rule"></div>
+        <div class="pv-tag">守夜屏保 · 守伴值守中</div>
+        <div class="pv-wake">移动鼠标、点击或按任意键返回工作台</div>
+        <div class="pv-foot"><span>林岚 · 运营调度 · 已离开工位</span><span>自动退出 <b class="num">14:52</b></span></div>
+      </div>
+
+      <div class="card">
+        <h3>行为规则 <small>BEHAVIOR</small></h3>
+        <table class="spec-table">
+          <tr><td>进入</td><td>已登录工作台无操作 <code>180s</code>（<code>web.admin.idleScreensaverSeconds</code>）自动进入；0 表示关闭。</td></tr>
+          <tr><td>唤醒</td><td>鼠标明显移动（≥ 10px）、点击、滚轮、触摸或任意按键；进入后 350ms 内的尾随事件与微小抖动不误唤醒。</td></tr>
+          <tr><td>自动退出</td><td>累计无操作 <code>900s</code>（<code>web.admin.idleLogoutSeconds</code>，与登录页「15 分钟无操作自动退出」口径一致）→ 吊销会话回登录页，并提示「已安全退出 · 长时间未操作…」。</td></tr>
+          <tr><td>手动锁定</td><td>顶栏头像菜单 →「锁定屏保」，立即遮蔽工作台，倒计时从锁定时刻起算。</td></tr>
+          <tr><td>遮蔽</td><td>全屏不透明覆盖层（<code>role="dialog" aria-modal="true"</code>），锁页面滚动，屏保期间工作台不可见不可操作。</td></tr>
+          <tr><td>内容</td><td>大时钟（Bahnschrift 等宽数字）、日期与星期、呼吸品牌标与灯晕、54 颗确定性星点（20% 琥珀）、极光层、当前值班人、自动退出倒计时与进度条。</td></tr>
+          <tr><td>边界</td><td>仅挂载在已登录壳（<code>IdleGuard</code> in <code>AppLayout</code>）；登录 / 找回 / 改密页不触发；会话在别处失效时自动收起。</td></tr>
+          <tr><td>减弱动态</td><td>星点、极光、灯晕、唤醒提示全部静止，仍可正常唤醒与倒计时。</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <button type="button" class="btn-demo" id="ssOpen" style="background:var(--ink);color:#F2F6F3;border-color:var(--ink);padding:9px 16px;font-size:13px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/></svg>
+        进入守夜屏保预览
+      </button>
+      <span style="font-size:12px;color:var(--muted)">点击后进入全屏预览；移动鼠标 / 点击 / 按任意键（含 Esc）唤醒。真实工作台闲置 180 秒自动进入。</span>
+    </div>
+  </section>
+</main>
+
+<footer class="bg-foot">
+  <div class="in">
+    <span>守伴 GuardCare · 品牌与动效规范 · 2026-12-26 · 资源目录 design/assets/logo/ · 实现 apps/admin-web</span>
+    <span>与 docs/品牌与动效规范.md 同口径；本页无外链资源，可离线打开</span>
+  </div>
+</footer>
+
+<!-- 守夜屏保全屏预览 -->
+<div class="ss" id="ssDemo" hidden role="dialog" aria-modal="true" aria-label="守夜屏保预览，移动鼠标或按任意键返回">
+  <div class="ss-aurora" aria-hidden="true"></div>
+  <div class="ss-stars" id="ssStars" aria-hidden="true"></div>
+  <div class="ss-main">
+    <div class="ss-lamp" aria-hidden="true"><i></i><svg viewBox="0 0 64 64"><use href="#gc-mark-bare"/></svg></div>
+    <div class="ss-clock" id="ssClock">19:02</div>
+    <div class="ss-date" id="ssDate">2026 年 12 月 26 日 · 星期六</div>
+    <div class="ss-rule" aria-hidden="true"></div>
+    <div class="ss-tag">守夜屏保 · 守伴值守中</div>
+    <div class="ss-wake" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></svg>
+      移动鼠标、点击或按任意键返回工作台
+    </div>
+  </div>
+  <div class="ss-foot">
+    <div class="ss-user"><span class="ss-avatar">岚</span><div><b>林岚</b><small>运营调度 · 林岚 · 已离开工位，敏感数据已遮蔽</small></div></div>
+    <div class="ss-cd"><div class="ss-cd-row"><span>长时间未操作将自动退出登录</span><b class="num" id="ssCd">14:52</b></div><div class="ss-cd-bar"><i id="ssCdBar"></i></div></div>
+    <div class="ss-brand">守伴 GUARDCARE · 县域就医陪护服务平台</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $ = function(s, r){ return (r || document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  /* ---------- 路由灯带重播 ---------- */
+  var frame = $('#rprogFrame');
+  if(frame){
+    var replay = function(){
+      frame.classList.remove('run');
+      void frame.offsetWidth;
+      frame.classList.add('run');
+    };
+    $('#rprogReplay').addEventListener('click', replay);
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){ if(en.isIntersecting){ replay(); } });
+    }, { threshold: .4 });
+    io.observe(frame);
+  }
+
+  /* ---------- 守夜屏保预览 ---------- */
+  var ss = $('#ssDemo');
+  if(!ss) return;
+  var stars = $('#ssStars');
+  var seed = 20261226;
+  function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  for(var i = 0; i < 54; i++){
+    var s = document.createElement('span');
+    s.className = 'ss-star' + (rnd() < .2 ? ' amber' : '');
+    var size = (1.2 + rnd() * 2.6).toFixed(1);
+    s.style.cssText = 'left:' + (rnd() * 100).toFixed(2) + '%;top:' + (rnd() * 100).toFixed(2) + '%;width:' + size + 'px;height:' + size + 'px;animation-duration:' + (3.2 + rnd() * 4.8).toFixed(1) + 's;animation-delay:' + (rnd() * 6).toFixed(1) + 's';
+    stars.appendChild(s);
+  }
+  var WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  var openedAt = 0, tick = null, remaining = 15 * 60;
+  function paintClock(){
+    var d = new Date();
+    $('#ssClock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    $('#ssDate').textContent = d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · ' + WEEK[d.getDay()];
+  }
+  function paintCd(){
+    $('#ssCd').textContent = pad(Math.floor(remaining / 60)) + ':' + pad(remaining % 60);
+    $('#ssCdBar').style.width = Math.max(0, Math.min(100, remaining / (15 * 60) * 100)) + '%';
+  }
+  function openSS(){
+    openedAt = Date.now();
+    remaining = 15 * 60;
+    paintClock(); paintCd();
+    ss.hidden = false;
+    ss.focus && ss.focus();
+    document.body.style.overflow = 'hidden';
+    clearInterval(tick);
+    tick = setInterval(function(){
+      paintClock();
+      remaining = Math.max(0, remaining - 1);
+      paintCd();
+    }, 1000);
+  }
+  function closeSS(){
+    if(ss.hidden) return;
+    ss.hidden = true;
+    clearInterval(tick);
+    document.body.style.overflow = '';
+  }
+  function wake(){
+    if(ss.hidden) return;
+    if(Date.now() - openedAt < 350) return;
+    closeSS();
+  }
+  $('#ssOpen').addEventListener('click', openSS);
+  window.addEventListener('pointerdown', wake, true);
+  window.addEventListener('keydown', wake, true);
+  window.addEventListener('wheel', wake, { capture: true, passive: true });
+  window.addEventListener('pointermove', function(e){
+    if(ss.hidden) return;
+    if(!openSS.px){ openSS.px = { x: e.clientX, y: e.clientY }; return; }
+    if(Math.hypot(e.clientX - openSS.px.x, e.clientY - openSS.px.y) >= 10) wake();
+  }, { passive: true });
+  window.addEventListener('hashchange', closeSS);
+})();
+</script>
+</body>
+</html>

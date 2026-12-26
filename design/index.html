@@ -60,6 +60,17 @@
   .console-graphic .row b{flex:1;height:34px;border-radius:6px;border:1px solid rgb(255 255 255 / .14);background:rgb(255 255 255 / .04)}
   .console-graphic .row b:first-child{background:rgb(14 107 92 / .65);border-color:transparent}
 
+  .end-card.brand{grid-column:span 6;min-height:0;flex-direction:row;align-items:center;gap:22px;background:linear-gradient(135deg,#12211D 0%,#0D1A17 62%,#10231E 100%);border-color:var(--ink);color:#F2F6F3;overflow:hidden}
+  .end-card.brand::after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .22),transparent 66%);pointer-events:none}
+  .end-card.brand .brand-mark{width:64px;height:64px;flex:none;filter:drop-shadow(0 12px 24px rgb(0 0 0 / .4))}
+  .end-card.brand .brand-main{flex:1;min-width:0;position:relative;z-index:1}
+  .end-card.brand .name{margin-top:6px;font-size:24px}
+  .end-card.brand .desc{color:#B9CCC5;max-width:72ch}
+  .end-card.brand .chips{padding-top:10px}
+  .end-card.brand .chips span{border-color:rgb(255 255 255 / .16);color:#C5D5CF}
+  .end-card.brand .arrow{border-color:rgb(255 255 255 / .22);color:#D8E4DF;position:relative;z-index:1}
+  .end-card.brand:hover .arrow{background:var(--amber);border-color:var(--amber);color:#2B1D05}
+  @media (max-width:980px){.end-card.brand{grid-column:span 2;flex-wrap:wrap}}
   .plan-grid{display:grid;grid-template-columns:1.15fr .95fr 1fr;gap:12px;margin-top:2px}
   .plan-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px}
   .plan-card h3{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px}
@@ -106,6 +117,20 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gcBrandBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient>
+    <radialGradient id="gcBrandGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient>
+    <symbol id="gc-brand-mark" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="15" fill="url(#gcBrandBg)"/>
+      <circle cx="32" cy="32" r="15" fill="url(#gcBrandGlow)"/>
+      <ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/>
+      <circle cx="32" cy="32" r="6.4" fill="#E7A53C"/>
+      <circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/>
+    </symbol>
+  </defs>
+</svg>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </svg>
@@ -117,7 +142,7 @@
   </svg>
   <div class="in">
     <div class="hub-brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gcBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient><radialGradient id="gcGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="15" fill="url(#gcBg)"/><circle cx="32" cy="32" r="15" fill="url(#gcGlow)"/><ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/><circle cx="32" cy="32" r="6.4" fill="#E7A53C"/><circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/></svg>
       守伴 GUARDCARE <small>UI DESIGN · v1</small>
     </div>
     <h1>五端 UI 设计稿 ——<br><em>把「在场」画出来。</em></h1>
@@ -187,6 +212,16 @@
       <p class="desc">不装 App，也能替爸妈把号挂上。微信授权登录与手机号绑定、协议同意、下单支付、订单进度、确认评价、家人档案、转发卡片，以及合同授权与售后申请。</p>
       <div class="chips"><span>9 页</span><span>支付弹层</span><span>转发卡片</span><span>微信登录绑定</span></div>
     </a>
+
+    <a class="end-card brand" href="brand/index.html">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#gc-brand-mark"/></svg>
+      <div class="brand-main">
+        <div class="top"><span class="tagline">BRAND &amp; MOTION · 2026-12-26</span><span class="arrow">→</span></div>
+        <div class="name">品牌与动效规范：同轨守夜灯 · 守夜屏保</div>
+        <p class="desc">新品牌标「同轨守夜灯」（中心琥珀守夜灯 + 倾斜守护轨 + 同行星，与登录页 3D、守夜屏保同源）与四款 SVG 变体；运营工作台登录页 three.js 3D 场景「守夜穹顶」；一套加载动效「守夜灯点亮」（行内环 / 区块 / 整页 / 覆盖层 / 路由灯带 / 确定进度）；以及像 Windows 锁屏屏保一样的闲置休眠「守夜屏保」——可点开全屏预览。</p>
+        <div class="chips"><span>Logo 4 变体</span><span>3D 登录场景</span><span>加载动效 6 态</span><span>守夜屏保全屏预览</span></div>
+      </div>
+    </a>
   </div>
 
   <div class="hub-sec-head" style="margin-top:38px">
@@ -253,7 +288,7 @@
 
 <footer class="hub-foot">
   <span>守伴 GuardCare · 五端 UI 设计稿 · 设计基线 2026-12-25 · 共享样式 design/assets/guardcare.css</span>
-  <span>落地规则：design/console 运营工作台 · design/client 委托人端 · design/caregiver 陪护接单端 · design/website 官网 / H5 · design/miniapp 微信小程序</span>
+  <span>落地规则：design/console 运营工作台 · design/client 委托人端 · design/caregiver 陪护接单端 · design/website 官网 / H5 · design/miniapp 微信小程序 · design/brand 品牌与动效规范</span>
 </footer>
 </body>
 </html>

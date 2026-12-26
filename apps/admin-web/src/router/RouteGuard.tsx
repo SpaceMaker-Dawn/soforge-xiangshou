@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Outlet, useLocation, useMatches, useNavigate } from "react-router-dom";
+import { GuardLoader } from "../components/feedback/GuardLoader";
 import { APP_CONFIG } from "../config";
 import { useAuth } from "../stores/auth";
 import type { RouteHandle, RouteMeta } from "./types";
@@ -53,15 +54,7 @@ export function RouteGuard() {
   if (roleDenied) return null;
 
   if (status === "loading") {
-    return (
-      <div className="boot-screen">
-        <div className="boot-card">
-          <div className="boot-bar" />
-          <div className="boot-title">守伴运营后台</div>
-          <div className="boot-sub">正在确认登录状态…</div>
-        </div>
-      </div>
-    );
+    return <GuardLoader variant="page" label="正在确认登录状态…" sub="守伴运营后台 · 值守导视 · GUARDCARE OPS" />;
   }
   return <Outlet />;
 }

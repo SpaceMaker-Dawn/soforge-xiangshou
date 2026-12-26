@@ -15,7 +15,8 @@ design/
 ├─ index.html                 # 五端设计稿总览（设计计划 + 五端入口）
 ├─ README.md                  # 本文
 ├─ assets/
-│  └─ guardcare.css           # 五端共享视觉基座（token、原型外壳、手机/浏览器壳、通用组件）
+│  ├─ guardcare.css           # 五端共享视觉基座（token、原型外壳、手机/浏览器壳、通用组件）
+│  └─ logo/                   # 品牌标「同轨守夜灯」SVG 资源（主标 / 透明底 / 单色 / 横版主标）
 ├─ console/                   # 运营工作台（内含桌面端 + 移动端）
 │  ├─ index.html              #   admin-web 运营后台（React 19 + Vite + TS + soforge-design）
 │  └─ ops.html                #   ops-android 运营客服端（Kotlin + Compose）
@@ -27,17 +28,21 @@ design/
 │  └─ index.html
 ├─ miniapp/                   # 微信小程序（miniapp，Taro 4 + React 18 + TS）
 │  └─ index.html
+├─ brand/                     # 品牌与动效规范（Logo / 3D 登录场景 / 加载动效 / 守夜屏保，可交互预览）
+│  └─ index.html
 ├─ 守伴-系统架构图.dio         # 既有架构图源文件（未改动）
 └─ 守伴-系统架构图.html        # 既有架构图预览（未改动）
 ```
 
 **五个设计目录覆盖六款 UI 工程**：`console` 同时收纳 `admin-web`（桌面工作台）与 `ops-android`（运营客服端）。命名沿用既有约定：`console` 运营工作台、`client` 客户端/委托人端，其余按工程名类推（`caregiver`、`website`、`miniapp`）。
 
-**打开方式**：直接用浏览器打开 `design/index.html`（无需构建、无外部字体/图片/网络依赖）；每个端文件都能单独打开。页面支持 hash 深链，并在地址栏 hash 变化时自动切换视图（`hashchange`），例如 `console/index.html#login`、`console/index.html#forgot`、`console/ops.html#login`、`client/index.html#register`、`client/index.html#forgot`、`caregiver/index.html#activate`、`miniapp/index.html#login`、`website/index.html#h5`。
+**打开方式**：直接用浏览器打开 `design/index.html`（无需构建、无外部字体/图片/网络依赖）；每个端文件都能单独打开。页面支持 hash 深链，并在地址栏 hash 变化时自动切换视图（`hashchange`），例如 `console/index.html#login`、`console/index.html#forgot`、`console/ops.html#login`、`client/index.html#register`、`client/index.html#forgot`、`caregiver/index.html#activate`、`miniapp/index.html#login`、`website/index.html#h5`、`brand/index.html#logo`、`brand/index.html#scene`、`brand/index.html#loaders`、`brand/index.html#screensaver`。
 
 **本轮细化（账号与登录）**：console 新增员工登录（账号密码 + 图形验证码 → 6 位动态码 MFA 两步验证，含空值/密码过短/验证码错误三种提示）与三步找回密码（验证账号 → 短信验证 → 设置新密码，带重发倒计时与密码强度）；ops-app 补齐移动登录 + MFA、找回密码与退出登录；client 登录升级为「验证码登录 / 密码登录」切换，新增注册账号（校验验证码、密码规则、两次一致、协议勾选）与三步找回密码；caregiver 登录升级为两种方式，新增「激活账号」（仅县站入驻审核通过的陪护员可激活，不开放自助注册）与找回密码；miniapp 新增微信授权登录与手机号绑定页（协议默认不勾选、可展开其他手机号登录、查看协议摘录）与退出登录；website 页脚新增「员工入口」跳转后台登录。
 
 **本轮细化（补全缺失详情页）**：client 新增 消息中心 / 合同与同意书 / 发票申请 / 售后与客服 / 历史订单详情 5 页；caregiver 新增 资质与证照 / 可接单时段 / 收益明细 / 历史任务详情 4 页与更新资质弹层；console 新增 合作方与准入 / 合同与模板 / 账号与权限 3 个视图，补上合作方档案抽屉、证照登记、模板预览、角色调整与退款试算弹窗；miniapp 新增 合同与授权 / 售后与客服 2 页与文书摘录弹层（并修正家人档案授权书入口）；website 新增合规文书弹窗（隐私政策 / 敏感信息处理规则 / 用户协议 / 投诉与售后）。
+
+**本轮细化（品牌与动效：同轨守夜灯 · 守夜穹顶 · 守夜灯点亮 · 守夜屏保）**：新增 `design/brand/index.html` 品牌与动效规范页——① 品牌标「同轨守夜灯」（中心琥珀守夜灯 + 倾斜守护轨 + 轨道上的同行星；2026-12-26 修订：弃用具象伞 / 盾图形，改用与登录页 3D 场景、守夜屏保同源的抽象「灯 · 轨 · 星」），展示主标 / 透明底标 / 单色描边标 / 横版主标四变体、16–96px 多尺寸、释义与使用规范，资源落 `design/assets/logo/guardcare-{mark,mark-bare,mark-mono,logo}.svg`；② 登录页 3D 场景「守夜穹顶」静态示意（伞骨穹顶 + 波浪伞沿 + 轨道微粒 + 两道护盾弧 + 呼吸守夜灯）与 three.js 工程口径表（真实 WebGL 实现在 `apps/admin-web`，按需 chunk / 视差 / 暂停 / 降级 / 释放）；③ 加载动效「守夜灯点亮」6 态实时预览：行内灯环 `DutySpinner`、区块 `GuardLoader block`、整页启动屏 `GuardLoader page`、覆盖层 `GuardLoader overlay`、路由灯带 `RouteProgress`（可点「重播灯带」）、确定进度 `progress`；④ 守夜屏保全屏预览（大时钟、日期、54 颗星点、极光、呼吸品牌标、值班人、自动退出倒计时；任意键鼠唤醒）与行为规则表。`design/console/index.html` 登录 / 找回左侧品牌区换用新标并叠加「守夜穹顶」静态示意；账号菜单新增「锁定屏保」；工作台视图闲置 20 秒（演示）自动进入守夜屏保，任意键鼠唤醒；登录说明同步。`design/index.html` 新增宽幅「品牌与动效规范」入口卡；五端 HTML 内 10 处旧「门廊 + 圆点」内联标全部替换为新标。权威口径见 `docs/品牌与动效规范.md`。
 
 ---
 
@@ -94,6 +99,7 @@ design/
 
 - 用无头 Chrome 逐端截图检查版式与溢出（桌面 1440 宽）：总览、委托人端登录/注册/找回密码/首页/预约/订单/合同/历史单、陪护端登录/激活/找回密码/大厅/签到/任务/收益/排班、运营后台登录/找回密码/订单/总览/派单/合作方/账号权限、ops 待派/登录、官网首屏/服务/流程/价格/边界/保障/合作、小程序登录/首页/下单/详情/合同。
 - 脚本化交互冒烟测试（CDP 驱动真实点击）覆盖 **172 项断言**（首轮 63 项 + 详情页补全 49 项 + 本轮账号 60 项）：全部通过，无 console error / 未捕获异常。本轮账号覆盖：console 登录空密码/图形验证码/正确进入 MFA/6 位码通过进订单台/侧栏退出；找回密码 3 步与弱密码、不一致拦截、完成回登录；ops 移动登录 + MFA、找回密码、我的页退出；client 密码登录空密码拦截、注册校验与成功、找回密码 3 步；caregiver 密码登录、激活账号、找回密码；miniapp 协议拦截、微信登录成功、其他手机号短信登录、退出登录；website 页脚员工入口。顺带修正 ops 深链 `hashchange` 缺失 `current` 变量的问题。
+- 品牌与动效（2026-12-26）无头 Chrome CDP 复核：`design/brand/index.html` **10/10 通过**（桌面 1280 / 移动 390 无横向溢出、三个品牌标 symbol 与横版主标渲染有尺寸、无外链资源、路由灯带重播、守夜屏保全屏预览打开 / 按键唤醒 / 明显移动鼠标唤醒、无 console error）；`design/console/index.html` **7/7 通过**（登录视图新标 + 场景示意、旧标清零、屏保层与「锁定屏保」菜单项、手动进入屏保、按键唤醒、原有视图切换正常、无 console error）；同步截图复核 brand 页四段（品牌标 / 场景 / 加载动效 / 屏保）与 console 登录 / 屏保画面。真实 WebGL 3D 场景、加载器与屏保逻辑在 `apps/admin-web` 以 CDP 验证（19/19 与 6/6），详见 `docs/品牌与动效规范.md` §6。
 - 禁用词扫描（《工程规范与约定》与项目 skill 列出的六类医疗承诺/效果承诺禁用词）：`design/` 下 0 命中。
 - 五端入口文件均无外部 CDN / 字体 / 图片依赖，离线可预览。
 
@@ -102,6 +108,6 @@ design/
 ## 6. 维护约定
 
 1. 新增或调整设计稿只改 `design/` 下对应端文件；共享 token / 原型外壳改 `design/assets/guardcare.css`。
-2. 新增一端沿用 `design/<端名>/index.html` 结构，并在 `design/index.html` 的入口卡片与上表同步登记。
+2. 新增一端沿用 `design/<端名>/index.html` 结构，并在 `design/index.html` 的入口卡片与上表同步登记；品牌标、登录 3D 场景、加载动效与守夜屏保的视觉口径统一以 `design/brand/index.html` 与 `docs/品牌与动效规范.md` 为准，品牌标资源只放 `design/assets/logo/`。
 3. 设计稿中的业务规则、状态、错误码、价格与 `docs/` 冲突时，**以 `docs/` 为准**并先改设计稿；文档口径变化涉及界面时，同批更新本目录。
 4. `.dio` 架构图源文件不在本次改动范围内；设计稿为原型演示数据，不构成真实服务承诺。

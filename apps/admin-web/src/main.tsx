@@ -4,6 +4,7 @@ import { LocaleProvider, MessageProvider, SoMessageHost, ThemeProvider, createTh
 import "soforge-design/styles.css";
 import "./styles/app.css";
 import "./styles/order.css";
+import "./styles/motion.css";
 import { AuthProvider } from "./stores/auth";
 import { router } from "./router";
 

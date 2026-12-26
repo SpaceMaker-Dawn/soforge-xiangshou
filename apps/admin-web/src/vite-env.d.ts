@@ -5,4 +5,6 @@ declare const __APP_CONFIG__: {
   apiBaseUrl: string;
   defaultCountyId: string;
   env: string;
+  idleScreensaverSeconds: number;
+  idleLogoutSeconds: number;
 };

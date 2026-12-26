@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { OverviewDTO } from "@guard-care/contracts";
 import { formatDateTime } from "@guard-care/domain-rules";
 import { SoAlert, SoButton } from "soforge-design";
+import { GuardLoader } from "../../components/feedback/GuardLoader";
 import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../../stores/auth";
 import { OverviewInfoPanel } from "./components/OverviewInfoPanel";
@@ -55,6 +56,12 @@ export function OverviewPage() {
             </SoButton>
           }
         />
+      )}
+
+      {loading && !data && !error && (
+        <div className="loader-panel">
+          <GuardLoader variant="block" label="正在读取值守数据…" sub="经营总览 · 实时统计" />
+        </div>
       )}
 
       {data && (

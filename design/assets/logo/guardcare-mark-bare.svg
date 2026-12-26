@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="守伴 GuardCare">
+  <title>守伴 GuardCare · 同轨守夜灯（透明底）</title>
+  <!-- 透明底版：用于深色底（深墨 #12211D / 品牌深绿） -->
+  <defs>
+    <radialGradient id="gcGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#E7A53C" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#E7A53C" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="16" fill="url(#gcGlow)"/>
+  <ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".74" stroke-width="2.3"/>
+  <circle cx="32" cy="32" r="6.4" fill="#E7A53C"/>
+  <circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/>
+</svg>

@@ -19,11 +19,13 @@ interface Props {
   onRefreshCaptcha: () => void;
   loading: boolean;
   error: string;
+  /** 顶部提示（如长时间未操作自动退出后的说明） */
+  notice?: string;
   initialUsername?: string;
   onSubmit: (values: PasswordStepValues) => void;
 }
 
-export function LoginPasswordStep({ captcha, captchaLoading, onRefreshCaptcha, loading, error, initialUsername, onSubmit }: Props) {
+export function LoginPasswordStep({ captcha, captchaLoading, onRefreshCaptcha, loading, error, notice, initialUsername, onSubmit }: Props) {
   const [username, setUsername] = useState(initialUsername ?? "");
   const [password, setPassword] = useState("");
   const [captchaCode, setCaptchaCode] = useState("");
@@ -53,6 +55,8 @@ export function LoginPasswordStep({ captcha, captchaLoading, onRefreshCaptcha, l
         <h2>登录守伴运营后台</h2>
         <p>使用管理员分配的账号或邮箱；首次登录会要求绑定 MFA 认证器。</p>
       </div>
+
+      {notice && <SoAlert type="info" title="已安全退出" description={notice} />}
 
       {error && <SoAlert type="error" title="登录未通过" description={error} />}
 

@@ -16,7 +16,7 @@
 ## 加载规则
 
 1. **Go 服务端**：`GC_CONFIG_DIR` 指到 `config/`（本地从仓库根启动用 `GC_CONFIG_DIR=config`，与默认值一致；容器内 `/app/config`），读 `config.yaml`；若 `config.local.yaml` 存在则深度合并覆盖；环境变量 `GC_*` 优先级最高（如 `GC_JWT_SECRET`、`GC_DATABASE_DSN`、`GC_REDIS_ADDR`、`GC_RUSTFS_ENDPOINT`）。`auth.jwtSecret` 在 dev 环境可由 `config.local.yaml` 提供本地开发值，非 dev 环境只认 `GC_JWT_SECRET`。
-2. **Web（Vite）**：`apps/admin-web`、`apps/website` 的 `vite.config.ts` 构建期读取 `../../config/config.yaml` 的 `web.<app>` 段并注入 `import.meta.env`（`VITE_API_BASE_URL` 等）；存在 `config.local.yaml` 时合并覆盖；不另设 `.env.example` 目录。
+2. **Web（Vite）**：`apps/admin-web`、`apps/website` 的 `vite.config.ts` 构建期读取 `../../config/config.yaml` 的 `web.<app>` 段并注入 `import.meta.env`（`VITE_API_BASE_URL` 等）；存在 `config.local.yaml` 时合并覆盖；不另设 `.env.example` 目录。`web.admin.idleScreensaverSeconds`（默认 180，0 关闭）与 `web.admin.idleLogoutSeconds`（默认 900）由 admin-web 构建期注入 `__APP_CONFIG__`，分别控制「守夜屏保」进入与自动退出登录的超时秒数（口径见 `docs/品牌与动效规范.md` §4）。
 3. **小程序**：`apps/miniapp` 构建期读取 `config.yaml` 的 `miniapp` 段注入。
 4. **Android**：三款 App 构建期经仓库根 `gradle/guardcare-config.gradle` 读取 `config.yaml`（合并 `config.local.yaml`）的 `android`（`demoMode`、`sdk` 版本、`versions` 依赖版本、`apps.<app>.applicationId/label`）与 `clients.apiBaseUrl` 注入 `BuildConfig` / `resValue`；`android.demoMode=true` 时首版 App 走内置演示数据（后端 `/app/*`、`/caregiver/*` 业务接口未上线前的过渡开关），`false` 走真实 HTTP 接口；`config.local.yaml` 的 `android.sdkDir` 供本机定位 SDK；依赖版本权威源是 `android.versions`，仓库根 `gradle/libs.versions.toml` 由其派生（Gradle 只能读 toml），改版本先改 `config.yaml` 再同步 toml。
 5. **Casbin**：`casbin.modelPath` / `casbin.policyPath` 相对 `config/` 解析；`policy.csv` 只放角色-权限与角色继承，不放具体用户；用户绑定写 `casbin_rule`（GORM adapter）。

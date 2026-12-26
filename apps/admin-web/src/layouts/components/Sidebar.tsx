@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { roleLabel } from "@guard-care/contracts";
+import { BrandMark } from "../../components/brand/BrandLogo";
 import { MENU_GROUPS } from "../../router/routes";
 import { useAuth } from "../../stores/auth";
 
@@ -15,7 +16,7 @@ export function Sidebar() {
   return (
     <aside className="wb-sidebar">
       <div className="sidebar-brand">
-        <div className="sidebar-mark">守</div>
+        <BrandMark size={36} variant="tile" className="sidebar-mark" title="" />
         <div>
           <div className="sidebar-title">守伴运营后台</div>
           <div className="sidebar-sub">GUARDCARE OPS</div>

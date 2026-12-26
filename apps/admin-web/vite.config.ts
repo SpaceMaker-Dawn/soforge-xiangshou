@@ -45,6 +45,8 @@ export default defineConfig(({ command }) => {
     apiBaseUrl: command === "serve" ? "/api/v1" : (admin.apiBaseUrl ?? "http://localhost:8080/api/v1"),
     defaultCountyId: admin.defaultCountyId ?? "",
     env: cfg.app?.env ?? "dev",
+    idleScreensaverSeconds: Number(admin.idleScreensaverSeconds ?? 180),
+    idleLogoutSeconds: Number(admin.idleLogoutSeconds ?? 900),
   };
   return {
     plugins: [react()],

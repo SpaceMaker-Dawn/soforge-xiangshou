@@ -1,0 +1,755 @@
+/* ==========================================================================
+   守伴 · 品牌与动效（motion.css）
+   - 品牌横版主标（BrandLockup）
+   - 登录页 3D 场景容器「守夜穹顶」（canvas + CSS 降级星空）
+   - 加载动效体系：DutySpinner / GuardLoader（inline / block / overlay / page）/ RouteProgress
+   - 闲置休眠「守夜屏保」全屏覆盖层（类似 Windows 锁屏屏保）
+   ========================================================================== */
+
+/* ---------- 品牌主标 ---------- */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.brand-lockup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.brand-lockup-text b {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.brand-lockup-text small {
+  font-family: "Bahnschrift", "DIN Alternate", Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  line-height: 1;
+}
+
+.brand-lockup-light .brand-lockup-text b {
+  color: var(--gc-ink);
+}
+
+.brand-lockup-light .brand-lockup-text small {
+  color: var(--gc-muted);
+}
+
+.brand-lockup-dark .brand-lockup-text b {
+  color: #f3f7f4;
+}
+
+.brand-lockup-dark .brand-lockup-text small {
+  color: #9fb8af;
+}
+
+/* 侧栏品牌标：旧版「守」字块替换为 SVG 品牌标 */
+.sidebar-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: none;
+  border-left: 0;
+  padding: 0;
+  overflow: hidden;
+  flex: none;
+}
+
+/* ---------- 登录页品牌区：3D 场景容器 ---------- */
+.auth-brand {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 76% 16%, rgba(31, 143, 122, 0.22), transparent 46%),
+    linear-gradient(165deg, #10231e 0%, #0b1815 58%, #08120f 100%);
+}
+
+.auth-brand-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.auth-brand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.auth-brand .brand-plaque {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+}
+
+.auth-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.auth-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 18, 15, 0.66) 0%,
+    rgba(8, 18, 15, 0.16) 24%,
+    rgba(8, 18, 15, 0) 46%,
+    rgba(8, 18, 15, 0.46) 76%,
+    rgba(8, 18, 15, 0.88) 100%
+  );
+}
+
+.auth-scene-host {
+  position: absolute;
+  inset: 0;
+}
+
+.auth-scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+
+.auth-scene-canvas.is-ready {
+  opacity: 1;
+}
+
+/* WebGL 不可用时的 CSS 降级：静态星点 + 穹顶光晕 */
+.auth-scene-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 58%, rgba(231, 165, 60, 0.28), transparent 34%),
+    radial-gradient(circle at 50% 46%, rgba(47, 168, 144, 0.24), transparent 52%),
+    radial-gradient(1.5px 1.5px at 18% 22%, rgba(243, 247, 244, 0.85), transparent 100%),
+    radial-gradient(1.5px 1.5px at 72% 16%, rgba(231, 165, 60, 0.8), transparent 100%),
+    radial-gradient(2px 2px at 84% 58%, rgba(207, 233, 223, 0.7), transparent 100%),
+    radial-gradient(1.5px 1.5px at 28% 74%, rgba(207, 233, 223, 0.6), transparent 100%),
+    radial-gradient(1.5px 1.5px at 62% 86%, rgba(231, 165, 60, 0.55), transparent 100%),
+    radial-gradient(1.5px 1.5px at 40% 12%, rgba(243, 247, 244, 0.6), transparent 100%),
+    radial-gradient(1.5px 1.5px at 90% 32%, rgba(207, 233, 223, 0.5), transparent 100%);
+  animation: gc-fallback-breathe 5.2s ease-in-out infinite;
+}
+
+@keyframes gc-fallback-breathe {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   加载动效
+   ========================================================================== */
+
+@keyframes gc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gc-lamp-breathe {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(1.055) translateY(-2px);
+  }
+}
+
+@keyframes gc-loader-halo {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes gc-loader-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gc-loader-track {
+  0% {
+    left: -44%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes gc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 行内「守夜灯环」 */
+.duty-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gc-muted);
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+.duty-spinner-ring {
+  flex: none;
+  animation: gc-spin 0.95s linear infinite;
+}
+
+.duty-spinner-label {
+  line-height: 1.4;
+}
+
+/* 统一加载器「守夜灯点亮」 */
+.guard-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--gc-ink);
+  text-align: center;
+  animation: gc-rise 0.36s ease both;
+}
+
+.guard-loader-visual {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  display: grid;
+  place-items: center;
+}
+
+.guard-loader-halo {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(231, 165, 60, 0.4), rgba(231, 165, 60, 0) 68%);
+  animation: gc-loader-halo 2.6s ease-in-out infinite;
+}
+
+.guard-loader-orbit {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(14, 107, 92, 0.36);
+  animation: gc-loader-orbit 16s linear infinite;
+}
+
+.guard-loader-orbit::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--gc-amber);
+  box-shadow: 0 0 10px rgba(231, 165, 60, 0.85);
+}
+
+.guard-loader-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  animation: gc-lamp-breathe 2.6s ease-in-out infinite;
+  filter: drop-shadow(0 10px 20px rgba(10, 74, 64, 0.28));
+}
+
+.guard-loader-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.guard-loader-label {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.guard-loader-sub {
+  font-size: 12px;
+  color: var(--gc-muted);
+  letter-spacing: 0.04em;
+}
+
+.guard-loader-track {
+  position: relative;
+  width: 188px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(14, 107, 92, 0.12);
+  overflow: hidden;
+}
+
+.guard-loader-track-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -44%;
+  width: 42%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--gc-green), #2fa890 48%, var(--gc-amber));
+  animation: gc-loader-track 1.3s cubic-bezier(0.45, 0.05, 0.35, 1) infinite;
+}
+
+.guard-loader-track.is-determinate .guard-loader-track-fill {
+  left: 0;
+  width: var(--gc-loader-progress, 0%);
+  animation: none;
+  transition: width 0.4s ease;
+}
+
+.guard-loader--sm .guard-loader-visual {
+  width: 76px;
+  height: 76px;
+}
+
+.guard-loader--lg .guard-loader-visual {
+  width: 116px;
+  height: 116px;
+}
+
+.guard-loader--lg .guard-loader-label {
+  font-size: 16px;
+}
+
+.guard-loader--block {
+  padding: 30px 16px;
+}
+
+.loader-panel {
+  background: var(--gc-paper);
+  border: 1px solid var(--gc-line);
+  border-radius: var(--gc-radius);
+  padding: 10px;
+}
+
+.guard-loader--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(239, 242, 237, 0.8);
+  backdrop-filter: blur(4px);
+  border-radius: inherit;
+}
+
+.guard-loader--overlay.is-fullscreen {
+  position: fixed;
+  z-index: 90;
+}
+
+.guard-loader--page {
+  min-height: 100vh;
+  width: 100%;
+  justify-content: center;
+  padding: 40px 24px;
+  gap: 16px;
+  background:
+    radial-gradient(circle at 20% 16%, #dcefe8 0%, transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(231, 165, 60, 0.16) 0%, transparent 44%),
+    var(--gc-canvas);
+}
+
+/* 路由切换顶部进度条「值守灯带」 */
+.route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 130;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.route-progress.is-active {
+  opacity: 1;
+}
+
+.route-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gc-green), #2fa890 55%, var(--gc-amber));
+  box-shadow: 0 0 10px rgba(231, 165, 60, 0.55);
+  transition: width 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+/* ==========================================================================
+   守夜屏保（闲置休眠覆盖层）
+   ========================================================================== */
+
+@keyframes gc-aurora {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 2%, 0) scale(1.08);
+  }
+}
+
+@keyframes gc-twinkle {
+  from {
+    opacity: 0.1;
+    transform: translateY(0) scale(0.8);
+  }
+  to {
+    opacity: 0.78;
+    transform: translateY(-9px) scale(1.15);
+  }
+}
+
+@keyframes gc-wake-breathe {
+  0%,
+  100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.screensaver {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #eef5f1;
+  outline: none;
+  cursor: default;
+  user-select: none;
+  background:
+    radial-gradient(120% 90% at 50% -12%, #16453c 0%, #0d221d 46%, #07110e 100%);
+  animation: gc-screensaver-in 0.5s ease both;
+}
+
+@keyframes gc-screensaver-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.screensaver::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 44%, rgba(231, 165, 60, 0.16), transparent 46%);
+}
+
+.screensaver-aurora {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 22% 28%, rgba(28, 143, 122, 0.34), transparent 70%),
+    radial-gradient(34% 30% at 78% 70%, rgba(231, 165, 60, 0.16), transparent 70%),
+    radial-gradient(30% 26% at 62% 18%, rgba(47, 95, 137, 0.2), transparent 72%);
+  filter: blur(10px);
+  animation: gc-aurora 20s ease-in-out infinite alternate;
+}
+
+.screensaver-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.screensaver-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #cfe9df;
+  animation: gc-twinkle var(--dur, 4s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+.screensaver-star.is-amber {
+  background: #f2b65a;
+  box-shadow: 0 0 8px rgba(242, 182, 90, 0.75);
+}
+
+.screensaver-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 24px 12px;
+  min-height: 0;
+}
+
+.screensaver-lamp {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  margin-bottom: 4px;
+}
+
+.screensaver-lamp-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(231, 165, 60, 0.42), rgba(231, 165, 60, 0) 68%);
+  animation: gc-loader-halo 3.4s ease-in-out infinite;
+}
+
+.screensaver-lamp-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.45));
+  animation: gc-lamp-breathe 3.4s ease-in-out infinite;
+}
+
+.screensaver-clock {
+  font-family: "Bahnschrift", "DIN Alternate", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(76px, 14vw, 152px);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 46px rgba(231, 165, 60, 0.2);
+}
+
+.screensaver-date {
+  font-size: clamp(13px, 1.5vw, 16px);
+  letter-spacing: 0.22em;
+  color: #b9d1c8;
+}
+
+.screensaver-rule {
+  width: 46px;
+  height: 3px;
+  margin: 6px 0 2px;
+  border-radius: 99px;
+  background: var(--gc-amber);
+  box-shadow: 0 0 14px rgba(231, 165, 60, 0.65);
+}
+
+.screensaver-tagline {
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: #8fb0a5;
+}
+
+.screensaver-wake {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 16px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 12.5px;
+  color: #cfe3dc;
+  animation: gc-wake-breathe 2.8s ease-in-out infinite;
+}
+
+.screensaver-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  padding: 0 34px 26px;
+}
+
+.screensaver-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.screensaver-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 15px;
+  color: #2b1d05;
+  background: linear-gradient(140deg, #f2c477, #e7a53c);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.16);
+}
+
+.screensaver-user b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.screensaver-user small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #93b0a7;
+}
+
+.screensaver-countdown {
+  min-width: 216px;
+}
+
+.screensaver-countdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: #a9c4ba;
+}
+
+.screensaver-countdown-row b {
+  color: #f2c477;
+  font-weight: 600;
+}
+
+.screensaver-countdown-bar {
+  margin-top: 7px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.screensaver-countdown-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2fa890, var(--gc-amber));
+  transition: width 1s linear;
+}
+
+.screensaver-foot-brand {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #6f8c83;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   响应式与无障碍
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .auth-brand-inner {
+    gap: 18px;
+  }
+
+  /* 移动端品牌区高度有限：隐藏 3D 画布，保留品牌渐变底与光晕，保证标题可读 */
+  .auth-scene {
+    display: none;
+  }
+
+  .auth-brand {
+    background:
+      radial-gradient(circle at 84% -4%, rgba(31, 143, 122, 0.3), transparent 52%),
+      linear-gradient(160deg, #12211d 0%, #0d1a17 72%);
+  }
+
+  .screensaver-foot {
+    padding: 0 18px 18px;
+  }
+
+  .screensaver-foot-brand {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .screensaver-countdown {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guard-loader-mark,
+  .guard-loader-halo,
+  .guard-loader-orbit,
+  .guard-loader-track-fill,
+  .duty-spinner-ring,
+  .screensaver-aurora,
+  .screensaver-star,
+  .screensaver-lamp-halo,
+  .screensaver-lamp-mark,
+  .screensaver-wake,
+  .auth-scene-fallback {
+    animation: none !important;
+  }
+
+  .guard-loader-track-fill {
+    left: 0;
+    width: 100%;
+    opacity: 0.55;
+  }
+
+  .guard-loader-track.is-determinate .guard-loader-track-fill {
+    width: var(--gc-loader-progress, 0%);
+  }
+
+  .screensaver-star {
+    opacity: 0.45;
+  }
+
+  .screensaver-wake {
+    opacity: 0.9;
+  }
+}

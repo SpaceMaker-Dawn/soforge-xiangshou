@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { CaptchaResult, LoginResult, TokenResult } from "@guard-care/contracts";
 import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../../stores/auth";
@@ -7,9 +7,20 @@ import { LoginPasswordStep, type PasswordStepValues } from "./components/LoginPa
 import { LoginMfaStep } from "./components/LoginMfaStep";
 
 const LAST_USERNAME_KEY = "gc_admin_last_username";
+const IDLE_NOTICE = "长时间未操作，已自动退出登录以保护值守数据。请重新验证身份后再进入工作台。";
+
+function readIdleNotice(): string {
+  try {
+    if (sessionStorage.getItem("gc_admin_logout_reason") === "idle") return IDLE_NOTICE;
+  } catch {
+    // 隐私模式下 sessionStorage 不可用时忽略
+  }
+  return "";
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { loginWithTokens } = useAuth();
   const [captcha, setCaptcha] = useState<CaptchaResult | null>(null);
@@ -18,7 +29,26 @@ export function LoginPage() {
   const [mfaResult, setMfaResult] = useState<LoginResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [idleNotice] = useState(() => {
+    const fromStorage = readIdleNotice();
+    const fromState = (location.state as { reason?: string } | null)?.reason === "idle";
+    return fromStorage || (fromState ? IDLE_NOTICE : "");
+  });
   const initialUsername = localStorage.getItem(LAST_USERNAME_KEY) ?? "";
+
+  // 一次性提示：读过后立即清除标记与 history state，刷新页面不再重复提示
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("gc_admin_logout_reason");
+    } catch {
+      // ignore
+    }
+    const state = location.state as { reason?: string } | null;
+    if (state?.reason) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadCaptcha = useCallback(async () => {
     setCaptchaLoading(true);
@@ -106,6 +136,7 @@ export function LoginPage() {
       onRefreshCaptcha={() => void loadCaptcha()}
       loading={loading}
       error={error}
+      notice={idleNotice}
       initialUsername={initialUsername}
       onSubmit={(values) => void handlePasswordSubmit(values)}
     />
