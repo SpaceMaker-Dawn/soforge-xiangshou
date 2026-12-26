@@ -96,14 +96,16 @@ func (r *Repo) Get(ctx context.Context, id string) (*orderapp.OrderRow, error) {
 // InsertIncident persists an incident ticket (status OPEN, resolution empty, closed_at 0).
 // sos is written explicitly (000007 column): it is the one-tap emergency marker the caregiver app
 // sends, and the admin path simply persists false.
+// reporter_type is bound from the row (review M5): it records which kind of session reported the
+// ticket, so the console cannot show a caregiver report as staff action.
 func (r *Repo) InsertIncident(ctx context.Context, row *orderapp.IncidentRow) error {
 	return r.DB.WithContext(ctx).Exec(
 		`INSERT INTO incidents
 		 (id, order_id, reporter_id, type, severity, description, sos, status, resolution, closed_at, frozen_cents,
 		  reporter_type, closed_by, close_result, deduct_cents, created_at, updated_at, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, 'STAFF', '', '', 0, ?, ?, 0)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, '', '', 0, ?, ?, 0)`,
 		row.ID, row.OrderID, row.ReporterID, row.Type, row.Severity, row.Description, row.Sos, row.Status,
-		row.FrozenCents, row.CreatedAt, row.UpdatedAt).Error
+		row.FrozenCents, row.ReporterType, row.CreatedAt, row.UpdatedAt).Error
 }
 
 func (r *Repo) Items(ctx context.Context, orderID string) ([]orderapp.ItemRow, error) {

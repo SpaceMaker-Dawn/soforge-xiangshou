@@ -20,6 +20,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
+	"guard-care/internal/shared/kernel/idem"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
@@ -116,8 +117,11 @@ type CheckItem struct {
 }
 
 type OrderPayFacts struct {
-	OrderID       string
-	CustomerID    string
+	OrderID    string
+	CustomerID string
+	// CountyID feeds the DataScope check (review M3): refunds are an out-fund write, so the order's
+	// county must match the caller's resolved scope before any refund_orders row is created.
+	CountyID      string
 	OrderNo       string
 	Status        string
 	PaymentStatus string
@@ -221,27 +225,94 @@ type Repo interface {
 	CreateRefund(ctx context.Context, r *RefundItem, paymentOrderID string) error
 	CompleteRefund(ctx context.Context, refundID, channelRefundID string, now int64) (orderID string, amountCents, totalCents, serviceCents int64, err error)
 	FailRefund(ctx context.Context, refundID string, now int64) error
-	ListRefunds(ctx context.Context, status, orderID, cursor string, limit int) ([]RefundItem, string, bool, error)
-	GetRefund(ctx context.Context, id string) (*RefundItem, error)
+	ListRefunds(ctx context.Context, status, orderID, countyID, cursor string, limit int) ([]RefundItem, string, bool, error)
+	GetRefund(ctx context.Context, id, countyID string) (*RefundItem, error)
 	UpsertRecon(ctx context.Context, item *ReconItem) error
 	ListRecon(ctx context.Context, channel, date string, from, to int64, limit int) ([]ReconItem, error)
 	GetRecon(ctx context.Context, id string) (*ReconItem, error)
 	ReconFacts(ctx context.Context, channel string, dayStart, dayEnd int64) (paidCents int64, paidCount int, refundInTransitCents int64, refundCount int, err error)
 }
 
-type Service struct {
-	repo      Repo
-	audit     AuditRecorder
-	ledger    SettlementRecorder
-	key       []byte
-	webhookKey []byte
-	now       func() int64
+// ErrRefundCapExceeded is what Repo.CompleteRefund returns when the guarded UPDATE on orders matches no
+// row (review M2): a concurrent refund already consumed the paid amount. The repository aborts the
+// transaction, so neither orders nor refund_orders moves; the service reports 422 + 45005.
+var ErrRefundCapExceeded = errors.New("refund amount exceeds the paid cap")
+
+// requireOrderCounty pins a money write to the caller's data scope (AGENTS.md §6; the「县区数据范围」
+// paragraph of docs/API契约与接口清单.md: 越县区请求 403 + 40300). A platform identity resolves to an
+// empty scope and may act on any county; every other staff identity is pinned to its own county_id.
+func requireOrderCounty(p httptransport.Principal, orderCountyID string) error {
+	scope, err := httptransport.ResolveCountyScope(p, "")
+	if err != nil {
+		return err
+	}
+	if scope != "" && scope != orderCountyID {
+		return errs.Forbidden(errs.CodeForbidden, "无权操作其他县区的数据")
+	}
+	return nil
 }
 
-func NewService(repo Repo, audit AuditRecorder, ledger SettlementRecorder, encKey, webhookKey string) *Service {
+// requirePlatformScope guards the daily reconciliation family (review M3). payment_reconciliation has no
+// county dimension — uq_payment_reconciliation_day is (channel, env, bill_date) and the channel bill is
+// issued per merchant account — so any county-bound identity that lists, reads or regenerates it necessarily
+// sees the whole platform. Casbin keeps finance/ops_read as the route grant; the data scope narrows it to
+// platform identities.
+func requirePlatformScope(p httptransport.Principal) error {
+	scope, err := httptransport.ResolveCountyScope(p, "")
+	if err != nil {
+		return err
+	}
+	if scope != "" {
+		return errs.Forbidden(errs.CodeForbidden, "日终对账是平台级数据，超出县区数据范围")
+	}
+	return nil
+}
+
+// Idempotency-Key namespaces (docs/API契约与接口清单.md: these four endpoints are documented 必填).
+// The route string is part of the idempotency_keys primary namespace, so it must stay stable across
+// releases; one key never replays across two endpoints.
+const (
+	saveChannelRoute = "PUT /api/v1/admin/payment-channels/:channel"
+	appPaymentRoute  = "POST /api/v1/app/orders/:id/payments"
+	refundRoute      = "POST /api/v1/admin/orders/:id/refund"
+	runReconRoute    = "POST /api/v1/admin/payments/reconciliation/run"
+)
+
+// idempotent guards the four documented write endpoints with the shared kernel run (reserve → run
+// once → replay). Business failures release the reservation inside idem.Run, so a retry after a
+// refusal is still possible with the same key.
+func (s *Service) idempotent(
+	ctx context.Context, p httptransport.Principal, route, idemKey, reqHash string,
+	fn func() (any, error),
+) (json.RawMessage, error) {
+	if s.idem == nil {
+		return nil, errs.Internal("幂等存储未接入，无法提交该请求")
+	}
+	if strings.TrimSpace(p.UserID) == "" {
+		return nil, errs.Unauthorized(errs.CodeUnauthorized, "登录状态异常，请重新登录")
+	}
+	return idem.Run(ctx, s.idem, string(p.ActorType), p.UserID, route, idemKey, reqHash, fn)
+}
+
+type Service struct {
+	repo   Repo
+	audit  AuditRecorder
+	ledger SettlementRecorder
+	// idem 复用订单模块的 idempotency_keys 存储（internal/shared/kernel/idem，AGENTS.md §4 不造第二套）。
+	idem idem.Store
+	// key / webhookKey 是两条互不相干的密钥域（评审 M1，见 bootstrap.Config.PaymentKeyDomains）。
+	key        []byte
+	webhookKey []byte
+	now        func() int64
+}
+
+// NewService wires the payment service. keys is the shared idempotency store (the order module
+// repository implements it); the four documented write endpoints refuse to run without it, because an
+// un-reserved refund or channel save can be replayed by a double click (S10/S11 review, AGENTS.md §6).
+func NewService(repo Repo, audit AuditRecorder, ledger SettlementRecorder, keys idem.Store, encKey, webhookKey string) *Service {
 	k := sha256.Sum256([]byte(encKey))
 	w := sha256.Sum256([]byte(webhookKey))
-	return &Service{repo: repo, audit: audit, ledger: ledger, key: k[:], webhookKey: w[:], now: clock.NowMillis}
+	return &Service{repo: repo, audit: audit, ledger: ledger, idem: keys, key: k[:], webhookKey: w[:], now: clock.NowMillis}
 }
 
 var channelSecrets = map[string][]string{
@@ -415,7 +486,17 @@ func secretFormatValid(key, val string) bool {
 	return true
 }
 
-func (s *Service) SaveChannel(ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput, meta RequestMeta) (*ChannelDetailView, error) {
+// SaveChannel implements PUT /api/v1/admin/payment-channels/:channel (Idempotency-Key required).
+func (s *Service) SaveChannel(
+	ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput,
+	idemKey, reqHash string, meta RequestMeta,
+) (json.RawMessage, error) {
+	return s.idempotent(ctx, p, saveChannelRoute, idemKey, reqHash, func() (any, error) {
+		return s.applyChannelSave(ctx, p, channel, in, meta)
+	})
+}
+
+func (s *Service) applyChannelSave(ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput, meta RequestMeta) (*ChannelDetailView, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channel))
 	if _, ok := channelSecrets[ch]; !ok {
 		return nil, payValidation("不支持的支付渠道", "channel", "invalid")
@@ -627,7 +708,17 @@ func (s *Service) ValidateChannel(ctx context.Context, p httptransport.Principal
 }
 
 // CreateAppPayment starts a payment for a customer's order.
-func (s *Service) CreateAppPayment(ctx context.Context, p httptransport.Principal, orderID, channel, tradeType string) (*PaymentResult, error) {
+// CreateAppPayment implements POST /api/v1/app/orders/:id/payments (Idempotency-Key required; the
+// customer Android client already sends one, so the server has to honour it).
+func (s *Service) CreateAppPayment(
+	ctx context.Context, p httptransport.Principal, orderID, channel, tradeType, idemKey, reqHash string,
+) (json.RawMessage, error) {
+	return s.idempotent(ctx, p, appPaymentRoute, idemKey, reqHash, func() (any, error) {
+		return s.applyAppPayment(ctx, p, orderID, channel, tradeType)
+	})
+}
+
+func (s *Service) applyAppPayment(ctx context.Context, p httptransport.Principal, orderID, channel, tradeType string) (*PaymentResult, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channel))
 	tradeType = strings.ToUpper(strings.TrimSpace(tradeType))
 	if tradeType == "" {
@@ -776,7 +867,17 @@ func (s *Service) HandleWebhook(ctx context.Context, channel string, body []byte
 	return nil
 }
 
-func (s *Service) Refund(ctx context.Context, p httptransport.Principal, orderID string, in RefundInput, meta RequestMeta) (*RefundItem, error) {
+// Refund implements POST /api/v1/admin/orders/:id/refund (Idempotency-Key required: out-fund write).
+func (s *Service) Refund(
+	ctx context.Context, p httptransport.Principal, orderID string, in RefundInput,
+	idemKey, reqHash string, meta RequestMeta,
+) (json.RawMessage, error) {
+	return s.idempotent(ctx, p, refundRoute, idemKey, reqHash, func() (any, error) {
+		return s.applyRefund(ctx, p, orderID, in, meta)
+	})
+}
+
+func (s *Service) applyRefund(ctx context.Context, p httptransport.Principal, orderID string, in RefundInput, meta RequestMeta) (*RefundItem, error) {
 	if in.AmountCents <= 0 {
 		return nil, payValidation("退款金额必须大于 0", "amountCents", "required")
 	}
@@ -786,6 +887,9 @@ func (s *Service) Refund(ctx context.Context, p httptransport.Principal, orderID
 	}
 	if facts == nil {
 		return nil, errs.NotFound("订单不存在")
+	}
+	if err := requireOrderCounty(p, facts.CountyID); err != nil {
+		return nil, err
 	}
 	if facts.Status == "COMPLETED" || facts.Status == "AFTER_SALES" {
 		return nil, errs.New(errs.CodeOrderStateInvalid, http.StatusConflict, "已完成订单的退款请走事故扣减或售后流程", nil)
@@ -817,6 +921,9 @@ func (s *Service) Refund(ctx context.Context, p httptransport.Principal, orderID
 	orderID2, amount, total, service, err := s.repo.CompleteRefund(ctx, r.ID, "MOCK-"+r.RefundNo, now)
 	if err != nil {
 		_ = s.repo.FailRefund(ctx, r.ID, now)
+		if errors.Is(err, ErrRefundCapExceeded) {
+			return nil, errs.New(errs.CodeRefundExceedsPaid, http.StatusUnprocessableEntity, "退款金额超过可退金额", nil)
+		}
 		return nil, err
 	}
 	r.Status = "SUCCESS"
@@ -832,7 +939,8 @@ func (s *Service) Refund(ctx context.Context, p httptransport.Principal, orderID
 }
 
 func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, status, orderID, cursor string, limit int) (*RefundList, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+	scope, err := httptransport.ResolveCountyScope(p, "")
+	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
@@ -841,7 +949,7 @@ func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, st
 	if limit > 100 {
 		limit = 100
 	}
-	rows, next, more, err := s.repo.ListRefunds(ctx, strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(orderID), cursor, limit)
+	rows, next, more, err := s.repo.ListRefunds(ctx, strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(orderID), scope, cursor, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -852,10 +960,11 @@ func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, st
 }
 
 func (s *Service) GetRefund(ctx context.Context, p httptransport.Principal, id string) (*RefundItem, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+	scope, err := httptransport.ResolveCountyScope(p, "")
+	if err != nil {
 		return nil, err
 	}
-	row, err := s.repo.GetRefund(ctx, strings.TrimSpace(id))
+	row, err := s.repo.GetRefund(ctx, strings.TrimSpace(id), scope)
 	if err != nil {
 		return nil, err
 	}
@@ -866,6 +975,9 @@ func (s *Service) GetRefund(ctx context.Context, p httptransport.Principal, id s
 }
 
 func (s *Service) ListRecon(ctx context.Context, p httptransport.Principal, channel, date string, from, to int64, limit int) (*ReconList, error) {
+	if err := requirePlatformScope(p); err != nil {
+		return nil, err
+	}
 	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
@@ -883,6 +995,9 @@ func (s *Service) ListRecon(ctx context.Context, p httptransport.Principal, chan
 }
 
 func (s *Service) GetRecon(ctx context.Context, p httptransport.Principal, id string) (*ReconItem, error) {
+	if err := requirePlatformScope(p); err != nil {
+		return nil, err
+	}
 	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
@@ -896,7 +1011,20 @@ func (s *Service) GetRecon(ctx context.Context, p httptransport.Principal, id st
 	return row, nil
 }
 
-func (s *Service) RunRecon(ctx context.Context, p httptransport.Principal, billDate, channel string, meta RequestMeta) (*ReconItem, error) {
+// RunRecon implements POST /api/v1/admin/payments/reconciliation/run (Idempotency-Key required: it
+// rewrites the day rows, so a replayed click must not run the channel bill pull twice).
+func (s *Service) RunRecon(
+	ctx context.Context, p httptransport.Principal, billDate, channel, idemKey, reqHash string, meta RequestMeta,
+) (json.RawMessage, error) {
+	return s.idempotent(ctx, p, runReconRoute, idemKey, reqHash, func() (any, error) {
+		return s.applyRunRecon(ctx, p, billDate, channel, meta)
+	})
+}
+
+func (s *Service) applyRunRecon(ctx context.Context, p httptransport.Principal, billDate, channel string, meta RequestMeta) (*ReconItem, error) {
+	if err := requirePlatformScope(p); err != nil {
+		return nil, err
+	}
 	billDate = strings.TrimSpace(billDate)
 	if billDate == "" {
 		return nil, payValidation("请填写对账日期（YYYY-MM-DD）", "billDate", "required")

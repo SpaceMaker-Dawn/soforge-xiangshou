@@ -975,6 +975,12 @@ func TestCaregiverReportIncident(t *testing.T) {
 	if !row.Sos || row.Status != "OPEN" || row.ReporterID != p.UserID || row.OrderID != "ord-1" {
 		t.Fatalf("unexpected incident row: %+v", row)
 	}
+	// Review M5 (2026-12-26): the caregiver-reported ticket must carry CAREGIVER as its report source.
+	// incidents.reporter_type used to be a hard-coded 'STAFF' in the INSERT, so the console showed an
+	// employee report for a ticket that deducts this caregiver's earning.
+	if row.ReporterType != string(actor.TypeCaregiver) {
+		t.Fatalf("incidents.reporter_type must be the reporting session's actor type, got %q", row.ReporterType)
+	}
 	if ticket.FrozenCents != 12800*3/4 {
 		t.Fatalf("the provisional freeze must reuse the shared producer, got %d", ticket.FrozenCents)
 	}

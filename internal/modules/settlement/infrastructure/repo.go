@@ -273,7 +273,11 @@ func (r *Repo) CreateBatch(ctx context.Context, countyID string, periodStart, pe
 			FROM caregiver_earnings e
 			WHERE e.deleted_at = 0 AND e.county_id = ? AND e.status = 'ACCRUED'
 			  AND e.settlement_item_id = '' AND (e.net_cents - e.deducted_cents) > 0
-			  AND e.available_at >= ? AND e.available_at <= ?
+			  -- 窗口上界取 min(入参 periodEnd, 数据库当前毫秒)。占位符必须写成带 ::bigint 标注的形式：
+			  -- Postgres 会把函数里两个未标注类型的占位符默认解析成 text，真库直接报
+			  -- "operator does not exist: bigint <= text"（2026-12-27 评审 M4 在兄弟库真链路上实测到的 500）。
+			  -- 上界用数据库时钟而非入参，使 App 侧时钟漂移也无法把未到 T+holdDays 的应得放进批次。
+			  AND e.available_at >= ? AND e.available_at <= LEAST(?::bigint, (extract(epoch from now())*1000)::bigint)
 			ORDER BY e.caregiver_id ASC, e.id ASC FOR UPDATE`, countyID, periodStart, periodEnd).Scan(&rows).Error; err != nil {
 			return err
 		}

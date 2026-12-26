@@ -121,3 +121,15 @@ func (r *Repo) CloseIncident(ctx context.Context, id, closedBy, resolution, resu
 	}
 	return res.RowsAffected == 1, nil
 }
+
+// ReopenIncident is the compensation of review M6: it clears a closure this request wrote, and only
+// while the row still carries that closer, so it can never undo somebody else's verdict.
+func (r *Repo) ReopenIncident(ctx context.Context, id, closedBy string, now int64) (bool, error) {
+	res := r.DB.WithContext(ctx).Exec(`UPDATE incidents
+		SET status = 'INVESTIGATING', resolution = '', closed_at = 0, close_result = '', deduct_cents = 0, updated_at = ?
+		WHERE id = ? AND status = 'CLOSED' AND closed_by = ? AND deleted_at = 0`, now, id, closedBy)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}

@@ -185,3 +185,7 @@ func (a *adminIncidentRepoAdapter) StartInvestigate(ctx context.Context, id stri
 func (a *adminIncidentRepoAdapter) Close(ctx context.Context, id, closedBy, resolution, result string, deductCents, now int64) (bool, error) {
 	return a.repo.CloseIncident(ctx, id, closedBy, resolution, result, deductCents, now)
 }
+
+func (a *adminIncidentRepoAdapter) Reopen(ctx context.Context, id, closedBy string, now int64) (bool, error) {
+	return a.repo.ReopenIncident(ctx, id, closedBy, now)
+}

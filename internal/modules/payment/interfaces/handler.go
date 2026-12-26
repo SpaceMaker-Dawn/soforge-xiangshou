@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	paymentapp "guard-care/internal/modules/payment/application"
 	"guard-care/internal/shared/kernel/errs"
+	"guard-care/internal/shared/kernel/idem"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
@@ -74,11 +76,17 @@ func (h *AdminHandler) saveChannel(c *gin.Context) {
 		return
 	}
 	var in paymentapp.ChannelUpdateInput
-	if err := c.ShouldBindJSON(&in); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
 		return
 	}
-	res, err := h.svc.SaveChannel(c.Request.Context(), p, c.Param("channel"), in, h.meta(c))
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.SaveChannel(c.Request.Context(), p, c.Param("channel"), in,
+		c.GetHeader("Idempotency-Key"), idem.Hash(raw), h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return
@@ -109,11 +117,17 @@ func (h *AdminHandler) refund(c *gin.Context) {
 		return
 	}
 	var in paymentapp.RefundInput
-	if err := c.ShouldBindJSON(&in); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
 		return
 	}
-	res, err := h.svc.Refund(c.Request.Context(), p, c.Param("id"), in, h.meta(c))
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.Refund(c.Request.Context(), p, c.Param("id"), in,
+		c.GetHeader("Idempotency-Key"), idem.Hash(raw), h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return
@@ -186,11 +200,17 @@ func (h *AdminHandler) runRecon(c *gin.Context) {
 		BillDate string `json:"billDate"`
 		Channel  string `json:"channel"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
 		return
 	}
-	res, err := h.svc.RunRecon(c.Request.Context(), p, in.BillDate, in.Channel, h.meta(c))
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.RunRecon(c.Request.Context(), p, in.BillDate, in.Channel,
+		c.GetHeader("Idempotency-Key"), idem.Hash(raw), h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return
@@ -219,11 +239,17 @@ func (h *AppHandler) createPayment(c *gin.Context) {
 		Channel   string `json:"channel"`
 		TradeType string `json:"tradeType"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
 		return
 	}
-	res, err := h.svc.CreateAppPayment(c.Request.Context(), p, c.Param("id"), in.Channel, in.TradeType)
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.CreateAppPayment(c.Request.Context(), p, c.Param("id"), in.Channel, in.TradeType,
+		c.GetHeader("Idempotency-Key"), idem.Hash(raw))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

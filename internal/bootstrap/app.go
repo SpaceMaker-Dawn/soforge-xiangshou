@@ -215,17 +215,17 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	priceBookSvc := catalogapp.NewPriceBookService(cataloginfra.NewRepo(db), &catalogAuditAdapter{svc: auditSvc})
 	priceBookHandler := cataloghttp.NewPriceBookHandler(priceBookSvc)
 
-	payEncKey := os.Getenv("GC_PAYMENT_ENC_KEY")
-	if payEncKey == "" {
-		payEncKey = cfg.Auth.JWTSecret + "|payment-enc"
+	// Review M1: no JWT-derived payment key domains. Outside dev a missing GC_PAYMENT_* is a startup
+	// failure; dev falls back to the JWT-unrelated dev placeholder domain with a logged warning.
+	payEncKey, payWebhookKey, payKeyErr := cfg.PaymentKeyDomains()
+	if payKeyErr != nil {
+		return nil, payKeyErr
 	}
-	payWebhookKey := os.Getenv("GC_PAYMENT_WEBHOOK_SECRET")
-	if payWebhookKey == "" {
-		payWebhookKey = cfg.Auth.JWTSecret + "|payment-webhook"
-	}
+	// 幂等存储复用订单模块的 idempotency_keys 仓储（AGENTS.md §4「不造第二套」）：同一个 Service
+	// 实例上的 SaveChannel / CreateAppPayment / Refund / RunRecon 四个写端点靠它做「预留→执行→重放」。
 	paymentSvc := paymentapp.NewService(
 		paymentinfra.NewRepo(db), &paymentAuditAdapter{svc: auditSvc},
-		&paymentSettlementAdapter{svc: settlementSvc}, payEncKey, payWebhookKey,
+		&paymentSettlementAdapter{svc: settlementSvc}, orderRepo, payEncKey, payWebhookKey,
 	)
 	paymentAdminHandler := paymenthttp.NewAdminHandler(paymentSvc)
 	paymentAppHandler := paymenthttp.NewAppHandler(paymentSvc)

@@ -132,16 +132,21 @@ type AssignmentRow struct {
 type IncidentRow struct {
 	ID string
 	// Sos is persisted to incidents.sos (migration 000007); it is orthogonal to Type/Severity.
-	Sos         bool
-	OrderID     string
-	ReporterID  string
-	Type        string
-	Severity    string
-	Description string
-	Status      string
-	FrozenCents int64
-	CreatedAt   int64
-	UpdatedAt   int64
+	Sos        bool
+	OrderID    string
+	ReporterID string
+	// ReporterType is incidents.reporter_type (migration 000012): the actor type of the session that
+	// reported the ticket (STAFF/CAREGIVER/CUSTOMER/SYSTEM, AGENTS.md §6). The console shows this value as
+	// the report source of the very ticket that deducts a caregiver earning, so it must come from the
+	// caller and never from a default.
+	ReporterType string
+	Type         string
+	Severity     string
+	Description  string
+	Status       string
+	FrozenCents  int64
+	CreatedAt    int64
+	UpdatedAt    int64
 }
 
 // IncidentStore persists incident tickets created by ops staff.

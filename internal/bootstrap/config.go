@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -126,6 +127,43 @@ type Config struct {
 	Compliance ComplianceConfig `yaml:"compliance"`
 	Settlement SettlementConfig `yaml:"settlement"`
 }
+
+// 支付密钥域（评审 M1）。GC_PAYMENT_ENC_KEY 加密渠道商户密钥、GC_PAYMENT_WEBHOOK_SECRET 验回调签名，
+// 两者必须与 JWT/MFA 密钥域分离（docs/工程规范与约定.md 「支付渠道密钥安全口径」）：旧实现在缺变量时用 cfg.Auth.JWTSecret
+// 派生，等于一把钥匙同时能签认证令牌、解渠道凭据、伪造回调验签。生产（env != dev）缺任一项即拒启动；
+// dev 用与 JWT 无关的固定占位域并显式告警，便于无密钥的本机联调。
+func (c *Config) PaymentKeyDomains() (encKey, webhookKey string, err error) {
+	encKey = os.Getenv("GC_PAYMENT_ENC_KEY")
+	webhookKey = os.Getenv("GC_PAYMENT_WEBHOOK_SECRET")
+	var missing []string
+	if encKey == "" {
+		missing = append(missing, "GC_PAYMENT_ENC_KEY")
+	}
+	if webhookKey == "" {
+		missing = append(missing, "GC_PAYMENT_WEBHOOK_SECRET")
+	}
+	if len(missing) == 0 {
+		return encKey, webhookKey, nil
+	}
+	if !c.IsDev() {
+		return "", "", fmt.Errorf("生产环境必须显式注入支付密钥域 %s：不再从 JWT 密钥派生（见 docs/工程规范与约定.md 「支付渠道密钥安全口径」）", strings.Join(missing, ", "))
+	}
+	if encKey == "" {
+		encKey = DevPaymentEncDomain
+	}
+	if webhookKey == "" {
+		webhookKey = DevPaymentWebhookDomain
+	}
+	log.Printf("[warn] dev 环境未注入 %s，改用开发占位密钥域（与 GC_JWT_SECRET 无关，禁止用于生产）", strings.Join(missing, ", "))
+	return encKey, webhookKey, nil
+}
+
+// Dev key domains are public constants, never secrets: they exist so a dev database can never be
+// decrypted or a dev webhook signature verified by a production key (and the other way round).
+const (
+	DevPaymentEncDomain     = "guard-care-dev-payment-enc-key-domain"
+	DevPaymentWebhookDomain = "guard-care-dev-payment-webhook-domain"
+)
 
 // SMTPConfigured 表示是否具备发信所需的最小配置（host / username / from）。
 func (c *Config) SMTPConfigured() bool {

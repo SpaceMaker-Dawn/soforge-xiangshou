@@ -79,6 +79,9 @@ type AdminIncidentRepo interface {
 	Get(ctx context.Context, id string) (*AdminIncidentDetail, error)
 	StartInvestigate(ctx context.Context, id string, now int64) (bool, error)
 	Close(ctx context.Context, id, closedBy, resolution, result string, deductCents, now int64) (bool, error)
+	// Reopen undoes a Close that this request won, but only while the ticket still carries that
+	// closure stamp (review M6: 裁决与落款同成同败).
+	Reopen(ctx context.Context, id, closedBy string, now int64) (bool, error)
 }
 
 type IncidentReleaser interface {
@@ -202,17 +205,27 @@ func (s *AdminIncidentService) Close(ctx context.Context, p httptransport.Princi
 			return nil, errs.Validation("扣减金额必须大于 0 且不超过冻结金额", map[string]any{"fields": []map[string]string{{"field": "deductCents", "reason": "out of range"}}})
 		}
 	}
-	if s.releaser != nil {
-		if err := s.releaser.ReleaseForIncident(ctx, cur.OrderID, result, deduct, cur.ID); err != nil {
-			return nil, err
-		}
-	}
+	// Review M6: the close is the adjudication, so it has to win its conditional gate BEFORE any money
+	// moves. Releasing first let two concurrent closes both drive ReleaseForIncident (the second one only
+	// discovered the ticket was closed after the earning had already been deducted), which breaks the
+	//「裁决与落款同成同败」 rule in docs/API契约与接口清单.md.
 	ok, err := s.repo.Close(ctx, cur.ID, p.UserID, resolution, result, deduct, s.now())
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, errs.New(errs.CodeIncidentStateInvalid, http.StatusConflict, "工单状态已变化，请刷新后重试", nil)
+	}
+	if s.releaser != nil {
+		if err := s.releaser.ReleaseForIncident(ctx, cur.OrderID, result, deduct, cur.ID); err != nil {
+			// The release owns its transaction and rolled back, so the ledger never moved. Drop the
+			// verdict again under the same conditional discipline; if that also fails the operator has to
+			// re-adjudicate, which is reported by the original error below.
+			if _, rerr := s.repo.Reopen(ctx, cur.ID, p.UserID, s.now()); rerr != nil {
+				log.Printf("[incident] release failed and the close could not be reverted incident=%s: %v", cur.ID, rerr)
+			}
+			return nil, err
+		}
 	}
 	if s.audit != nil {
 		_ = s.audit.Record(ctx, AuditEntry{

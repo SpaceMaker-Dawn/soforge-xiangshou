@@ -73,12 +73,18 @@ func (h *Handler) createBatch(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in settlementapp.CreateBatchInput
-	if err := c.ShouldBindJSON(&in); err != nil {
+	raw, err := c.GetRawData()
+	if err != nil {
 		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
 		return
 	}
-	res, err := h.svc.CreateBatch(c.Request.Context(), p, in, h.meta(c))
+	var in settlementapp.CreateBatchInput
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.CreateBatch(c.Request.Context(), p, in,
+		c.GetHeader("Idempotency-Key"), idem.Hash(raw), h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

@@ -117,6 +117,7 @@ func (r *Repo) OrderPayFacts(ctx context.Context, orderID string) (*paymentapp.O
 	var rows []struct {
 		OrderID       string `gorm:"column:order_id"`
 		CustomerID    string `gorm:"column:customer_id"`
+		CountyID      string `gorm:"column:county_id"`
 		OrderNo       string `gorm:"column:order_no"`
 		Status        string `gorm:"column:status"`
 		PaymentStatus string `gorm:"column:payment_status"`
@@ -125,7 +126,7 @@ func (r *Repo) OrderPayFacts(ctx context.Context, orderID string) (*paymentapp.O
 		RefundedCents int64  `gorm:"column:refunded_cents"`
 		ServiceCents  int64  `gorm:"column:service_cents"`
 	}
-	err := r.DB.WithContext(ctx).Raw(`SELECT o.id AS order_id, o.customer_id, o.order_no, o.status, o.payment_status,
+	err := r.DB.WithContext(ctx).Raw(`SELECT o.id AS order_id, o.customer_id, o.county_id, o.order_no, o.status, o.payment_status,
 		o.total_cents, o.paid_cents, o.refunded_cents, `+serviceCentsExpr+` AS service_cents
 		FROM orders o LEFT JOIN order_price_snapshots ops ON ops.order_id = o.id
 		WHERE o.id = ? AND o.deleted_at = 0 LIMIT 1`, orderID).Scan(&rows).Error
@@ -134,8 +135,8 @@ func (r *Repo) OrderPayFacts(ctx context.Context, orderID string) (*paymentapp.O
 	}
 	row := rows[0]
 	return &paymentapp.OrderPayFacts{
-		OrderID: row.OrderID, CustomerID: row.CustomerID, OrderNo: row.OrderNo, Status: row.Status,
-		PaymentStatus: row.PaymentStatus, TotalCents: row.TotalCents, PaidCents: row.PaidCents,
+		OrderID: row.OrderID, CustomerID: row.CustomerID, CountyID: row.CountyID, OrderNo: row.OrderNo,
+		Status: row.Status, PaymentStatus: row.PaymentStatus, TotalCents: row.TotalCents, PaidCents: row.PaidCents,
 		RefundedCents: row.RefundedCents, ServiceCents: row.ServiceCents,
 	}, nil
 }
@@ -243,7 +244,7 @@ func (r *Repo) MarkPaymentSuccess(ctx context.Context, paymentOrderID, transacti
 				return err
 			}
 			if err := tx.Exec(`INSERT INTO order_status_logs (id, order_id, from_status, to_status, operator_type, operator_id, operator_name, channel, reason, request_id, created_at)
-				VALUES (?, ?, ?, 'PAID', 'SYSTEM', 'sys.pay', '系统支付', 'webhook', '支付成功', '', ?)`,
+				VALUES (?, ?, ?, 'PAID', 'SYSTEM', 'sys.pay', 'ç³»ç»æ¯ä»', 'webhook', 'æ¯ä»æå', '', ?)`,
 				id.New(), orderID, orders[0].Status, now).Error; err != nil {
 				return err
 			}
@@ -295,10 +296,19 @@ func (r *Repo) CompleteRefund(ctx context.Context, refundID, channelRefundID str
 			channelRefundID, now, now, refundID).Error; err != nil {
 			return err
 		}
-		if err := tx.Exec(`UPDATE orders SET refunded_cents = refunded_cents + ?,
+		// Review M2: the refund must never push refunded_cents past paid_cents. Read-then-write in the
+		// service cannot stop two concurrent refunds from both passing their own pre-check, so the cap is
+		// part of this UPDATE. Postgres evaluates WHERE against the pre-update row, so a racing second
+		// writer gets 0 affected rows and the whole transaction (refund flip included) rolls back.
+		guarded := tx.Exec(`UPDATE orders SET refunded_cents = refunded_cents + ?,
 			payment_status = CASE WHEN refunded_cents + ? >= paid_cents THEN 'REFUNDED' ELSE 'PARTIAL_REFUND' END,
-			updated_at = ?, version = version + 1 WHERE id = ? AND deleted_at = 0`, amount, amount, now, orderID).Error; err != nil {
-			return err
+			updated_at = ?, version = version + 1 WHERE id = ? AND deleted_at = 0 AND refunded_cents + ? <= paid_cents`,
+			amount, amount, now, orderID, amount)
+		if guarded.Error != nil {
+			return guarded.Error
+		}
+		if guarded.RowsAffected != 1 {
+			return paymentapp.ErrRefundCapExceeded
 		}
 		var facts []struct {
 			TotalCents   int64 `gorm:"column:total_cents"`
@@ -317,9 +327,13 @@ func (r *Repo) FailRefund(ctx context.Context, refundID string, now int64) error
 	return r.DB.WithContext(ctx).Exec("UPDATE refund_orders SET status = 'FAILED', updated_at = ? WHERE id = ?", now, refundID).Error
 }
 
-func (r *Repo) ListRefunds(ctx context.Context, status, orderID, cursor string, limit int) ([]paymentapp.RefundItem, string, bool, error) {
+func (r *Repo) ListRefunds(ctx context.Context, status, orderID, countyID, cursor string, limit int) ([]paymentapp.RefundItem, string, bool, error) {
 	where := "r.deleted_at = 0"
 	args := []any{}
+	if countyID != "" {
+		where += " AND o.county_id = ?"
+		args = append(args, countyID)
+	}
 	if status != "" {
 		where += " AND r.status = ?"
 		args = append(args, status)
@@ -361,11 +375,17 @@ func (r *Repo) ListRefunds(ctx context.Context, status, orderID, cursor string, 
 	return rows, next, hasMore, nil
 }
 
-func (r *Repo) GetRefund(ctx context.Context, id string) (*paymentapp.RefundItem, error) {
+func (r *Repo) GetRefund(ctx context.Context, id, countyID string) (*paymentapp.RefundItem, error) {
+	args := []any{id}
+	county := ""
+	if countyID != "" {
+		county = " AND o.county_id = ?"
+		args = append(args, countyID)
+	}
 	var rows []paymentapp.RefundItem
 	err := r.DB.WithContext(ctx).Raw(`SELECT r.id, r.refund_no, r.order_id, COALESCE(o.order_no, '') AS order_no,
 		r.channel, r.amount_cents, r.reason, r.status, r.refund_id, r.refunded_at, r.created_at
-		FROM refund_orders r LEFT JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND r.deleted_at = 0 LIMIT 1`, id).Scan(&rows).Error
+		FROM refund_orders r LEFT JOIN orders o ON o.id = r.order_id WHERE r.id = ?`+county+` AND r.deleted_at = 0 LIMIT 1`, args...).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

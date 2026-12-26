@@ -21,6 +21,16 @@ const (
 	incidentAuditAction   = "ORDER_INCIDENT"
 )
 
+// incidentReporterTypes is the allowed domain of incidents.reporter_type (= the AGENTS.md §6 actor
+// types). migration 000018 mirrors it as chk_incidents_reporter_type; the service refuses earlier so
+// the caller gets a deterministic 500 instead of a driver-dependent constraint error after the freeze.
+var incidentReporterTypes = map[actor.Type]bool{
+	actor.TypeStaff:     true,
+	actor.TypeCustomer:  true,
+	actor.TypeCaregiver: true,
+	actor.TypeSystem:    true,
+}
+
 // EarningFreezer freezes the real caregiver earning of an order when an incident opens. Wired in
 // bootstrap to the settlement service; nil falls back to the legacy estimate (unit tests / legacy).
 type EarningFreezer interface {
@@ -112,6 +122,12 @@ func (s *IncidentService) report(
 	if err != nil {
 		return nil, err
 	}
+	// Review M5: incidents.reporter_type is the report source shown on the ticket that freezes a
+	// caregiver earning, so it is taken from the authenticated session actor and refused before any
+	// side effect when that actor is outside the AGENTS.md §6 value domain.
+	if !incidentReporterTypes[who.Type] {
+		return nil, errs.Internal("上报身份不在 actor 值域内")
+	}
 	now := clock.NowMillis()
 	frozen := incidentFrozenCents(target.TotalCents)
 	if s.freezer != nil {
@@ -123,7 +139,7 @@ func (s *IncidentService) report(
 		}
 	}
 	row := &IncidentRow{
-		ID: id.New(), OrderID: target.OrderID, ReporterID: who.ID,
+		ID: id.New(), OrderID: target.OrderID, ReporterID: who.ID, ReporterType: string(who.Type),
 		Type: typ, Severity: level, Description: desc, Status: "OPEN",
 		Sos: in.Sos, FrozenCents: frozen, CreatedAt: now, UpdatedAt: now,
 	}

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -347,7 +348,38 @@ func (s *Service) GetBatch(ctx context.Context, p httptransport.Principal, id st
 	return b, nil
 }
 
-func (s *Service) CreateBatch(ctx context.Context, p httptransport.Principal, in CreateBatchInput, meta RequestMeta) (*BatchDetail, error) {
+// createBatchRoute namespaces idempotency_keys rows for the batch write (route 列参与唯一键)。
+const createBatchRoute = "POST /api/v1/admin/settlements/batches"
+
+// idempotent is the Idempotency-Key gate for the settlement writes that the contract documents as
+// 必填. It delegates to shared/kernel/idem (reserve → run once → replay) on the store bootstrap
+// injects, so the module keeps no second copy of the replay semantics (AGENTS.md §4). A business
+// error releases the reservation inside idem.Run, so a retry after a refusal still works with the
+// same key.
+func (s *Service) idempotent(
+	ctx context.Context, p httptransport.Principal, route, idemKey, reqHash string,
+	fn func() (any, error),
+) (json.RawMessage, error) {
+	if s.idem == nil {
+		return nil, errs.Internal("幂等存储未接入，无法提交该请求")
+	}
+	if strings.TrimSpace(p.UserID) == "" {
+		return nil, errs.Unauthorized(errs.CodeUnauthorized, "登录状态异常，请重新登录")
+	}
+	return idem.Run(ctx, s.idem, string(p.ActorType), p.UserID, route, idemKey, reqHash, fn)
+}
+
+// CreateBatch implements POST /api/v1/admin/settlements/batches（《API契约与接口清单》:610 「Idempotency-Key
+// 必填」）：无键时一次双击会把同一窗口的应得切成两个批次，第二个批次仍能给款。
+func (s *Service) CreateBatch(
+	ctx context.Context, p httptransport.Principal, in CreateBatchInput, idemKey, reqHash string, meta RequestMeta,
+) (json.RawMessage, error) {
+	return s.idempotent(ctx, p, createBatchRoute, idemKey, reqHash, func() (any, error) {
+		return s.applyCreateBatch(ctx, p, in, meta)
+	})
+}
+
+func (s *Service) applyCreateBatch(ctx context.Context, p httptransport.Principal, in CreateBatchInput, meta RequestMeta) (*BatchDetail, error) {
 	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
@@ -356,8 +388,12 @@ func (s *Service) CreateBatch(ctx context.Context, p httptransport.Principal, in
 		return nil, errs.Validation("请选择所属县区", nil)
 	}
 	now := s.now()
+	// Review M4: periodEnd comes from the request body, so a future window used to pull earnings whose
+	// T+holdDays holding period has not elapsed into the batch. The period end is server-clamped to "now"
+	// (the docs already promise 仅纳入 ACCRUED 且 availableAt<=now) and the repository repeats the bound
+	// with its own server-side timestamp, so neither the payload nor a clock skew can widen the batch.
 	end := in.PeriodEnd
-	if end <= 0 {
+	if end <= 0 || end > now {
 		end = now
 	}
 	start := in.PeriodStart

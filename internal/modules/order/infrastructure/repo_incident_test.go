@@ -867,3 +867,85 @@ func filesetFor(t *testing.T, path string) *token.FileSet {
 	fset, _ := parseGoFile(t, path)
 	return fset
 }
+
+// TestInsertIncidentBindsReporterType is the review-M5 lock (2026-12-26): incidents.reporter_type must be
+// bound from IncidentRow.ReporterType, not written as a SQL literal. Before the fix the VALUES list carried
+// the literal 'STAFF', so every caregiver report landed as an employee report while the audit row said
+// actor_type=CAREGIVER. Rule 5 of the column lock only checks the documented literal slots, so a stray
+// 'STAFF' would otherwise pass; this test asserts the slot is a placeholder, that its argument spells the
+// column, and that the statement carries no actor-type literal at all.
+func TestInsertIncidentBindsReporterType(t *testing.T) {
+	root := repoRoot(t)
+	path := filepath.Join(root, "internal", "modules", "order", "infrastructure", "repo.go")
+	fset, file := parseGoFile(t, path)
+	fd := findFuncDecl(t, file, "InsertIncident")
+	site := execSite(t, fset, fd, "INSERT INTO INCIDENTS")
+
+	cols, vals := insertStatement(t, normalizeSQL(site.sql), "incidents")
+	at := -1
+	for i, c := range cols {
+		if strings.EqualFold(c, "reporter_type") {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("InsertIncident does not write reporter_type at all (migration 000012 declares it): cols=%v", cols)
+	}
+	if vals[at] != "?" {
+		t.Fatalf("incidents.reporter_type is written as the SQL literal %s at slot %d; it must be a ? bound from the reporting actor", vals[at], at)
+	}
+	// the placeholder order must line up with the argument list, and the argument must be the field
+	placeholdersBefore := 0
+	for i := 0; i < at; i++ {
+		if vals[i] == "?" {
+			placeholdersBefore++
+		}
+	}
+	if placeholdersBefore >= len(site.args) {
+		t.Fatalf("slot %d is the %d-th placeholder but only %d arguments are bound", at, placeholdersBefore+1, len(site.args))
+	}
+	arg := argIdent(site.args[placeholdersBefore])
+	field := arg
+	if i := strings.Index(arg, "."); i >= 0 {
+		field = arg[i+1:]
+	}
+	if got := snakeCase(field); got != "reporter_type" {
+		t.Errorf("reporter_type is bound to %s (field %q), want a row field that spells reporter_type", arg, got)
+	}
+	for _, lit := range []string{"'STAFF'", "'CAREGIVER'", "'CUSTOMER'", "'SYSTEM'"} {
+		if strings.Contains(strings.ToUpper(site.sql), lit) {
+			t.Errorf("the incidents INSERT still hard-codes the actor type %s", lit)
+		}
+	}
+	t.Logf("locked: reporter_type bound from %s (repo.go:%d)", arg, site.line)
+}
+
+// TestMigrationPinsReporterTypeDomain is the second half of review M5: internal/modules/order/application
+// refuses an out-of-domain actor in service code and cites chk_incidents_reporter_type as the database-side
+// backstop. That citation is only true while the migration exists, so this locks the constraint text and
+// the AGENTS.md §6 value domain it enumerates (the CHECK must list exactly the four actor types, otherwise
+// a legitimate reporter is refused by the database after the freeze already happened).
+func TestMigrationPinsReporterTypeDomain(t *testing.T) {
+	root := repoRoot(t)
+	up := readTracked(t, filepath.Join(root, "migrations", "000018_incident_reporter_type.up.sql"))
+	down := readTracked(t, filepath.Join(root, "migrations", "000018_incident_reporter_type.down.sql"))
+	if !strings.Contains(up, "chk_incidents_reporter_type") {
+		t.Fatal("000018 must add the chk_incidents_reporter_type constraint that incident_service.go cites")
+	}
+	i := strings.Index(up, "CHECK (reporter_type IN")
+	if i < 0 {
+		t.Fatalf("000018 has no CHECK (reporter_type IN ...) clause: %s", up)
+	}
+	list := up[i : i+strings.Index(up[i:], ")")+1]
+	for _, typ := range []string{"STAFF", "CAREGIVER", "CUSTOMER", "SYSTEM"} {
+		if !strings.Contains(list, "'"+typ+"'") {
+			t.Errorf("chk_incidents_reporter_type omits %s (AGENTS.md §6): %s", typ, list)
+		}
+	}
+	if n := strings.Count(up, "'"); n%2 != 0 {
+		t.Fatalf("unbalanced quotes in 000018 up migration (%d) - the statement list is malformed", n)
+	}
+	if !strings.Contains(down, "DROP CONSTRAINT IF EXISTS chk_incidents_reporter_type") {
+		t.Fatal("000018 down must drop exactly the constraint added by up")
+	}
+}
