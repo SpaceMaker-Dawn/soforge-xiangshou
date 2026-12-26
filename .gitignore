@@ -16,7 +16,7 @@ apps/miniapp/dist/
 /tmp/
 *.exe
 *.test
-go.sum
+# go.sum 必须入库：它是依赖完整性锁，缺它则 fresh clone 无法 `go build`、`Dockerfile:4` 的 COPY 直接失败
 
 # android / gradle
 .gradle/

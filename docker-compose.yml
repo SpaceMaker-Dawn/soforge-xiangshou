@@ -63,6 +63,10 @@ services:
       GC_DATABASE_DSN: postgres://guard_care:guard_care@postgres:5432/guard_care?sslmode=disable
       GC_REDIS_ADDR: redis:6379
       GC_RUSTFS_ENDPOINT: http://rustfs:9000
+      # 对象存储凭据不写回 config.yaml：dev 在此给默认值（与 rustfs 服务的 RUSTFS_ACCESS_KEY 一致），
+      # 生产部署改为外部注入 GC_RUSTFS_ACCESS_KEY / GC_RUSTFS_SECRET_KEY。
+      GC_RUSTFS_ACCESS_KEY: ${GC_RUSTFS_ACCESS_KEY:-rustfsadmin}
+      GC_RUSTFS_SECRET_KEY: ${GC_RUSTFS_SECRET_KEY:-rustfsadmin}
       GC_JWT_SECRET: local-dev-only-change-me-32-bytes-minimum
     ports:
       - "8080:8080"
@@ -88,6 +92,10 @@ services:
       GC_DATABASE_DSN: postgres://guard_care:guard_care@postgres:5432/guard_care?sslmode=disable
       GC_REDIS_ADDR: redis:6379
       GC_RUSTFS_ENDPOINT: http://rustfs:9000
+      # 对象存储凭据不写回 config.yaml：dev 在此给默认值（与 rustfs 服务的 RUSTFS_ACCESS_KEY 一致），
+      # 生产部署改为外部注入 GC_RUSTFS_ACCESS_KEY / GC_RUSTFS_SECRET_KEY。
+      GC_RUSTFS_ACCESS_KEY: ${GC_RUSTFS_ACCESS_KEY:-rustfsadmin}
+      GC_RUSTFS_SECRET_KEY: ${GC_RUSTFS_SECRET_KEY:-rustfsadmin}
       GC_JWT_SECRET: local-dev-only-change-me-32-bytes-minimum
     volumes:
       - ./config:/app/config:ro

@@ -441,8 +441,8 @@ database:
 redis: { addr: "localhost:6379", password: "", db: 0 }
 rustfs:
   endpoint: "http://localhost:9000"
-  accessKey: "rustfsadmin"
-  secretKey: "rustfsadmin"
+  accessKey: ""            # 凭据不入库：走 GC_RUSTFS_ACCESS_KEY（dev 可由 config.local.yaml 本机覆盖）
+  secretKey: ""            # 凭据不入库：走 GC_RUSTFS_SECRET_KEY
   bucket: "guard-care"
   region: "us-east-1"
   useSSL: false

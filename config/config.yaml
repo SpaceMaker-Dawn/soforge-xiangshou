@@ -42,8 +42,11 @@ redis:
 
 rustfs:
   endpoint: "http://localhost:9000"
-  accessKey: "rustfsadmin"
-  secretKey: "rustfsadmin"
+  # 凭据不入库（AGENTS.md §2.6；口径见《后端DDD架构》§9.2 与 guard-care-backend skill）：
+  # 由 GC_RUSTFS_ACCESS_KEY / GC_RUSTFS_SECRET_KEY 注入，dev 可在已 gitignore 的 config.local.yaml 本机覆盖，
+  # docker-compose.yml 只给 dev 默认值。留空即「未配置」：文件端点回 50000，不阻断进程启动。
+  accessKey: ""
+  secretKey: ""
   bucket: "guard-care"
   region: "us-east-1"
   useSSL: false
