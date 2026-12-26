@@ -2,8 +2,8 @@
 name: guard-care-project
 description: >-
   guard-care（守伴 · 县域就医陪护服务平台）的项目管理总则：仓库分层与目录归属、
-  配置只落 config/config.yaml + config.local.yaml（加 casbin/）、文档同步、合规红线、
-  落码授权门禁与完成定义。任何新增/改动本仓代码、配置、文档、设计稿之前先读本技能，
+  配置只落 config/config.yaml + config.local.yaml（加 casbin/ 与发布打包 descriptor）、文档同步、
+  合规红线、落码授权门禁与完成定义。任何新增/改动本仓代码、配置、文档、设计稿之前先读本技能，
   再按任务面加载 guard-care-backend / guard-care-web-ui / guard-care-android / guard-care-miniapp。
   不用于与本仓无关的通用编码问答。
 ---
@@ -30,7 +30,7 @@ description: >-
 | 身份 | 操作者统一 `actor_type` ∈ `STAFF`（管理身份：超管=`platform_admin` / 经理=`county_manager` / 运营=`dispatcher` / 客服=`customer_service` / 财务=`finance`；`ops_read` 只作只读底座）/ `CUSTOMER`（用户端/委托人）/ `CAREGIVER`（守护端/接单人）/ `SYSTEM`（系统身份：`system_actors` 岗位码 `sys.init/review/verify/notify/timeout/expire/settle/pay`，无登录无 JWT 无 Casbin 策略）；系统身份与首个超管由 `cmd/bootstrap` 在初始化阶段幂等创建；日志/审计写 `actor_type/actor_id/actor_name` 快照（规范 §7.1–§7.3） |
 | 数据硬约定 | 主键 **ULID**（26 位，`char(26)`）；所有时间戳为 **Unix 毫秒整数**（`bigint`，如 `createdAt`/`updatedAt`/`deletedAt`，`deletedAt=0` 未删除）；消费端自行转换；金额用整数「分」 |
 | 响应硬约定 | 所有 HTTP 响应 `{ "code": 0, "message": "ok", "body": ... }`；`code=0` 成功；错误码只增不改义；保留 HTTP 状态语义 |
-| 配置 | 项目级配置只在 `config/config.yaml`（基线，入库）+ `config/config.local.yaml`（本机覆盖，不入库）；权限模型/策略在 `config/casbin/`；不再拆 `config/server|web|android|deploy` |
+| 配置 | 项目级**运行**配置只在 `config/config.yaml`（基线，入库）+ `config/config.local.yaml`（本机覆盖，不入库）；权限模型/策略在 `config/casbin/`；不再拆 `config/server|web|android|deploy`。唯一例外 `config/packaging.yml`＝发布打包 descriptor（非运行配置、无凭据、运行期无消费者，只被仓库根打包脚本在发布时读） |
 | 工具链文件 | `docker-compose.yml`（本地 PG/Redis/RustFS/server/worker）、`gradle/libs.versions.toml`（由 `config.yaml` 的 `android.versions` 派生）、根 `package.json`/`tsconfig.base.json` 属构建约定，放仓库根 |
 
 ## 2. 目录与归属判定
@@ -41,7 +41,8 @@ guard-care/
 ├─ packages/ts/     @guard-care/contracts、domain-rules、api-client（npm workspaces，框架无关）
 ├─ packages/android/ core、designsystem、data（Gradle 共享模块）
 ├─ cmd/ internal/ migrations/  Go module（仓库根，module guard-care）：cmd/api、cmd/worker、cmd/bootstrap（初始化）、cmd/seed（仅 dev/staging）、internal/、migrations/
-├─ config/          config.yaml、config.local.yaml、casbin/{model.conf,policy.csv}、README.md
+├─ config/          config.yaml、config.local.yaml、packaging.yml（发布 descriptor）、casbin/{model.conf,policy.csv}、README.md
+├─ dist/            发布产物（不入库）：按端分轨 dist/server、dist/customer、dist/caregiver、dist/ops、dist/adminweb、dist/website
 ├─ gradle/          libs.versions.toml
 ├─ docker-compose.yml
 ├─ docs/            唯一权威文档源（8 份，见 docs/README.md）
@@ -66,6 +67,7 @@ guard-care/
 - 密钥（JWT、RustFS secret、PG 生产密码、支付/短信密钥）**不进任何 yaml**，走环境变量 `GC_*` / KMS。
 - yaml 键用小驼峰，时长用 Go duration 字符串（`"15m"`/`"168h"`），UTF-8 无 BOM。
 - 改 `config.yaml` 或 `config/casbin/*` 必须同步 `docs/`（架构 §8/§9、后端DDD §9、接口清单权限矩阵）与对应 skill。
+- 发布打包 descriptor 只落 `config/packaging.yml`（**分轨单位＝`apps/` 的端**：`server`／`customer`／`caregiver`／`ops`／`adminweb`／`website`，产物落 `dist/<track>/`）：不并入运行 `config.yaml`、不含凭据与运行开关、不得进忽略面；命名骨架与 `os/arch/flavor→容器` 闭合表在 skill 侧，不在仓内另写字面量。口径与已知缺口（web 静态包无承载位、三款安卓 App 不能共用一枚 `client` 轨）见 `docs/Monorepo工程指南.md` §4.5/§4.6 与 `.agents/skills/release-packaging/SKILL.md`。
 
 ## 4. 合规红线（写进契约与代码，不靠文案自觉）
 
@@ -79,6 +81,7 @@ guard-care/
 
 - 文档 8 份：`docs/README.md`、`守伴-项目架构文档.md`、`工程规范与约定.md`、`后端DDD架构.md`、`Monorepo工程指南.md`、`数据库设计.md`、`API契约与接口清单.md`、`竞品与市场格局.md`；契约/端点/表结构/定价与竞品口径变化必须同批改对应文档。
 - 设计稿变化改 `design/守伴-系统架构图.dio`（三页：总体架构 / Monorepo 结构 / 状态机与请求链路），并保持 `.dio` XML 可解析。
+- 交付端增删或打包形制变化：同批改 `docs/Monorepo工程指南.md` §4.5/§4.6/§5/§6/§7、`config/README.md` 与 `.agents/skills/release-packaging/SKILL.md`（在册档位表以 `--names` 实测读数为准，不手写期望值）。
 - 交付证据写实际命令与结果（`go vet/test/build`、`npm run build`、Gradle 结果）；未跑的臂写未执行。
 
 ## 6. 完成定义（DoD）
@@ -97,3 +100,4 @@ guard-care/
 | Web React / Vite / `soforge-design` | `guard-care-web-ui` |
 | Android Kotlin / Compose / 共享模块 | `guard-care-android` |
 | 微信小程序 Taro | `guard-care-miniapp` |
+| 发布打包（descriptor／产物命名／分轨出包） | `release-packaging`（项目内件）＋用户级同名 skill |
