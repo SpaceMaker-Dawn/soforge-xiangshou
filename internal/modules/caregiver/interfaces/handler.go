@@ -59,3 +59,58 @@ func (h *Handler) list(c *gin.Context) {
 	}
 	httptransport.OK(c, res)
 }
+
+// CredentialHandler mounts the caregiver's own credential surface (GET + POST /caregiver/credentials).
+// It is a separate handler from Handler so the eligibility read keeps its own constructor.
+type CredentialHandler struct {
+	svc *caregiverapp.CredentialService
+}
+
+func NewCredentialHandler(svc *caregiverapp.CredentialService) *CredentialHandler {
+	return &CredentialHandler{svc: svc}
+}
+
+// RegisterCaregiverSelf mounts both routes under the already-authenticated /api/v1/caregiver group.
+// Casbin allows the prefix (config/casbin/policy.csv role:caregiver 通配); ownership comes from the
+// session's caregiver_id inside the service, never from a query parameter.
+func (h *CredentialHandler) RegisterCaregiverSelf(g *gin.RouterGroup) {
+	g.GET("/credentials", h.list)
+	g.POST("/credentials", h.submit)
+}
+
+func (h *CredentialHandler) list(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	res, err := h.svc.List(c.Request.Context(), p)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	// The client model is ApiEnvelope<List<Credential>>; an empty queue must serialize as [].
+	if res == nil {
+		res = []caregiverapp.CredentialListItem{}
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CredentialHandler) submit(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	var in caregiverapp.CredentialSubmitInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.Submit(c.Request.Context(), p, in)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}

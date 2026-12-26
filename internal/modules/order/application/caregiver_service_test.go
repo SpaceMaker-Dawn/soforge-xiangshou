@@ -52,13 +52,18 @@ type caregiverStoreFake struct {
 	rejectText  map[string]string
 	accepted    []string
 	listOffersQ []string
-	// The A 段 concurrency test cannot reach the two database-level guards (the fake serialises every
-	// method, so the losing accept is always caught by the earlier in-transaction pre-check). These
-	// knobs inject the one row state each guard exists for, so both get their own red proof.
+	// The two database-level guards need row state the scheduler will not reliably produce on its own, so
+	// these knobs inject it: acceptUpdateLoses forces the one state the conditional UPDATE exists for.
 	acceptAttempts       int  // how often the conditional UPDATE was executed
 	acceptUpdateLoses    bool // the UPDATE matches 0 rows although the in-tx pre-check passed
 	assignmentForeignRow bool // the row read inside the transaction belongs to another caregiver
 	tasksQ               []string
+	// raceGate/raceRelease force the real interleaving instead of leaving it to the scheduler: every racer
+	// parks inside the conditional UPDATE until all of them have arrived, so each one has already read the
+	// OFFERED row and captured the same order version before any of them is allowed to write. Statement
+	// atomicity is kept (the park sits outside the mutex), so the arm still measures a genuine race.
+	raceGate    *sync.WaitGroup
+	raceRelease chan struct{}
 }
 
 func (f *caregiverStoreFake) find(id string) *AssignmentRow {
@@ -243,6 +248,10 @@ func (f *caregiverStoreFake) ServiceRecord(_ context.Context, _ string) (*Servic
 
 // AcceptAssignment is the conditional UPDATE: one caller can flip OFFERED -> ACCEPTED, the next sees 0 rows.
 func (f *caregiverStoreFake) AcceptAssignment(_ context.Context, id string, nowMs int64) (bool, error) {
+	if f.raceGate != nil {
+		f.raceGate.Done()
+		<-f.raceRelease
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.acceptAttempts++
@@ -605,15 +614,25 @@ func TestCaregiverAcceptBlockedByEligibility(t *testing.T) {
 	}
 }
 
-// Two concurrent accepts of one invitation: exactly one wins, the loser sees 409 / 43002.
+// Two concurrent accepts of one invitation: exactly one wins, the loser sees 409 / 43002. The barrier
+// forces both accepts to hold the same OFFERED row and the same order version, so the arm measures the
+// database-level conditional update instead of the in-transaction pre-check that a serialised schedule
+// would hit first.
 func TestCaregiverAcceptConcurrentSingleWinner(t *testing.T) {
 	f := newCaregiverSvcFixture(t)
 	ctx := context.Background()
 
+	const racers = 2
+	arrivals := &sync.WaitGroup{}
+	arrivals.Add(racers)
+	release := make(chan struct{})
+	f.store.raceGate, f.store.raceRelease = arrivals, release
+	go func() { arrivals.Wait(); close(release) }()
+
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	errsOut := make([]error, 2)
-	for i := 0; i < 2; i++ {
+	errsOut := make([]error, racers)
+	for i := 0; i < racers; i++ {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
@@ -625,6 +644,11 @@ func TestCaregiverAcceptConcurrentSingleWinner(t *testing.T) {
 	close(start)
 	wg.Wait()
 
+	// Witness that the race really happened: both accepts must have reached the UPDATE. If the fake (or
+	// the scheduler) serialised them, the loser would stop at the pre-check and this count would be 1.
+	if f.store.acceptAttempts != racers {
+		t.Fatalf("every racer must reach the conditional UPDATE, attempts=%d want %d", f.store.acceptAttempts, racers)
+	}
 	wins, conflicts := 0, 0
 	for _, err := range errsOut {
 		if err == nil {

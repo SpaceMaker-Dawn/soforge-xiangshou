@@ -320,15 +320,15 @@
 | POST | `/api/v1/caregiver/orders/:id/records` | 提交服务记录与交接单（**已实现**，2026-12-26 B 段；`Idempotency-Key` 必填，复用委托人端同一幂等实现） |
 | POST | `/api/v1/caregiver/orders/:id/incidents` | 异常上报/SOS（类型、描述、照片）（**已实现**，2026-12-26 B 段；复用后台 `ORDER_INCIDENT` 同一生产者，照片待 C 段） |
 | POST | `/api/v1/caregiver/orders/:id/locations` | 批量位置点（`points:[{lat,lng,atMs,accuracyM}]`）（**已实现**，2026-12-26 B 段；采集窗口与保留期由服务端硬校验） |
-| POST | `/api/v1/caregiver/files/presign` | 申请 RustFS 预签名上传（`purpose`, `contentType`, `sizeBytes`）→ `uploadUrl`, `fileId`, `objectKey` |
-| POST | `/api/v1/caregiver/files/complete` | 确认上传完成（`fileId`, `sizeBytes`） |
-| GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED） |
-| GET | `/api/v1/caregiver/credentials` | 我的资质与到期提醒 |
-| POST | `/api/v1/caregiver/credentials` | 上传/更新资质（进入人工审核） |
+| POST | `/api/v1/caregiver/files/presign` | 申请 RustFS 预签名上传（`purpose`, `contentType`, `sizeBytes`）→ `uploadUrl`, `fileId`, `objectKey`（**已实现**，2026-12-26 C 段；口径见下方「C 段已落码端点」） |
+| POST | `/api/v1/caregiver/files/complete` | 确认上传完成（`fileId`, `sizeBytes`）（**已实现**，2026-12-26 C 段） |
+| GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED）（**已实现 ACCRUED/FROZEN 两态**，2026-12-26 C 段；`SETTLED` 属结算切片，服务端不产出，见下方「C 段已落码端点」） |
+| GET | `/api/v1/caregiver/credentials` | 我的资质与到期提醒（**已实现**，2026-12-26 C 段） |
+| POST | `/api/v1/caregiver/credentials` | 上传/更新资质（进入人工审核）（**已实现**，2026-12-26 C 段；照片走 presign→complete 得到的 `fileId`） |
 
 **A 段已落码端点（2026-12-26 实施：认证 + 资格 + 邀约 + 任务读取，共 9 个）**
 
-> 范围＝下表 9 行，与 `packages/android/data/src/main/kotlin/com/guardcare/data/remote/RemoteApis.kt:147-204` 的 `CaregiverApi` 声明逐一对应。履约写面 5 个端点（`checkin` / `tasks/:taskId` / `records` / `incidents` / `locations`）已于同日 B 段落码，口径见下方「B 段已落码端点」；`earnings` / `credentials` / `files/*`（presign/complete）仍为待实施（C 段），见《接口覆盖与补全计划.md》§5.0 PRE-5。
+> 范围＝下表 9 行，与 `packages/android/data/src/main/kotlin/com/guardcare/data/remote/RemoteApis.kt:147-204` 的 `CaregiverApi` 声明逐一对应。履约写面 5 个端点（`checkin` / `tasks/:taskId` / `records` / `incidents` / `locations`）已于同日 B 段落码，口径见下方「B 段已落码端点」；`files/*`（presign/complete）、`earnings`、`credentials` 已于同日 C 段落码，口径见下方「C 段已落码端点」；仍待实施的只剩密码面 3 条（`auth/activate` / `auth/password/login` / `auth/password/reset`，路径仍为「拟用·待定稿」）与排班口径（PRE-3），见《接口覆盖与补全计划.md》§5.0 PRE-3/PRE-5。
 
 | 方法 | 路径 | 请求 | 成功响应 `body` | 失败码（HTTP） |
 |---|---|---|---|---|
@@ -403,19 +403,19 @@
 
 **签到围栏（服务端计算，不信客户端上报值）**
 
-- 圆心＝`hospitals` 中 `county_id` 与订单 `hospital_name` 同县同名、`status='ACTIVE' AND deleted_at=0` 的那条记录的坐标；无匹配行或坐标为 `0/0`（未录入）时判为「围栏不可校验」。
+- 圆心＝`hospitals` 中 `county_id` 与订单 `hospital_name` 同县同名、`status='ACTIVE' AND deleted_at=0` 的那条记录的坐标；无匹配行或坐标为 `0/0`（未录入）时判为「围栏不可校验」，**不再降级放行**（用户 2026-12-26 接单端 C 段工单 §3 第 1 条）。
 - 距离＝haversine 大圆距离（`internal/shared/kernel/geo/geo.go`，取 IUGG 平均半径 `MeanEarthRadiusMeters = 6371008.8`，四舍五入到整米）。`distanceM > 500` 即 `43010`，边界 500m 内算通过；阈值是文档常量 `domain.CheckinRadiusMeters`，不新增配置键。
 - `CheckinInput.distanceM` 只写入审计的 `clientDistanceM` 用于事后发现设备偏差，绝不参与判定；`service_records.checkin_distance_m` 存服务端算得的值。
-- 围栏不可校验时签到照常成功，但 `fence_checked=false`、`checkin_distance_m=0`，时间线原因写「服务地点坐标未录入，围栏未校验」——`0` 恒表示「服务端未计算」，不得渲染成「0 米／就在附近」。医院坐标的录入面尚未建设（《接口覆盖与补全计划.md》PRE-16），因此现网签到多数落在该分支。
+- 围栏不可校验时**不再**写 `fence_checked=false` 放行：该分支自 C 段起返回 `43011 CHECKIN_GEOFENCE_UNAVAILABLE`（HTTP 422），文案「该服务地点尚未录入定位基准，暂时无法核验到院位置，请联系运营」，`body={reason:"fence-centre-missing", hospitalName, canManualReview:true}`——合规上不得对陪护员声称「你不在医院」，故与真围栏外 `43010`（文案「签到位置距离服务地点超过 500 米，请到院后重试或联系运营」）分码分文案。`service_records.fence_checked` 与 `checkin_distance_m` 两列仍保留，但现网只有 `true`/服务端实算距离一种组合会落库；`0` 恒表示「服务端未计算」，不得渲染成「0 米／就在附近」。医院坐标的正式录入面归后台核心业务棒（《接口覆盖与补全计划.md》PRE-16），dev/staging 由 `cmd/seed` 补两种子（C 段工单 §3 第 2 条）——**坐标未录入的环境里签到链是走不通的，这是有意的阻塞**。
 - 状态路径：`ACCEPTED → EN_ROUTE → IN_SERVICE` 在同一事务内走完（接单端无独立「出发」端点，`design/caregiver/index.html:648` 允许从「已接单」直接签到），每跳写一条 `order_status_logs`（`operator_type=CAREGIVER`、`channel=caregiver`）；`EN_ROUTE` 状态签到只写一跳。迁移只走《守伴-项目架构文档》§5.2 既有白名单边，状态机本身未加宽。
-- 拒绝路径不落任何写：`43010`/`42001`/`40400` 之外不产生 `service_records`、不写时间线、不写审计。审计 `ORDER_CHECKIN` 记 `distanceM`、`clientDistanceM`、`limitM`、`fenceChecked`、`fenceCentre`、`accuracyM`，**不记经纬度**。
+- 拒绝路径不落任何写：`43010`/`43011`/`42001`/`40400` 一律不产生 `service_records`、不写时间线；审计例外只有一处——`43011` 留一条 `ORDER_CHECKIN`（`detail.result="refused"`、`detail.reason="fence-centre-missing"`）作为「基准缺失导致无法核验」的可查证据，成功则为 `detail.result="accepted"`；`43010`（真围栏外）零审计写入，B 段单测 `TestCaregiverCheckinOutsideFenceIs43010` 把 record / status-log / audit 三项都锁为 0（见《工程规范与约定》§7.4）。审计 `ORDER_CHECKIN` 记 `distanceM`、`clientDistanceM`、`limitM`、`fenceChecked`、`fenceCentre`、`accuracyM`、`result`，**不记经纬度**。
 
 **任务清单与服务备注（PRE-4 定稿）**
 
 - `service_records.tasks` 是 JSONB 数组，元素 `{id,title,hint,done,doneAt}`；`id` 由服务端按模板顺序生成为 `t1..tN`，签到时从 `service_skus.task_template` 实例化（兼容字符串数组与 `{title,hint}` 对象数组两种既有目录形制）。
 - `doneAt` 只由服务端写（`shared/kernel/clock`），重复勾选保留首次时间，取消勾选清空；未知 `taskId` 返回 `42200` 且不写快照。仅 `IN_SERVICE` 可写，交接单提交后即只读。
 - 「任务备注」不再有独立端点：`note` 并入本端点（客户端 `TaskItemUpdateRequest` 只有 `done/note/photoFileId` 三字段），非空 `note` 覆盖服务备注，缺省不覆盖。
-- `photoFileId` 非空一律 `42200`（文案「照片上传将在文件切片开放」）：`files` 表与 presign 属 C 段，静默丢弃会让客户端以为已上传。
+- `photoFileId` 非空一律 `42200`，服务端现文案「照片上传将在文件切片开放，请先用文字说明」（`caregiver_fulfillment.go:104`）：`files` 表与 presign/complete 已于 C 段建好，但 `service_records` / `incidents` 没有 `photos` 列可承接（需新迁移，本轮 §4 未列），静默丢弃会让客户端以为已上传。**该文案已与现态不符，属下一棒的去占位项**（同批要连改 `RemoteCaregiverRepository.kt:163` 的引用注释）。**资质照片不受此限**——它用 `caregiver_credentials.file_id`，是 C 段已打通的那条链。
 
 **交接单幂等（复用同一实现）**
 
@@ -446,6 +446,51 @@
 ```
 
 > `43010`（`CHECKIN_OUT_OF_GEOFENCE`）登记面已闭合：《工程规范与约定》§3.3:168、`@guard-care/contracts`（`ERROR_CODES.CHECKIN_OUT_OF_GEOFENCE` 与 `ERROR_MESSAGES` 文案）、Android `packages/android/core/.../ErrorCodes.kt:21,41`，服务端常量 `errs.CodeCheckinOutOfGeofence`（`internal/shared/kernel/errs/errs.go:41`）与拒绝逻辑于 2026-12-26 B 段落码（原句在落码前只有前半句成立，见台账 PRE-14）。
+
+#### C 段已落码端点（2026-12-26 实施：文件域 + 资质 + 收益，共 5 个）
+
+装配点统一在 `internal/bootstrap/app.go:243-245`（`caregiver` 组内，链上已有 `Auth(aud=caregiver)` → `Casbin(role:caregiver)`；`config/casbin/policy.csv` 的 `p, role:caregiver, *, /api/v1/caregiver/*, *` 已覆盖本批全部路径，**无策略改动**）。
+
+| 方法 路径 | 路由注册 | 服务层 | 成功响应 / 失败码 |
+|---|---|---|---|
+| `POST /api/v1/caregiver/files/presign` | `internal/modules/platform/interfaces/handler.go:22` | `FileService.Presign`（`platform/application/file_service.go:192`） | `{fileId, uploadUrl, objectKey, method:"PUT", expiresAt, maxSizeBytes, requiredContentType}`；`42200`（purpose 非白名单 / 非图片 MIME / `sizeBytes≤0` 或超限）、`40100`（非接单端通道）、`50000`（对象存储不可用） |
+| `POST /api/v1/caregiver/files/complete` | `handler.go:23` | `FileService.Complete`（`file_service.go:257`） | 见下方 `FileDTO`；`40400`（无此行或行属他人，两形制同文案）、`40900`（对象尚未上传完 / 行已终态）、`42200`（大小或类型与桶内实测不符 → 终态 `REJECTED`）、`40900`（超预签名时限 → 终态 `EXPIRED`）、`50000`（存储故障，行保持 `PENDING` 可重试） |
+| `GET /api/v1/caregiver/credentials` | `internal/modules/caregiver/interfaces/handler.go:77` | `CredentialService.List`（`caregiver/application/credentials.go:128`） | `[{id, type, title, detail, statusLabel, status, valid, expiresOn?, submittedAt, fileId?}]`，`status` ∈ `PENDING_REVIEW`/`VERIFIED`/`EXPIRED`；空集为 `[]` |
+| `POST /api/v1/caregiver/credentials` | `handler.go:78` | `CredentialService.Submit`（`credentials.go:179`） | `{message}`（必含「待…审核」字样）；`42200`（自带 `verified`/`verifiedAt`/`verifiedBy` 任一字段、`type` 不在词表、缺 `fileId`、`note` 超 500 字、照片未按提交时的资质类型绑定）、`40100`（无陪护员档案）、`40400`（`fileId` 未通过服务端核验）、`40900`（唯一索引兜底） |
+| `GET /api/v1/caregiver/earnings?period=YYYY-MM` | `internal/modules/order/interfaces/caregiver_earnings_handler.go:22` | `CaregiverEarningService.List`（`order/application/caregiver_earnings.go:114`） | `[{id, orderNo, title, dateLabel, status, amountCents, orderPaidCents, platformFeeCents, settleableOn?, paidOnLabel?, note?, timeline[]}]`，`status` ∈ `ACCRUED`/`FROZEN`；`period` 形制不符 → `42200`；缺省为全量近 100 条（`earningsLimit`） |
+
+**文件域口径（PRE-5 闭合）**
+
+- 链路是三步而非一步：`presign` 只在 `files` 登记一行 `PENDING` 并给 PUT URL，客户端用 `PUT uploadUrl` 原样上传（须带 `requiredContentType`），再 `complete` 让服务端**以桶内实测为准**复核并盖 `ACTIVE`。`objectKey` 按 `caregiver-credential/<ownerId>/<fileId>.<ext>` 命名，跨用途与跨主体天然隔离；泄漏一个 URL 也够不到别的命名空间。
+- `purpose` 白名单当前只有 `CAREGIVER_CREDENTIAL`（`files.purpose` 上有 DB `CHECK`，见《数据库设计》§3.7）；`ORDER_PHOTO` / `INCIDENT_PHOTO` 尚未开放，因为 `service_records`、`incidents` 都没有承接列（需新迁移，本轮工单 §4 未列）。
+- `owner_actor_type='CAREGIVER'` 且 `owner_id` = 认证主体账号 ID（`caregiver_accounts.id`），不是 `caregivers.id`——与《工程规范与约定》§7.1 的 actor 规则一致。
+- 预签名 TTL 与图片上限来自 `config/config.yaml:storage`（`presignPutTTL` 默认 5 分钟、`maxImageBytes`），不在代码里另设常量。`rustfs.New` 失败**不阻断进程启动**：只有 `presign`/`complete` 回 `50000`，其余接单端接口照常。
+- 拒绝分级看「重试有没有用」：对象还没落桶 → 保持 `PENDING`（`40900`，客户端可稍后再 `complete`）；存储故障 → `50000` 且保持 `PENDING`；大小/类型与声明不符或空对象 → 终态 `REJECTED`；超过预签名时限 → 终态 `EXPIRED`。终态行不可复用（再 `complete` 得 `40900`）。
+- 并发：`complete` 走 `UPDATE ... WHERE status='PENDING'` 条件更新，同一行多次并发只有一枚胜出（`markActiveWins==1`），其余读到同一 `ACTIVE` 结果并幂等返回。锁行见 `platform/application/file_service_test.go:TestFileCompleteConcurrentSingleWinner`。
+- 服务端给下游的边界函数是 `FileService.VerifiedCredentialFile`（`file_service.go:354`）：只有「服务端自己盖过 `verified` 且属于该 owner」的行才放行，资质切片只认这个谓词，`PENDING` 行不可能进得了审核队列。
+
+**资质（`credentials`）**
+
+- 提交**必落待人工审核**：入参带 `verified`/`verifiedAt`/`verifiedBy` 任一字段即在一切校验之前被拒（`42200`，文案「资质审核由县站在后台完成，接单端不能自行标记已核验」），且**不写任何行**——AGENTS.md §2.5 的合规红线由服务端硬拦，后台审核面（`POST /admin/caregivers/:id/credentials` 一类）属下一棒。
+- 照片走文件域：`fileId` 必须已通过 `presign → PUT → complete` 且核验主体是本人；`type` 归一到平台词表（`health_cert` / `training_pass` / `insurance` / `care_aide_level` 等，见 `credentials.go` 常量），未知类型 `42200`。
+- 同一 `(caregiver_id, file_id)` 重复提交按幂等处理（返回「已提交」文案、不新增行），并有 `uq_credentials_caregiver_file` 部分唯一索引兜底；一张照片绑第二种资质类型被视为不一致，直接 `42200`。
+- `note` 是 C 段新增列（`000009` 迁移），只作提交说明，最长 500 字，服务端 `Trim` 后入库。
+- 接单端可见状态：`PENDING_REVIEW` → `statusLabel="待审核"`、`valid=false`；`verified=true` 且未过期 → `已核验`/`valid=true`；已过期 → `已过期`/`valid=false`。**未核验的行永远读不出 `valid=true`**（下游接单资格判据取 `verified` 列，不取这个视图）。
+
+**收益（`earnings`）**
+
+- 行集＝「该陪护员已提交服务记录（`submitted_at>0`）且订单处于 `COMPLETED`/`AFTER_SALES`」，即履约完成后的计提；金额字段直取 `order_items` 快照（`amount_cents` / `paid_cents` / `refunded_cents`），**不新建结算表依赖**（裁决①）。
+- `platformFeeCents` 恒为 `0` 且不宣称到手金额：仓内无平台抽成权威源（`grep` `migrations/*.sql` 与 `config/config.yaml` 的费率/分账/结算列＝0 命中），文案统一称「计提基数」，`note` 里明说「计提基数按订单服务项快照，未扣平台服务费（抽成口径未在仓内定稿）；结算批次与打款回单属结算切片，尚未开放」。
+- 状态只有 `ACCRUED`（计提）与 `FROZEN`（该订单存在 `OPEN` 异常/投诉建单时冻结计提）；**没有 `SETTLED`**——结算切片未落码，出现该值即为虚构。`settleableOn`/`paidOnLabel` 因此恒空。
+- `timeline` 只输出服务端观测到的步骤（交接单提交 → 计提基数 …（`ACCRUED`）→ 异常建单 · 计提冻结（`FROZEN`）），退款存在时另给一行；无凭证、无打款节点。
+- `period` 为东八区自然月（`^\d{4}-(0[1-9]|1[0-2])$`），区间左闭右开，与 §3.6 的窗口约定一致。
+
+**审计动作新增（C 段）**
+
+- 交接单提交新增 `ORDER_HANDOVER` 审计（`actor_type=CAREGIVER`、`actor_id`/`actor_name` 为写入时快照、`resource='order'`、`detail` 带 `recordId`/`notifyWay`/`noteRunes`/`taskDone`/`taskTotal`）；**交接单正文 `note` 不进审计**（含护理细节，只记字长）。同键幂等重放与新键重试被拒时都**不再盖第二枚**审计。登记面见《工程规范与约定》§7.4。
+- 该动作与既有 `ORDER_CHECKIN`（签到，含 `result=accepted|refused`）、`ORDER_INCIDENT`、`ORDER_ASSIGN`/`ORDER_REASSIGN`/`ORDER_FORCE_COMPLETE` 同表同列，只是 `action` 取值增加一枚——`audit_logs.action` 无 `CHECK` 约束，旧行不受影响。
+
+> 履约链的 `photoFileId` 仍被拒（文案与原因见上一节），本批打通的是**资质照片**那条上传链；两者的差别是承接列是否已存在。
 
 ### 2.7 运营后台：陪护员、合作方、合规、结算
 

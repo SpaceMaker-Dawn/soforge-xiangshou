@@ -53,6 +53,7 @@ const (
 	minHandoverNoteRunes    = 5
 	maxNotifyWayRunes       = 32
 	checkinAuditAction      = "ORDER_CHECKIN"
+	handoverAuditAction     = "ORDER_HANDOVER"
 )
 
 func caregiverActor(p httptransport.Principal) actor.Actor {
@@ -179,8 +180,10 @@ func encodeTasks(items []TaskItem) []byte {
 
 // Checkin implements POST /api/v1/caregiver/orders/:id/checkin.
 // The 500m fence is evaluated server-side from the reported coordinates: CheckinInput.DistanceM is
-// only compared for divergence, never used as the gate. An unresolvable hospital coordinate records
-// the check-in with fence_checked=false instead of inventing a distance (docs/数据库设计.md §3.6).
+// only compared for divergence, never used as the gate. Since C 段 the two fence outcomes are separate
+// refusals: an out-of-range point answers 43010, and a service place with no coordinate on record
+// answers 43011 (the check-in is not written; 《工程规范与约定》§3.3). Both refusal paths leave an
+// ORDER_CHECKIN audit row behind with detail.result="refused" so ops can see the attempt.
 func (s *CaregiverFulfillmentService) Checkin(
 	ctx context.Context, p httptransport.Principal, orderID string, in CheckinInput, meta RequestMeta,
 ) (*CaregiverTaskDTO, error) {
@@ -208,7 +211,17 @@ func (s *CaregiverFulfillmentService) Checkin(
 		centreName = centre.Name
 	}
 	verdict := domain.EvaluateFence(centreFound, centreValue(centre, true), centreValue(centre, false), in.Lat, in.Lng, centreName)
-	if verdict.Checked && !verdict.Inside {
+	if !centreFound {
+		// Degraded pass-through (B 段) is withdrawn: without a recorded centre the arrival claim is
+		// unverifiable, so the endpoint refuses and asks ops for the master data instead of silently
+		// stamping fence_checked=false onto a completed check-in.
+		s.recordCheckinRefusedAudit(ctx, p, order, in, meta, centreName)
+		return nil, errs.New(errs.CodeCheckinGeofenceUnavailable, http.StatusUnprocessableEntity,
+			"该服务地点尚未录入定位基准，暂时无法核验到院位置，请联系运营", map[string]any{
+				"reason": "fence-centre-missing", "hospitalName": order.HospitalName, "canManualReview": true,
+			})
+	}
+	if !verdict.Inside {
 		return nil, errs.New(errs.CodeCheckinOutOfGeofence, http.StatusUnprocessableEntity,
 			"签到位置距离服务地点超过 500 米，请到院后重试或联系运营", map[string]any{
 				"distanceM":       verdict.DistanceMeters,
@@ -288,13 +301,10 @@ func centreValue(c *FenceCentreRow, lat bool) float64 {
 	return c.Lng
 }
 
-// checkinReason keeps the degraded fence case readable in the timeline: "未校验" must not read as
-// "0 m apart".
+// checkinReason is the timeline text for a completed check-in. Since C 段 the fence is always
+// verifiable here: the unresolvable-centre case refuses the request before the transaction opens.
 func checkinReason(verdict domain.FenceVerdict, hops []domain.Status) string {
 	base := fmt.Sprintf("陪护员到院签到（服务端计算距离 %d 米，围栏 %d 米）", verdict.DistanceMeters, domain.CheckinRadiusMeters)
-	if !verdict.Checked {
-		base = "陪护员到院签到（服务地点坐标未录入，围栏未校验）"
-	}
 	if len(hops) > 1 {
 		base += "；经「前往中」进入服务中"
 	}
@@ -326,6 +336,7 @@ func (s *CaregiverFulfillmentService) recordCheckinAudit(
 		CountyID: order.CountyID, RequestID: meta.RequestID, IP: meta.IP,
 		Detail: map[string]any{
 			"orderNo":         order.OrderNo,
+			"result":          "accepted",
 			"distanceM":       verdict.DistanceMeters,
 			"clientDistanceM": in.DistanceM,
 			"limitM":          domain.CheckinRadiusMeters,
@@ -336,6 +347,60 @@ func (s *CaregiverFulfillmentService) recordCheckinAudit(
 	})
 	if err != nil {
 		log.Printf("[audit] record %s failed: %v", checkinAuditAction, err)
+	}
+}
+
+// recordCheckinRefusedAudit keeps a trace of the 43011 refusal. It reuses the ORDER_CHECKIN action
+// (no new enum) and separates the outcome by detail.result / detail.reason, because the compliance
+// requirement is "the attempt is auditable", not "a new action exists". Same privacy rule as the
+// success path: the reported coordinates are not copied into the audit detail.
+// 43010 (outside the radius) deliberately writes nothing — see TestCaregiverCheckinOutsideFenceIs43010.
+func (s *CaregiverFulfillmentService) recordCheckinRefusedAudit(
+	ctx context.Context, p httptransport.Principal, order *CustomerOrderRow, in CheckinInput, meta RequestMeta, centreName string,
+) {
+	if s.audit == nil {
+		return
+	}
+	err := s.audit.Record(ctx, AuditEntry{
+		Actor: caregiverActor(p), Action: checkinAuditAction, Resource: "order", ResourceID: order.ID,
+		CountyID: order.CountyID, RequestID: meta.RequestID, IP: meta.IP,
+		Detail: map[string]any{
+			"orderNo":         order.OrderNo,
+			"result":          "refused",
+			"reason":          "fence-centre-missing",
+			"clientDistanceM": in.DistanceM,
+			"limitM":          domain.CheckinRadiusMeters,
+			"fenceChecked":    false,
+			"fenceCentre":     centreName,
+			"accuracyM":       in.AccuracyM,
+			"hospitalName":    order.HospitalName,
+		},
+	})
+	if err != nil {
+		log.Printf("[audit] record %s refusal failed: %v", checkinAuditAction, err)
+	}
+}
+
+// recordHandoverAudit stamps the sheet submission (C 段, ORDER_HANDOVER; 动作词表登记在
+// docs/工程规范与约定.md §7.4). The note text itself is not
+// copied into the audit row — it carries care details, and the record row is the system of record;
+// the audit carries the length, the notify channel and the task completion counts.
+func (s *CaregiverFulfillmentService) recordHandoverAudit(
+	ctx context.Context, p httptransport.Principal, order *CustomerOrderRow, ref handoverTxResult, meta RequestMeta,
+) {
+	if s.audit == nil {
+		return
+	}
+	err := s.audit.Record(ctx, AuditEntry{
+		Actor: caregiverActor(p), Action: handoverAuditAction, Resource: "order", ResourceID: order.ID,
+		CountyID: order.CountyID, RequestID: meta.RequestID, IP: meta.IP,
+		Detail: map[string]any{
+			"orderNo": order.OrderNo, "recordId": ref.recordID, "notifyWay": ref.notifyWay,
+			"noteRunes": ref.noteRunes, "taskDone": ref.taskDone, "taskTotal": ref.taskTotal,
+		},
+	})
+	if err != nil {
+		log.Printf("[audit] record %s failed: %v", handoverAuditAction, err)
 	}
 }
 
@@ -440,7 +505,9 @@ func (s *CaregiverFulfillmentService) UpdateTaskItem(
 
 // SubmitHandover implements POST /api/v1/caregiver/orders/:id/records (Idempotency-Key required).
 // Submitting the sheet moves the order to PENDING_CONFIRM, which is where the client-side
-// "family confirms" endpoint (POST /api/v1/app/orders/:id/confirm) takes over.
+// "family confirms" endpoint (POST /api/v1/app/orders/:id/confirm) takes over. A first-time success
+// also stamps an ORDER_HANDOVER audit row; the idempotent replay path returns the stored payload and
+// therefore does not stamp a second row (docs/工程规范与约定.md §7.4 履约审计动作).
 func (s *CaregiverFulfillmentService) SubmitHandover(
 	ctx context.Context, p httptransport.Principal, orderID, idemKey, reqHash string, in HandoverInput, meta RequestMeta,
 ) (json.RawMessage, error) {
@@ -462,6 +529,7 @@ func (s *CaregiverFulfillmentService) SubmitHandover(
 	}
 	route := "POST /api/v1/caregiver/orders/" + order.ID + "/records"
 	now := clock.NowMillis()
+	var stamped handoverTxResult
 	return withIdempotency(ctx, s.idem, string(actor.TypeCaregiver), cgID, route, idemKey, reqHash, func() (any, error) {
 		// The state gate belongs after the replay lookup: a retry of a submission that already succeeded
 		// must answer with the stored payload, and by then the order has legitimately left IN_SERVICE.
@@ -493,6 +561,18 @@ func (s *CaregiverFulfillmentService) SubmitHandover(
 			if !ok {
 				return orderStateInvalid("交接单已提交，等待家属确认")
 			}
+			// Snapshot the audit fields from the locked row, after the conditional update won.
+			items := decodeTasks(rec.TasksRaw)
+			done := 0
+			for _, it := range items {
+				if it.Done {
+					done++
+				}
+			}
+			stamped = handoverTxResult{
+				recordID: rec.ID, notifyWay: notifyWay,
+				noteRunes: utf8.RuneCountInString(note), taskDone: done, taskTotal: len(items),
+			}
 			locked, err := tx.LockOrder(ctx, order.ID)
 			if err != nil {
 				return err
@@ -519,8 +599,18 @@ func (s *CaregiverFulfillmentService) SubmitHandover(
 		if err != nil {
 			return nil, err
 		}
+		s.recordHandoverAudit(ctx, p, order, stamped, meta)
 		return s.taskPayload(ctx, cgID, order.ID)
 	})
+}
+
+// handoverTxResult carries the audit fields collected while the fulfilment transaction is open.
+type handoverTxResult struct {
+	recordID  string
+	notifyWay string
+	noteRunes int
+	taskDone  int
+	taskTotal int
 }
 
 // ReportIncident implements POST /api/v1/caregiver/orders/:id/incidents. It delegates to the single

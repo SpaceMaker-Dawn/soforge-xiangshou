@@ -3,6 +3,7 @@ package com.guardcare.data.remote
 import com.guardcare.core.ApiException
 import com.guardcare.core.ApiResult
 import com.guardcare.core.ErrorCodes
+import com.guardcare.core.ErrorMessages
 import com.guardcare.core.GuardMask
 import com.guardcare.core.Idempotency
 import com.guardcare.core.safeApiCall
@@ -24,9 +25,30 @@ import com.guardcare.data.model.SendSmsRequest
 import com.guardcare.data.model.SmsCodeResult
 import com.guardcare.data.model.SmsVerifyRequest
 import com.guardcare.data.repository.CaregiverRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * 预签名直传专用客户端：必须与 [com.guardcare.core.GuardApiClient] 分开建。
+ * uploadUrl 指向 RustFS 私有桶（签名已在 URL 查询串里），既不能带 API 的 Authorization /
+ * X-Request-Id 头（GuardHeaderInterceptor 会加，桶侧按签名头校验会拒），也不能拼到 clients.apiBaseUrl 后。
+ */
+private val presignUploadClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+}
 
 /** 远程模式接单端仓库：覆盖 docs/API契约与接口清单.md §2.6 已登记的 /caregiver/ 接口。 */
 class RemoteCaregiverRepository(
@@ -134,9 +156,24 @@ class RemoteCaregiverRepository(
         return result
     }
 
+    /**
+     * 记录照片上传仍是占位，服务端还没开放这条链路：
+     * `POST caregiver/files/presign` 目前只认 `CAREGIVER_CREDENTIAL` 用途（file_service.go 的
+     * objectKeyPrefix 白名单），服务记录照片没有可用 purpose；并且 checkin 与 tasks 两条路由对非空
+     * `photoFileId` 一律回 42200「照片上传将在文件切片开放」（caregiver_fulfillment.go
+     * rejectUnsupportedPhotos），事故建单入参 IncidentInput 更是没有照片字段——根因是
+     * service_records / incidents 表还没有 photos 列，由后续迁移负责。行为保持不变，勿在此伪造照片。
+     */
     override suspend fun addPhoto(orderId: String, label: String): ApiResult<CaregiverTask> =
         notImplemented("记录照片上传")
 
+    /**
+     * 服务备注只写本地状态：服务端没有「整单备注」独立路由，唯一能落 note 的入口是
+     * `POST caregiver/orders/{id}/tasks/{taskId}`（TaskItemUpdateRequest{done, note, photoFileId}，
+     * 服务端把 note 合并写进 service_records.note）。本方法只有 orderId + note，拿不到 taskId，
+     * 且 NavTaskScreen 在每次击键（onValueChange）就调用一次，直连等于逐字符发 POST。
+     * 要接真接口需先在 UI 侧定下「改哪一项、何时提交」，超出本次去占位范围。
+     */
     override suspend fun updateTaskNote(orderId: String, note: String) {
         val task = taskById(orderId) ?: return
         replaceTask(task.copy(note = note))
@@ -168,14 +205,99 @@ class RemoteCaregiverRepository(
         }
     }
 
-    override suspend fun updateCredential(type: String, note: String): ApiResult<String> {
-        val result = safeApiCall { api.updateCredential(CredentialUpdateRequest(type, note)) }
+    /**
+     * 资质提交必须带照片：presign → PUT 原图 → complete → POST caregiver/credentials。
+     * 服务端（credentials.go Submit）对空 fileId 直接 42200「请先上传资质照片再提交」，
+     * 且只接受自己核验为 ACTIVE 的文件行；审核结论（verified/有效期）只能由县站在后台写入。
+     *
+     * 调用方需要补的输入：photoBytes = 资质照片原始字节（相机或相册解码后的原件，服务端上限取
+     * config `storage.maxImageBytes`，当前 20MB；HEIC 可直接透传，桶存原始字节），
+     * contentType = 该字节的 MIME（image/jpeg|jpg|png|webp|heic|heif 之一，须与实际一致，
+     * 不一致 complete 会把文件判为 REJECTED）。MineScreens 的更新弹窗目前只有类型 + 说明两个输入，
+     * 还没接相机/选图，所以 photoBytes 传 null 时按校验失败本地返回，不去打一个必然被拒的写接口。
+     */
+    override suspend fun updateCredential(
+        type: String,
+        note: String,
+        photoBytes: ByteArray?,
+        contentType: String,
+    ): ApiResult<String> {
+        val bytes = photoBytes ?: return ApiResult.Failure(
+            ApiException(ErrorCodes.VALIDATION, "请先上传资质照片（接单端尚未接入拍照/选图，暂无法提交）"),
+        )
+        val uploaded = uploadCredentialPhoto(bytes, contentType)
+        val fileId = when (uploaded) {
+            is ApiResult.Success -> uploaded.data
+            is ApiResult.Failure -> return uploaded
+        }
+        val result = safeApiCall { api.updateCredential(CredentialUpdateRequest(type, note, fileId)) }
+        if (result is ApiResult.Success) {
+            // 提交后进入待审核：列表以服务端为准重新拉一次，不在本地伪造核验状态。
+            (safeApiCall { api.credentials() } as? ApiResult.Success)?.let { _credentials.value = it.data }
+        }
         return when (result) {
             is ApiResult.Success -> ApiResult.Success(result.data.message.ifBlank { "已提交更新" })
             is ApiResult.Failure -> result
         }
     }
 
+    /** 照片三段式上传：presign → 直传 PUT → complete，成功返回服务端已核验为 ACTIVE 的 fileId。 */
+    private suspend fun uploadCredentialPhoto(bytes: ByteArray, contentType: String): ApiResult<String> {
+        if (bytes.isEmpty()) {
+            return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "照片内容为空，请重新拍摄或选择"))
+        }
+        val declaredType = contentType.trim().lowercase().ifBlank { "image/jpeg" }
+        val presign = safeApiCall {
+            api.presignUpload(PresignUploadRequest(CAREGIVER_CREDENTIAL_PURPOSE, declaredType, bytes.size.toLong()))
+        }
+        val target = when (presign) {
+            is ApiResult.Success -> presign.data
+            is ApiResult.Failure -> return presign
+        }
+        if (target.fileId.isBlank() || target.uploadUrl.isBlank()) {
+            return ApiResult.Failure(ApiException(ErrorCodes.INVALID_RESPONSE, "未取到上传地址，请稍后重试"))
+        }
+        // 桶侧按申请时登记的 Content-Type 复核，优先用服务端回传的 requiredContentType。
+        val put = putBytesToPresignedUrl(target.uploadUrl, target.requiredContentType.ifBlank { declaredType }, bytes)
+        if (put is ApiResult.Failure) return put
+        val complete = safeApiCall {
+            api.completeUpload(CompleteUploadRequest(target.fileId, bytes.size.toLong()))
+        }
+        return when (complete) {
+            is ApiResult.Failure -> complete
+            is ApiResult.Success -> if (!complete.data.verified || complete.data.status != "ACTIVE") {
+                ApiResult.Failure(ApiException(ErrorCodes.CONFLICT, "资质照片未通过服务端核验，请重新上传"))
+            } else {
+                ApiResult.Success(complete.data.fileId.ifBlank { target.fileId })
+            }
+        }
+    }
+
+    /** 直传原始字节：不带任何 API 头，非 2xx 与 IO 异常都按网络失败返回。 */
+    private suspend fun putBytesToPresignedUrl(
+        uploadUrl: String,
+        contentType: String,
+        bytes: ByteArray,
+    ): ApiResult<Unit> = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(uploadUrl)
+            .put(bytes.toRequestBody(contentType.toMediaType()))
+            .build()
+        try {
+            presignUploadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ApiResult.Failure(
+                        ApiException(ErrorCodes.NETWORK, "照片上传失败（存储返回 ${response.code}），请重试"),
+                    )
+                }
+                ApiResult.Success(Unit)
+            }
+        } catch (e: IOException) {
+            ApiResult.Failure(ApiException(ErrorCodes.NETWORK, ErrorMessages.messageFor(ErrorCodes.NETWORK)))
+        }
+    }
+
+    /** 排班只写本地：/caregiver 下没有排班接口，库表也未建（docs 未登记该切片），保持演示态不落库。 */
     override suspend fun saveSchedule(schedule: CaregiverSchedule): ApiResult<Unit> {
         _schedule.value = schedule
         return ApiResult.Success(Unit)

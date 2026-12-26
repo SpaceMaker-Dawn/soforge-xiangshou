@@ -488,10 +488,12 @@ data class LocationPoint(
     val accuracyM: Int = 0,
 )
 
+/** 资质提交体：fileId 由 files/presign → PUT → files/complete 三段式拿到，服务端拒绝空值（42200）。 */
 @Serializable
 data class CredentialUpdateRequest(
     val type: String,
     val note: String = "",
+    val fileId: String = "",
 )
 
 @Serializable

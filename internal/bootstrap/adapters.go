@@ -7,6 +7,7 @@ import (
 	caregiverapp "guard-care/internal/modules/caregiver/application"
 	catalogapp "guard-care/internal/modules/catalog/application"
 	orderapp "guard-care/internal/modules/order/application"
+	platformapp "guard-care/internal/modules/platform/application"
 )
 
 // priceProviderAdapter converts catalog price quotes into the order module's port type.
@@ -49,4 +50,23 @@ func (a *caregiverCheckerAdapter) CheckAssignable(ctx context.Context, caregiver
 		return nil, err
 	}
 	return &orderapp.CaregiverBrief{ID: res.ID, Name: res.Name, CountyID: res.CountyID, Status: res.Status}, nil
+}
+
+// credentialFileAdapter exposes the platform file verdict through the caregiver credential slice's own
+// port type. Modules never import each other's application package (AGENTS.md §3.1 依赖方向), so the
+// conversion lives here in the assembly layer.
+type credentialFileAdapter struct {
+	svc *platformapp.FileService
+}
+
+func (a *credentialFileAdapter) VerifyCredentialFile(
+	ctx context.Context, fileID, ownerID string,
+) (*caregiverapp.CredentialFile, error) {
+	row, err := a.svc.VerifiedCredentialFile(ctx, fileID, ownerID)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	return &caregiverapp.CredentialFile{
+		ID: row.ID, SizeBytes: row.SizeBytes, ContentType: row.ContentType,
+	}, nil
 }

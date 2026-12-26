@@ -365,8 +365,8 @@ type CaregiverStore interface {
 // satisfied by the same order repository.
 type FulfillmentStore interface {
 	// FenceCentre resolves the check-in geofence centre from hospital master data by
-	// (county, hospital name). nil means "no coordinate on record": the caller records the check-in
-	// with fence_checked=false instead of inventing a distance.
+	// (county, hospital name). nil means "no coordinate on record": since C 段 the caller refuses the
+	// check-in with 43011 instead of degrading to fence_checked=false.
 	FenceCentre(ctx context.Context, countyID, hospitalName string) (*FenceCentreRow, error)
 	// TaskTemplate returns the raw service_skus.task_template JSON for a SKU.
 	TaskTemplate(ctx context.Context, skuCode string) (string, error)

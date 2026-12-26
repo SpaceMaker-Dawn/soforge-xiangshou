@@ -97,6 +97,45 @@ data class TaskItemUpdateRequest(val done: Boolean, val note: String = "", val p
 @Serializable
 data class LocationBatchRequest(val points: List<LocationPoint>)
 
+/** 目前服务端唯一开放的上传用途（platform/application/file_service.go 的 PurposeCaregiverCredential）。 */
+const val CAREGIVER_CREDENTIAL_PURPOSE = "CAREGIVER_CREDENTIAL"
+
+/** POST caregiver/files/presign：contentType 限 image/jpeg|jpg|png|webp|heic|heif，sizeBytes 为真实字节数。 */
+@Serializable
+data class PresignUploadRequest(
+    val purpose: String,
+    val contentType: String,
+    val sizeBytes: Long,
+)
+
+/** 预签名结果：客户端要按 requiredContentType 原样 PUT 到 uploadUrl（对象存储地址，非 API 域名）。 */
+@Serializable
+data class PresignUploadResult(
+    val fileId: String,
+    val uploadUrl: String,
+    val objectKey: String = "",
+    val method: String = "PUT",
+    val expiresAt: Long = 0,
+    val maxSizeBytes: Long = 0,
+    val requiredContentType: String = "",
+)
+
+/** POST caregiver/files/complete：sizeBytes 可选，一旦上报就必须与桶内实际大小一致。 */
+@Serializable
+data class CompleteUploadRequest(val fileId: String, val sizeBytes: Long = 0)
+
+/** complete 返回的文件事实：只有 status=ACTIVE 且 verified=true 才能用于资质提交。 */
+@Serializable
+data class UploadFileResult(
+    val fileId: String,
+    val status: String = "",
+    val verified: Boolean = false,
+    val sizeBytes: Long = 0,
+    val contentType: String = "",
+    val purpose: String = "",
+    val expiresAt: Long = 0,
+)
+
 /** 委托人端接口（/api/v1/app/）：按 docs/API契约与接口清单.md 的 App 对齐口径定义。 */
 interface CustomerApi {
     @POST("app/auth/sms/send")
@@ -203,6 +242,14 @@ interface CaregiverApi {
 
     @POST("caregiver/credentials")
     suspend fun updateCredential(@Body request: CredentialUpdateRequest): ApiEnvelope<com.guardcare.data.model.ApiMessage>
+
+    /** 资质照片上传第一段：登记 files 行并取回预签名 PUT 地址。 */
+    @POST("caregiver/files/presign")
+    suspend fun presignUpload(@Body request: PresignUploadRequest): ApiEnvelope<PresignUploadResult>
+
+    /** 资质照片上传第三段：让服务端去桶里核对，通过才置 ACTIVE。 */
+    @POST("caregiver/files/complete")
+    suspend fun completeUpload(@Body request: CompleteUploadRequest): ApiEnvelope<UploadFileResult>
 }
 
 internal fun notImplemented(feature: String): ApiResult<Nothing> =

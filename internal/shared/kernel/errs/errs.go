@@ -39,6 +39,11 @@ const (
 	CodeCaregiverNotEligible = 43001
 	CodeDispatchOfferExpired = 43002
 	CodeCheckinOutOfGeofence = 43010
+	// CodeCheckinGeofenceUnavailable: the service place has no coordinate on record, so the 500m fence
+	// cannot be evaluated at all. Kept apart from 43010 on purpose: 43010 says "you are outside", this
+	// one says "we could not check" (compliance: never tell a caregiver they are not at the hospital
+	// when the master data is simply missing). Registered in 《工程规范与约定》§3.3 and contracts.
+	CodeCheckinGeofenceUnavailable = 43011
 )
 
 type AppError struct {

@@ -31,9 +31,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("seed failed: %v", err)
 	}
+	// devseed (另一棒的写面) 不写 hospitals；围栏中心缺失时签到会被 43011 拒绝，故本棒在 cmd/seed 侧补种。
+	hospitalRows, err := seedHospitals(ctx, db)
+	if err != nil {
+		log.Fatalf("seed hospitals: %v", err)
+	}
 	out, _ := json.Marshal(map[string]any{
 		"env": cfg.App.Env, "insertedRows": sum.Inserted,
-		"county": "青禾县", "orders": 10, "caregivers": 4, "generatedAt": clock.NowMillis(),
+		"county": "青禾县", "orders": 10, "caregivers": 4, "hospitals": hospitalRows,
+		"generatedAt": clock.NowMillis(),
 	})
 	log.Printf("seed ok: %s", string(out))
 }

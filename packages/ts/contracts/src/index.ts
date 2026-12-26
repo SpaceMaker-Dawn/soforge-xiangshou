@@ -37,6 +37,7 @@ export const ERROR_CODES = {
   CAREGIVER_NOT_ELIGIBLE: 43001,
   DISPATCH_OFFER_EXPIRED: 43002,
   CHECKIN_OUT_OF_GEOFENCE: 43010,
+  CHECKIN_GEOFENCE_UNAVAILABLE: 43011,
 } as const;
 
 export const ERROR_FALLBACK_MESSAGES: Record<number, string> = {
@@ -66,6 +67,7 @@ export const ERROR_FALLBACK_MESSAGES: Record<number, string> = {
   [ERROR_CODES.CAREGIVER_NOT_ELIGIBLE]: "陪护员资质、状态或排班不满足派单条件",
   [ERROR_CODES.DISPATCH_OFFER_EXPIRED]: "派单邀约已过期",
   [ERROR_CODES.CHECKIN_OUT_OF_GEOFENCE]: "签到位置距离服务地点超过 500 米，请到院后重试或联系运营",
+  [ERROR_CODES.CHECKIN_GEOFENCE_UNAVAILABLE]: "该服务地点尚未录入定位基准，暂时无法核验到院位置，请联系运营",
 };
 
 export interface StaffRoleOption {

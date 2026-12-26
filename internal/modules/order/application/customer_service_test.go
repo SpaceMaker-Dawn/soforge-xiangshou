@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,15 +18,19 @@ import (
 )
 
 type fakeCustomerStore struct {
-	customers     map[string]*CustomerRef
-	patients      map[string]*PatientRow
-	idem          map[string]*IdempotencyRecord
-	orders        map[string]*domain.Order
-	custRows      map[string]*CustomerOrderRow
-	logs          map[string][]StatusLogRow
-	seq           int
-	inserted      int
-	updateIdemErr error
+	mu               sync.Mutex    // guards the idempotency table only; tx wrappers deliberately do not hold it
+	idemInserts      int           // INSERT attempts, so a concurrency arm can prove the racers really collided on the unique index
+	idemInsertLosses int           // INSERT attempts that hit the unique violation
+	idemFindHold     time.Duration // models the SELECT round-trip so concurrent same-key callers collide at the INSERT
+	customers        map[string]*CustomerRef
+	patients         map[string]*PatientRow
+	idem             map[string]*IdempotencyRecord
+	orders           map[string]*domain.Order
+	custRows         map[string]*CustomerOrderRow
+	logs             map[string][]StatusLogRow
+	seq              int
+	inserted         int
+	updateIdemErr    error
 }
 
 func newFakeCustomerStore() *fakeCustomerStore {
@@ -109,18 +114,31 @@ func (f *fakeCustomerStore) StatusLogs(_ context.Context, orderID string) ([]Sta
 }
 
 func (f *fakeCustomerStore) FindIdempotency(_ context.Context, actorType, actorID, route, key string) (*IdempotencyRecord, error) {
+	f.mu.Lock()
 	rec, ok := f.idem[idemMapKey(actorType, actorID, route, key)]
-	if !ok {
-		return nil, nil
+	var cp *IdempotencyRecord
+	if ok {
+		row := *rec
+		row.ResponseBody = append([]byte(nil), rec.ResponseBody...)
+		cp = &row
 	}
-	cp := *rec
-	cp.ResponseBody = append([]byte(nil), rec.ResponseBody...)
-	return &cp, nil
+	f.mu.Unlock()
+	// The hold sits AFTER the read and outside the mutex: it stands for the SELECT round-trip, so
+	// same-key racers all observe "no row yet" and then collide on the unique index — which is the
+	// branch under test. It serialises nothing that Postgres serialises.
+	if f.idemFindHold > 0 {
+		time.Sleep(f.idemFindHold)
+	}
+	return cp, nil
 }
 
 func (f *fakeCustomerStore) InsertIdempotency(_ context.Context, rec *IdempotencyRecord) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.idemInserts++
 	k := idemMapKey(rec.ActorType, rec.ActorID, rec.Route, rec.IdemKey)
 	if _, exists := f.idem[k]; exists {
+		f.idemInsertLosses++
 		return errors.New("unique violation")
 	}
 	cp := *rec
@@ -130,6 +148,8 @@ func (f *fakeCustomerStore) InsertIdempotency(_ context.Context, rec *Idempotenc
 }
 
 func (f *fakeCustomerStore) UpdateIdempotencyResponse(_ context.Context, id string, status int, body []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.updateIdemErr != nil {
 		return f.updateIdemErr
 	}
@@ -144,6 +164,8 @@ func (f *fakeCustomerStore) UpdateIdempotencyResponse(_ context.Context, id stri
 }
 
 func (f *fakeCustomerStore) DeleteIdempotency(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for k, rec := range f.idem {
 		if rec.ID == id {
 			delete(f.idem, k)

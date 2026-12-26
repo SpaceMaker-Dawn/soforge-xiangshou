@@ -347,7 +347,13 @@ class DemoCaregiverRepository(
         return ApiResult.Success(points.size)
     }
 
-    override suspend fun updateCredential(type: String, note: String): ApiResult<String> {
+    /** 演示态：不产生真实文件行，photoBytes / contentType 只用于保持与远程实现同签名。 */
+    override suspend fun updateCredential(
+        type: String,
+        note: String,
+        photoBytes: ByteArray?,
+        contentType: String,
+    ): ApiResult<String> {
         val exists = _credentials.value.any { it.type == type }
         if (!exists) return fail(ErrorCodes.VALIDATION, "未找到对应资质")
         _credentials.value = _credentials.value.map {

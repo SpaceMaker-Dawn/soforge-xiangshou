@@ -511,7 +511,7 @@ func (r *Repo) ServiceRecord(ctx context.Context, orderID string) (*orderapp.Ser
 
 // FenceCentre resolves the check-in geofence centre from hospital master data. orders.hospital_name is
 // free text, so the pair (county, name) must match an active row; no match (or a 0/0 coordinate) means
-// the fence cannot be verified and the caller records fence_checked=false.
+// the fence cannot be verified, and the check-in is refused with 43011 (C 段; no degraded pass-through).
 func (r *Repo) FenceCentre(ctx context.Context, countyID, hospitalName string) (*orderapp.FenceCentreRow, error) {
 	countyID = strings.TrimSpace(countyID)
 	hospitalName = strings.TrimSpace(hospitalName)

@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,6 +38,13 @@ type fulfilFake struct {
 	// UPDATE, which is the only way a mutex-serialised fake can make the version guard fail.
 	commitAfterLock bool
 	calls           []string
+	// recordReadHold models the latency of the service_records SELECT: with it set, every racer reads the
+	// record before the winner can insert one, so the arm below tests the version guard instead of the
+	// "该订单已完成到院签到" backstop that sits further down the transaction.
+	raceGate       *sync.WaitGroup // when set, every locked read parks here until all racers have read: the arm tests the real "two transactions hold the same version" interleaving instead of leaving it to the scheduler
+	raceRelease    chan struct{}
+	recordReadHold time.Duration
+	recordInserts  int // how many INSERTs on service_records actually ran
 }
 
 func (f *fulfilFake) LockOrder(ctx context.Context, id string) (*domain.Order, error) {
@@ -44,8 +52,16 @@ func (f *fulfilFake) LockOrder(ctx context.Context, id string) (*domain.Order, e
 	if err != nil || locked == nil {
 		return locked, err
 	}
+	if f.raceGate != nil {
+		f.raceGate.Done()
+		<-f.raceRelease
+	}
 	if f.commitAfterLock {
+		// The competing commit is its own statement: lock it, never the SELECT FOR UPDATE above (the
+		// base fake already did), so the fake does not serialise the window the version guard exists for.
+		f.mu.Lock()
 		f.orders[id].Version++
+		f.mu.Unlock()
 	}
 	return locked, nil
 }
@@ -61,6 +77,8 @@ func newFulfilFake(base *caregiverStoreFake) *fulfilFake {
 // --- FulfillmentStore ---
 
 func (f *fulfilFake) FenceCentre(_ context.Context, countyID, hospitalName string) (*FenceCentreRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "fence|"+countyID+"|"+hospitalName)
 	if f.fence == nil {
 		return nil, nil
@@ -70,11 +88,15 @@ func (f *fulfilFake) FenceCentre(_ context.Context, countyID, hospitalName strin
 }
 
 func (f *fulfilFake) TaskTemplate(_ context.Context, skuCode string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "tmpl|"+skuCode)
 	return f.tmpl, nil
 }
 
 func (f *fulfilFake) CaregiverOnOrder(_ context.Context, orderID, caregiverID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.owned(orderID, caregiverID), nil
 }
 
@@ -88,6 +110,11 @@ func (f *fulfilFake) owned(orderID, caregiverID string) bool {
 }
 
 func (f *fulfilFake) ServiceRecord(_ context.Context, orderID string) (*ServiceRecordRow, error) {
+	if f.recordReadHold > 0 {
+		time.Sleep(f.recordReadHold)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	rec := f.recordRaw[orderID]
 	if rec == nil {
 		return nil, nil
@@ -103,6 +130,8 @@ func (f *fulfilFake) WithinFulfillmentTx(ctx context.Context, fn func(Fulfillmen
 }
 
 func (f *fulfilFake) CaregiverAssignmentOwned(_ context.Context, orderID, caregiverID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.notOwned {
 		return false, nil
 	}
@@ -112,6 +141,8 @@ func (f *fulfilFake) CaregiverAssignmentOwned(_ context.Context, orderID, caregi
 // CheckinAdvance mirrors the two UPDATE statements of txStore.CheckinAdvance, including the
 // `status IN ('ACCEPTED','EN_ROUTE')` guard on the arrival write.
 func (f *fulfilFake) CheckinAdvance(_ context.Context, orderID string, expectedVersion int, distanceM int, nowMs int64) ([]domain.Status, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	order := f.orders[orderID]
 	if order == nil || order.Version != expectedVersion {
 		return nil, false, nil
@@ -146,6 +177,9 @@ func (f *fulfilFake) LockServiceRecord(ctx context.Context, orderID string) (*Se
 // InsertServiceRecord is the ON CONFLICT (id) DO UPDATE upsert of tx.go: it refreshes the arrival
 // columns and leaves the handover columns of an existing row alone.
 func (f *fulfilFake) InsertServiceRecord(_ context.Context, row *ServiceRecordRow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recordInserts++
 	if row.Status != StatusRecordCheckedIn && row.Status != StatusRecordSubmitted {
 		return chkErr("check constraint violated: " + row.Status)
 	}
@@ -162,6 +196,8 @@ func (f *fulfilFake) InsertServiceRecord(_ context.Context, row *ServiceRecordRo
 }
 
 func (f *fulfilFake) UpdateServiceRecordTasks(_ context.Context, recordID string, tasksJSON []byte, note string, nowMs int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	rec := f.byID(recordID)
 	if rec == nil {
 		return chkErr("no service_records row " + recordID)
@@ -174,6 +210,8 @@ func (f *fulfilFake) UpdateServiceRecordTasks(_ context.Context, recordID string
 
 // MarkRecordSubmitted is the conditional UPDATE (status='CHECKED_IN' AND submitted_at=0).
 func (f *fulfilFake) MarkRecordSubmitted(_ context.Context, recordID, handoverNote, notifyWay string, nowMs int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	rec := f.byID(recordID)
 	if rec == nil || rec.Status != StatusRecordCheckedIn || rec.SubmittedAt != 0 {
 		return false, nil
@@ -187,6 +225,8 @@ func (f *fulfilFake) MarkRecordSubmitted(_ context.Context, recordID, handoverNo
 }
 
 func (f *fulfilFake) AdvanceOrderStatus(_ context.Context, orderID string, expectedVersion int, from, to domain.Status, nowMs int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	order := f.orders[orderID]
 	if order == nil || order.Version != expectedVersion || order.Status != string(from) {
 		return false, nil
@@ -202,6 +242,8 @@ func (f *fulfilFake) AdvanceOrderStatus(_ context.Context, orderID string, expec
 }
 
 func (f *fulfilFake) InsertLocations(_ context.Context, rows []LocationInsertRow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.locations = append(f.locations, rows...)
 	return nil
 }
@@ -218,6 +260,8 @@ func (f *fulfilFake) byID(recordID string) *ServiceRecordRow {
 // --- IncidentStore / AuditRecorder, the two surfaces of the shared incident producer ---
 
 func (f *fulfilFake) InsertIncident(_ context.Context, row *IncidentRow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if row.Status != "OPEN" {
 		return chkErr("check constraint violated: " + row.Status)
 	}
@@ -226,6 +270,8 @@ func (f *fulfilFake) InsertIncident(_ context.Context, row *IncidentRow) error {
 }
 
 func (f *fulfilFake) Record(_ context.Context, e AuditEntry) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.audits = append(f.audits, e)
 	return nil
 }
@@ -436,29 +482,56 @@ func TestCaregiverCheckinFenceEdge(t *testing.T) {
 	}
 }
 
-func TestCaregiverCheckinWithoutFenceCentreRecordsDegraded(t *testing.T) {
-	svc, f, p := newFulfilFixture(t)
-	f.fence = nil // hospital master data has no coordinate on record
+// C 段: a service place with no usable coordinate refuses the check-in instead of degrading.
+// Both shapes count as "no coordinate on record": no hospitals row at all, and a row whose
+// location_lat/location_lng are still the 0/0 default (docs/数据库设计.md §2.2).
+func TestCaregiverCheckinWithoutFenceCentreIs43011(t *testing.T) {
+	cases := []struct {
+		name  string
+		fence *FenceCentreRow
+	}{
+		{"no hospital row", nil},
+		{"hospital row with 0/0 default", &FenceCentreRow{ID: "hosp-1", Name: "青禾县人民医院", Lat: 0, Lng: 0}},
+	}
+	for _, tc := range cases {
+		svc, f, p := newFulfilFixture(t)
+		f.fence = tc.fence
 
-	dto, err := svc.Checkin(context.Background(), p, "ord-1", CheckinInput{Lat: pointNorth(5000), Lng: 120.15}, RequestMeta{})
-	if err != nil {
-		t.Fatalf("an unverifiable fence must not block the arrival: %v", err)
-	}
-	rec := f.recordRaw["ord-1"]
-	if rec == nil || rec.FenceChecked {
-		t.Fatalf("fence_checked must stay false: %+v", rec)
-	}
-	if rec.CheckinDistanceM != 0 {
-		t.Fatalf("0 must keep the meaning 服务端未计算, got %d", rec.CheckinDistanceM)
-	}
-	if dto.DistanceM != 0 {
-		t.Fatalf("the payload must keep 0 = 服务端未计算, got %d", dto.DistanceM)
-	}
-	if !strings.Contains(f.logs["ord-1"][1].Reason, "围栏未校验") {
-		t.Fatalf("the timeline reason must say the fence was not verified: %q", f.logs["ord-1"][1].Reason)
-	}
-	if f.audits[0].Detail["fenceChecked"] != false {
-		t.Fatalf("the audit must record the degradation: %+v", f.audits[0].Detail)
+		_, err := svc.Checkin(context.Background(), p, "ord-1", CheckinInput{Lat: pointNorth(5000), Lng: 120.15}, RequestMeta{})
+		ae := wantAppCode(t, err, errs.CodeCheckinGeofenceUnavailable, http.StatusUnprocessableEntity)
+		body, ok := ae.Body.(map[string]any)
+		if !ok {
+			t.Fatalf("%s: 43011 must carry the reason payload, got %#v", tc.name, ae.Body)
+		}
+		if body["reason"] != "fence-centre-missing" || body["canManualReview"] != true {
+			t.Fatalf("%s: unexpected 43011 body: %#v", tc.name, body)
+		}
+		if body["hospitalName"] != "青禾县人民医院" {
+			t.Fatalf("%s: ops must see which place lacks coordinates, got %#v", tc.name, body["hospitalName"])
+		}
+		// Compliance: the refusal must never claim the caregiver is outside the hospital.
+		if strings.Contains(ae.Message, "不在") || strings.Contains(ae.Message, "超过 500") {
+			t.Fatalf("43011 text must stay distinguishable from 43010, got %q", ae.Message)
+		}
+		// Nothing is written to the fulfilment surface; only the refusal trace lands in audit_logs.
+		if f.orders["ord-1"].Status != string(domain.StatusAccepted) || f.orders["ord-1"].ActualCheckinAt != 0 {
+			t.Fatalf("%s: a refused check-in must not move the order: %+v", tc.name, f.orders["ord-1"])
+		}
+		if f.recordRaw["ord-1"] != nil || len(f.logs["ord-1"]) != 0 {
+			t.Fatalf("%s: a refused check-in must not write record/timeline", tc.name)
+		}
+		if len(f.audits) != 1 {
+			t.Fatalf("%s: the refusal must leave exactly one audit row, got %d", tc.name, len(f.audits))
+		}
+		if f.audits[0].Action != checkinAuditAction || f.audits[0].Detail["result"] != "refused" {
+			t.Fatalf("%s: audit must trace the refusal under ORDER_CHECKIN, got %+v", tc.name, f.audits[0].Detail)
+		}
+		if f.audits[0].Detail["fenceChecked"] != false {
+			t.Fatalf("%s: the audit must say the fence was not checked: %+v", tc.name, f.audits[0].Detail)
+		}
+		if f.audits[0].Actor.Type != actor.TypeCaregiver {
+			t.Fatalf("%s: audit actor_type must be CAREGIVER, got %s", tc.name, f.audits[0].Actor.Type)
+		}
 	}
 }
 
@@ -1073,4 +1146,174 @@ func TestCaregiverSubmitLocationsWindow(t *testing.T) {
 			t.Fatal("a foreign order must not gain location rows")
 		}
 	})
+}
+
+// --- C 段并发臂（协程级，非 -race：本机无 race 检测器，见台账 §5.0）---
+
+// TestCaregiverCheckinConcurrentSingleWinner fires six real goroutines at one ACCEPTED order. The
+// fake keeps each SQL statement atomic but never serialises the transaction, so the only thing that can
+// keep the arrival stamp single is the orders version guard inside CheckinAdvance.
+func TestCaregiverCheckinConcurrentSingleWinner(t *testing.T) {
+	ctx := context.Background()
+	svc, f, p := newFulfilFixture(t)
+	const racers = 6
+	// Every racer must hold the same locked version before any of them updates it; the barrier forces
+	// that interleaving instead of leaving it to the scheduler.
+	arrivals := &sync.WaitGroup{}
+	arrivals.Add(racers)
+	release := make(chan struct{})
+	f.raceGate, f.raceRelease = arrivals, release
+	go func() { arrivals.Wait(); close(release) }()
+	// The record read is held long enough that every racer still sees "no record yet", so a lost version
+	// guard cannot be masked by the 该订单已完成到院签到 backstop further down the transaction.
+	f.recordReadHold = 8 * time.Millisecond
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errsOut := make([]error, racers)
+	for i := 0; i < racers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			_, err := svc.Checkin(ctx, p, "ord-1",
+				CheckinInput{Lat: pointNorth(120), Lng: 120.15, AccuracyM: 12, DistanceM: 999}, RequestMeta{RequestID: "req-race"})
+			errsOut[idx] = err
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	wins := 0
+	for _, err := range errsOut {
+		if err == nil {
+			wins++
+			continue
+		}
+		// 每个落败者都必须被一条服务端谓词拒绝（版本守卫或状态谓词），不得静默通过。
+		wantAppCode(t, err, errs.CodeOrderStateInvalid, http.StatusUnprocessableEntity)
+	}
+	if wins != 1 {
+		t.Fatalf("exactly one check-in must win, got %d of %d (%v)", wins, racers, errsOut)
+	}
+	order := f.orders["ord-1"]
+	if order.Status != string(domain.StatusInService) || order.ActualCheckinAt == 0 {
+		t.Fatalf("the order must be advanced once: %+v", order)
+	}
+	// ACCEPTED -> EN_ROUTE -> IN_SERVICE，且只有胜者写这两跳。
+	if len(f.logs["ord-1"]) != 2 {
+		t.Fatalf("one check-in must log two hops, got %d", len(f.logs["ord-1"]))
+	}
+	if f.recordInserts != 1 {
+		t.Fatalf("exactly one INSERT on service_records may run, got %d", f.recordInserts)
+	}
+	if len(f.audits) != 1 || f.audits[0].Action != checkinAuditAction {
+		t.Fatalf("exactly one ORDER_CHECKIN audit row, got %+v", f.audits)
+	}
+	if f.audits[0].Detail["clientDistanceM"] != 999 {
+		t.Fatalf("the winner must be the one whose client claim is recorded: %+v", f.audits[0].Detail)
+	}
+	recs := 0
+	for _, rec := range f.recordRaw {
+		if rec != nil && rec.CheckinAt > 0 {
+			recs++
+		}
+	}
+	if recs != 1 {
+		t.Fatalf("one service record must carry the arrival, got %d", recs)
+	}
+}
+
+// TestCaregiverHandoverConcurrentIdempotentReplay races the same Idempotency-Key from six goroutines.
+// The idempotency fake models the unique index (one INSERT wins, the loser re-reads), so the arm proves
+// the replay path rather than a serialised loop: one freeze, one audit, byte-identical bodies.
+func TestCaregiverHandoverConcurrentIdempotentReplay(t *testing.T) {
+	ctx := context.Background()
+	svc, f, p := newFulfilFixture(t)
+	checkedIn(t, svc, f, p)
+
+	note := "患者已交班给家属，用药清单见附件"
+	raw := []byte(`{"orderId":"ord-1","note":"` + note + `","notifyWay":"已电话汇报"}`)
+	hash := hashOf(raw)
+
+	// Every racer must finish its SELECT before the winner's INSERT lands, otherwise the arm degenerates
+	// into "six sequential replays" and never touches the unique-violation branch.
+	f.idemFindHold = 8 * time.Millisecond
+
+	const racers = 6
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	bodies := make([]string, racers)
+	errsOut := make([]error, racers)
+	for i := 0; i < racers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			body, err := svc.SubmitHandover(ctx, p, "ord-1", "key-race", hash,
+				HandoverInput{Note: note, NotifyWay: "已电话汇报"}, RequestMeta{})
+			if body != nil {
+				bodies[idx] = string(body)
+			}
+			errsOut[idx] = err
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	ok, inflight := 0, 0
+	var first string
+	for i, err := range errsOut {
+		if err == nil {
+			ok++
+			if first == "" {
+				first = bodies[i]
+			} else if bodies[i] != first {
+				t.Fatalf("replays must be byte-identical:\n%s\n%s", first, bodies[i])
+			}
+			continue
+		}
+		ae := wantAppCode(t, err, errs.CodeConflict, http.StatusConflict)
+		if ae.Message == "请求正在处理中，请稍后重试" {
+			inflight++
+			continue
+		}
+		t.Fatalf("a concurrent same-key submit may only conflict, got %q", ae.Message)
+	}
+	// 六路并发全部撞在 idempotency_keys 的唯一索引上（一次 INSERT 成功、五次冲突回落重放），
+	// 而不是被假件串成六个顺序重放：这正是 withIdempotency 里「冲突后再读一次」那条分支存在的理由。
+	if f.idemInserts != racers || f.idemInsertLosses != racers-1 {
+		t.Fatalf("all racers must collide on the unique index, got inserts=%d losses=%d want %d/%d",
+			f.idemInserts, f.idemInsertLosses, racers, racers-1)
+	}
+	// 每个调用方要么拿到落库后的重放体，要么收到「处理中」冲突；出现第三种错误即回归。
+	if ok+inflight != racers || ok < 1 {
+		t.Fatalf("every caller must resolve to a replay or an in-flight conflict, ok=%d inflight=%d of %d (%v)", ok, inflight, racers, errsOut)
+	}
+	if first == "" {
+		t.Fatal("the winner must return the CaregiverTask payload")
+	}
+	var dto CaregiverTaskDTO
+	if err := json.Unmarshal([]byte(first), &dto); err != nil {
+		t.Fatalf("the winner body must be the CaregiverTask JSON: %v", err)
+	}
+	if !dto.HandoverSubmitted {
+		t.Fatalf("unexpected payload: %+v", dto)
+	}
+	rec := f.recordRaw["ord-1"]
+	if rec.Status != StatusRecordSubmitted || rec.SubmittedAt == 0 {
+		t.Fatalf("the handover must be frozen once: %+v", rec)
+	}
+	if got := len(handoverAudits(f)); got != 1 {
+		t.Fatalf("exactly one ORDER_HANDOVER audit row, got %d", got)
+	}
+	freeze := 0
+	for _, l := range f.logs["ord-1"] {
+		if l.FromStatus == string(domain.StatusInService) && l.ToStatus == string(domain.StatusPendingConfirm) {
+			freeze++
+		}
+	}
+	if freeze != 1 {
+		t.Fatalf("the IN_SERVICE -> PENDING_CONFIRM hop must appear once, got %d", freeze)
+	}
 }

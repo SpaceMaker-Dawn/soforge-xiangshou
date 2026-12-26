@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -32,7 +33,11 @@ import (
 	orderapp "guard-care/internal/modules/order/application"
 	orderinfra "guard-care/internal/modules/order/infrastructure"
 	orderhttp "guard-care/internal/modules/order/interfaces"
+	platformapp "guard-care/internal/modules/platform/application"
+	platforminfra "guard-care/internal/modules/platform/infrastructure"
+	platformhttp "guard-care/internal/modules/platform/interfaces"
 	"guard-care/internal/shared/authz"
+	"guard-care/internal/shared/integration/rustfs"
 	"guard-care/internal/shared/kernel/errs"
 	httptransport "guard-care/internal/shared/transport/http"
 )
@@ -132,6 +137,33 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc, orderIncidentSvc)
 	caregiverHandler := caregiverhttp.NewHandler(eligibilitySvc)
 
+	// 文件域（PRE-5）：RustFS 预签名 + files 登记表。对象存储不可用时不阻断进程启动，
+	// 只让 presign/complete 回 50000（FileService 内 store==nil 分支），其余端点照常工作。
+	var store platformapp.ObjectStorage
+	rustfsClient, err := rustfs.New(rustfs.Config{
+		Endpoint: cfg.RustFS.Endpoint, AccessKey: cfg.RustFS.AccessKey, SecretKey: cfg.RustFS.SecretKey,
+		Bucket: cfg.RustFS.Bucket, Region: cfg.RustFS.Region, UseSSL: cfg.RustFS.UseSSL,
+	})
+	if err == nil {
+		store = rustfsClient
+	} else if cfg.RustFS.Endpoint != "" {
+		log.Printf("rustfs client unavailable, file endpoints will answer 50000: %v", err)
+	}
+	fileSvc := platformapp.NewFileService(platforminfra.NewFileRepo(db), store, platformapp.Limits{
+		MaxImageBytes: cfg.Storage.MaxImageBytes,
+		// presignPutTTL is a duration string in yaml; parseDur is the package's single parse point
+		// (config.go itself is not this slice's write face).
+		PresignTTL: parseDur(cfg.Storage.PresignPutTTL, 5*time.Minute),
+	})
+	fileHandler := platformhttp.NewFileHandler(fileSvc)
+
+	credentialSvc := caregiverapp.NewCredentialService(
+		caregiverinfra.NewCredentialRepo(db), &credentialFileAdapter{svc: fileSvc})
+	credentialHandler := caregiverhttp.NewCredentialHandler(credentialSvc)
+
+	orderEarningSvc := orderapp.NewCaregiverEarningService(orderRepo)
+	orderEarningHandler := orderhttp.NewCaregiverEarningHandler(orderEarningSvc)
+
 	catalogRepo := cataloginfra.NewRepo(db)
 	metaSvc := catalogapp.NewMetaService(
 		catalogRepo, cfg.App.DisplayName, cfg.Web.Website.ContactPhone,
@@ -161,7 +193,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	session := &sessionResolver{staff: staffRepo, customers: customerRepo, caregivers: caregiverAccountRepo, roles: enforcer}
 	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, caregiverAuthHandler,
 		auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler,
-		orderCustomerHandler, orderCaregiverHandler)
+		orderCustomerHandler, orderCaregiverHandler, fileHandler, credentialHandler, orderEarningHandler)
 }
 
 func buildEngine(
@@ -173,7 +205,8 @@ func buildEngine(
 	caregiverHandler *caregiverhttp.Handler, healthHandler *healthhttp.Handler,
 	metaHandler *cataloghttp.MetaHandler,
 	quoteHandler *cataloghttp.QuoteHandler, orderCustomerHandler *orderhttp.CustomerHandler,
-	orderCaregiverHandler *orderhttp.CaregiverHandler,
+	orderCaregiverHandler *orderhttp.CaregiverHandler, fileHandler *platformhttp.FileHandler,
+	credentialHandler *caregiverhttp.CredentialHandler, orderEarningHandler *orderhttp.CaregiverEarningHandler,
 ) (*App, error) {
 	if cfg.IsDev() {
 		gin.SetMode(gin.DebugMode)
@@ -207,6 +240,9 @@ func buildEngine(
 	caregiverHandler.RegisterCaregiverSelf(caregiver)
 	orderCaregiverHandler.RegisterProtected(caregiver)
 	orderCaregiverHandler.RegisterFulfillment(caregiver)
+	fileHandler.RegisterCaregiver(caregiver)
+	credentialHandler.RegisterCaregiverSelf(caregiver)
+	orderEarningHandler.RegisterProtected(caregiver)
 
 	admin := v1.Group("/admin")
 	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))

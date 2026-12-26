@@ -58,9 +58,8 @@ guard-care/                      # 仓库根即 Go module 根（module: guard-ca
 │  │  ├─ authz/casbin.go          # Enforcer 工厂、gorm-adapter、policy 种子导入、Reload
 │  │  ├─ database/scope.go        # ScopeActive（deleted_at=0）等
 │  │  ├─ cache/redis.go           # 通用缓存/锁/幂等
-│  │  ├─ storage/rustfs/
-│  │  │  ├─ client.go             # minio-go 封装：Put/Presign/Delete
-│  │  │  └─ config.go
+│  │  ├─ integration/rustfs/      # 对象存储适配层（2026-12-26 C 段实测落点，非 storage/rustfs/）
+│  │  │  └─ client.go             # minio-go 封装：PresignPut/StatObject（Config 结构同文件，无独立 config.go）
 │  │  └─ outbox/
 │  │     ├─ writer.go             # 在业务事务中写 outbox_events
 │  │     └─ relay.go              # 轮询并投递（SKIP LOCKED）
@@ -87,7 +86,7 @@ guard-care/                      # 仓库根即 Go module 根（module: guard-ca
 │     ├─ catalog/doc.go           # 占位模块（接口与表见文档）
 │     ├─ dispatch/doc.go
 │     ├─ fulfillment/doc.go
-│     ├─ caregiver/doc.go
+│     ├─ caregiver/               # 资格校验 + 资质提交面（2026-12-26 C 段）：application/interfaces/infrastructure 已落码
 │     ├─ partner/doc.go
 │     ├─ payment/doc.go
 │     ├─ settlement/doc.go
@@ -95,12 +94,15 @@ guard-care/                      # 仓库根即 Go module 根（module: guard-ca
 │     ├─ content/doc.go
 │     ├─ notification/doc.go
 │     ├─ analytics/doc.go
-│     ├─ platform/doc.go
+│     ├─ platform/                # 文件域（2026-12-26 C 段）：presign → complete 两段式私有桶上传
+│     │  ├─ application/file_service.go
+│     │  ├─ infrastructure/file_repo.go
+│     │  └─ interfaces/handler.go
 │     ├─ iam/doc.go
 │           └─ customer/doc.go
 ```
 
-> 只有 `order` 在首版做成完整参考实现；其余模块先建目录与 `doc.go` 说明职责，按迭代补全（待确认项 2）。
+> 上图是首版规划（只有 `order` 做成完整参考实现，其余模块先建目录与 `doc.go`）。2026-12-26 现盘校正：已有 Go 实现的模块是 `iam`、`order`、`caregiver`、`catalog`、`audit`、`analytics`、`health`、`platform`（C 段文件域）；`compliance` / `content` / `customer` / `dispatch` / `fulfillment` / `notification` / `partner` / `payment` / `settlement` 目录已建但**无 `doc.go`、无 Go 文件**，按迭代补全（待确认项 2）。
 
 ---
 
@@ -396,7 +398,8 @@ type StatusLogRepository interface {
 - 配置来自 `config/config.yaml` 的 `rustfs.*`（`endpoint`、`accessKey`、`secretKey`、`bucket`、`region`、`useSSL`），密钥可用 `GC_RUSTFS_*` 覆盖。
 - 启动时 `BucketExists`，没有则按环境初始化创建（生产允许运维预建）；**桶必须私有**，禁止公共读。
 - 对象 key：`{env}/{countyId}/{yyyy}/{mm}/{ulid}.{ext}`；服务照片/合同/交接单分前缀。
-- 客户端上传：服务端 `PresignedPutObject`（有效期 5 分钟）→ 客户端直传 → 服务端 `StatObject` 校验大小/类型 → 落 `file_objects`。
+- 客户端上传：服务端 `PresignedPutObject`（TTL 取 `storage.presignPutTTL`，配置默认 5 分钟）→ 客户端直传 → 服务端 `StatObject` 校验大小/类型 → 落 `files`（`migrations/000009_caregiver_files`；表名以《数据库设计》§3.7 为准，其余文档仍写旧名 `file_objects`，已按台账 PRE-21 登记）。
+- C 段（2026-12-26）已落码范围：`internal/shared/integration/rustfs/client.go` 只暴露 `PresignPut` / `StatObject`（消费方 `platform/application/file_service.go`）；本节描述的 `BucketExists`+建桶、`PresignedGetObject` 下载签名、删除与生命周期规则**尚未落码**，需要时按本节口径补。
 - 下载：`PresignedGetObject`（≤ 10 分钟）；后台导出走服务端生成后签名。
 - 照片水印/压缩在客户端或上传后 Worker 处理；服务端校验 MIME 与大小上限。
 - 桶策略默认 deny；生命周期规则按保留期（照片 180 天等）后续配置。

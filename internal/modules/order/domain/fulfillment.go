@@ -84,9 +84,11 @@ type FenceVerdict struct {
 }
 
 // EvaluateFence computes the distance from the reported point to the service place.
-// centreFound=false means the hospital has no coordinates stored (hospital master data is not
-// collected by this slice); the check-in is then recorded with fence_checked=false instead of
-// inventing a distance of 0 m or blocking service.
+// centreFound=false means the hospital has no coordinates stored. Since C 段 the caller must refuse
+// the check-in with 43011 in that case (docs/工程规范与约定.md §3.3): the earlier degraded pass-through
+// let an arrival claim through with fence_checked=false, which made the fence untestable for any order
+// whose hospital master data was not yet collected. EvaluateFence itself stays a pure computation and
+// reports Checked=false without inventing a distance.
 func EvaluateFence(centreFound bool, centreLat, centreLng, pointLat, pointLng float64, centreName string) FenceVerdict {
 	if !geo.ValidCoordinates(pointLat, pointLng) {
 		return FenceVerdict{CentreName: strings.TrimSpace(centreName)}
