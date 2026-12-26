@@ -41,3 +41,6 @@ Thumbs.db
 # logs
 *.log
 npm-debug.log*
+
+# workbuddy/ide session artifacts
+*.miora
