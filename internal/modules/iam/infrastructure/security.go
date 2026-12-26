@@ -29,6 +29,7 @@ const (
 	audAdminMFA   = "admin-mfa"
 	audAdminReset = "admin-reset"
 	audApp        = "app"
+	audCaregiver  = "caregiver"
 )
 
 // Security implements PasswordHasher, Cipher and TokenService.
@@ -270,6 +271,28 @@ func (s *Security) IssueCustomerAccess(userID, name string) (string, int64, erro
 	return tok, exp, err
 }
 
+// IssueCaregiverAccess signs an access token for the /caregiver channel
+// (aud=caregiver, actorType=CAREGIVER, role:caregiver). The subject is a caregiver_accounts row.
+func (s *Security) IssueCaregiverAccess(userID, name string) (string, int64, error) {
+	nowMs := clock.NowMillis()
+	exp := nowMs + s.AccessTTL.Milliseconds()
+	now := time.UnixMilli(nowMs)
+	tok, err := s.sign(&Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    s.Issuer,
+			Subject:   userID,
+			Audience:  jwt.ClaimStrings{audCaregiver},
+			ExpiresAt: jwt.NewNumericDate(time.UnixMilli(exp)),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ID:        id.New(),
+		},
+		ActorType: string(actor.TypeCaregiver),
+		Name:      name,
+		RoleCode:  domain.RoleCaregiver,
+	})
+	return tok, exp, err
+}
+
 func hasAudience(auds jwt.ClaimStrings, target string) bool {
 	for _, a := range auds {
 		if a == target {
@@ -279,7 +302,8 @@ func hasAudience(auds jwt.ClaimStrings, target string) bool {
 	return false
 }
 
-// VerifyAccess verifies an access token for either the admin (aud=admin) or app (aud=app) channel.
+// VerifyAccess verifies an access token for the admin (aud=admin), app (aud=app) or
+// caregiver (aud=caregiver) channel.
 // The Auth middleware additionally rejects a token whose channel does not match the route prefix.
 func (s *Security) VerifyAccess(raw string) (httptransport.Principal, error) {
 	claims := &Claims{}
@@ -302,6 +326,8 @@ func (s *Security) VerifyAccess(raw string) (httptransport.Principal, error) {
 		channel = "admin"
 	case hasAudience(claims.Audience, audApp):
 		channel = "app"
+	case hasAudience(claims.Audience, audCaregiver):
+		channel = "caregiver"
 	default:
 		return httptransport.Principal{}, errors.New("unexpected token audience")
 	}
@@ -310,6 +336,9 @@ func (s *Security) VerifyAccess(raw string) (httptransport.Principal, error) {
 		return httptransport.Principal{}, errors.New("actor type does not match channel")
 	}
 	if channel == "app" && actorType != actor.TypeCustomer {
+		return httptransport.Principal{}, errors.New("actor type does not match channel")
+	}
+	if channel == "caregiver" && actorType != actor.TypeCaregiver {
 		return httptransport.Principal{}, errors.New("actor type does not match channel")
 	}
 	return httptransport.Principal{

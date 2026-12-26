@@ -48,6 +48,9 @@ type CaregiverListResult struct {
 type EligibilityRepo interface {
 	FindCaregiver(ctx context.Context, id string) (*CaregiverSnapshot, error)
 	ValidCredentialTypes(ctx context.Context, caregiverID string, nowMs int64) (map[string]bool, error)
+	// Credentials returns every credential row of the caregiver, best candidate per type first
+	// (verified DESC, then latest expiry) so the self-view can label each type.
+	Credentials(ctx context.Context, caregiverID string) ([]CredentialItem, error)
 	ListCaregivers(ctx context.Context, countyID, cursor string, limit int) ([]CaregiverListItem, string, bool, error)
 }
 

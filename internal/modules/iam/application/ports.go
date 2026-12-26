@@ -27,6 +27,7 @@ type TokenService interface {
 	ParseResetToken(raw string) (staffID, jti string, err error)
 	IssueAccess(userID, actorType, name, roleCode, countyID string, mustChange bool) (token string, expiresAt int64, err error)
 	IssueCustomerAccess(userID, name string) (token string, expiresAt int64, err error)
+	IssueCaregiverAccess(userID, name string) (token string, expiresAt int64, err error)
 	VerifyAccess(raw string) (httptransport.Principal, error)
 	NewRefreshToken() (raw string, hash string, err error)
 	HashRefresh(raw string) string
@@ -55,6 +56,8 @@ type SMSService interface {
 	VerifyForgotCode(ctx context.Context, username, code string) bool
 	SendAppCode(ctx context.Context, phoneHash, phone string) (code string, err error)
 	VerifyAppCode(ctx context.Context, phoneHash, code string) bool
+	SendCaregiverCode(ctx context.Context, phoneHash, phone string) (code string, err error)
+	VerifyCaregiverCode(ctx context.Context, phoneHash, code string) bool
 	DevEcho() bool
 }
 

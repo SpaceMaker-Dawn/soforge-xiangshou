@@ -161,3 +161,48 @@ func (t *txStore) MarkOrderReviewed(ctx context.Context, orderID string, stars i
 	}
 	return res.RowsAffected == 1, nil
 }
+
+// GetAssignmentByID reads one invitation for the accept/reject transaction. The caller compares
+// caregiver_id and turns a mismatch into 404, so a foreign invitation never reveals it exists.
+func (t *txStore) GetAssignmentByID(ctx context.Context, id string) (*orderapp.AssignmentRow, error) {
+	if id == "" {
+		return nil, nil
+	}
+	var rows []orderapp.AssignmentRow
+	err := t.DB.WithContext(ctx).
+		Raw(`SELECT id, order_id, caregiver_id, status, offered_at, expires_at, accepted_at, created_at, updated_at
+		     FROM order_assignments WHERE id = ? LIMIT 1`, id).
+		Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// AcceptAssignment is the concurrency guard for taking an offer: it only succeeds while the row is
+// still OFFERED and unexpired, so racing accepts resolve to exactly one winner.
+func (t *txStore) AcceptAssignment(ctx context.Context, assignmentID string, nowMs int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE order_assignments
+		 SET status = 'ACCEPTED', accepted_at = ?, updated_at = ?
+		 WHERE id = ? AND status = 'OFFERED' AND expires_at > ?`,
+		nowMs, nowMs, assignmentID, nowMs)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// RejectAssignment keeps the refusal bookkeeping (rejected_at / reject_reason, migration 000006)
+// and is likewise guarded on status='OFFERED'.
+func (t *txStore) RejectAssignment(ctx context.Context, assignmentID, reason string, nowMs int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE order_assignments
+		 SET status = 'REJECTED', rejected_at = ?, reject_reason = ?, updated_at = ?
+		 WHERE id = ? AND status = 'OFFERED'`,
+		nowMs, reason, nowMs, assignmentID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}

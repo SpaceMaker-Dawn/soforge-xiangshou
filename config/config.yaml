@@ -109,7 +109,7 @@ clients:
 
 # Android 工程参数与依赖版本（版本号唯一权威源在本段；gradle/libs.versions.toml 由本段派生并保持同步）
 android:
-  # 首版后端 /app/* 与 /caregiver/* 业务接口尚未上线：true=App 走内置演示数据（Demo Repository），false=走真实 HTTP 接口
+  # /app/* 与 /caregiver/* 已分批落码（接单端 A 段 2026-12-26：认证/资格/邀约/任务读取）：true=App 走内置演示数据（Demo Repository），false=走真实 HTTP 接口。翻 false 前须先完成接单端 B 段（履约/资质/收益）与 Android 去占位，见《接口覆盖与补全计划.md》§5.0 PRE-11
   demoMode: true
   sdk:
     min: 26

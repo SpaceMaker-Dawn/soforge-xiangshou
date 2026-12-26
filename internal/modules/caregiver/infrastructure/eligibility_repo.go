@@ -124,3 +124,25 @@ func (r *EligibilityRepo) ListCaregivers(ctx context.Context, countyID, cursor s
 	}
 	return items, next, hasMore, nil
 }
+
+// Credentials lists the caregiver credential rows for the self eligibility view. Ordering puts the
+// best candidate per type first (verified rows, then the latest expiry) so the caller keeps the head.
+func (r *EligibilityRepo) Credentials(ctx context.Context, caregiverID string) ([]caregiverapp.CredentialItem, error) {
+	var rows []struct {
+		Type      string `gorm:"column:type"`
+		Verified  bool   `gorm:"column:verified"`
+		ExpiresAt int64  `gorm:"column:expires_at"`
+	}
+	if err := r.DB.WithContext(ctx).
+		Raw(`SELECT type, verified, expires_at FROM caregiver_credentials
+		     WHERE caregiver_id = ? AND deleted_at = 0
+		     ORDER BY type, verified DESC, expires_at DESC`, caregiverID).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]caregiverapp.CredentialItem, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, caregiverapp.CredentialItem{Type: row.Type, Verified: row.Verified, ExpiresAt: row.ExpiresAt})
+	}
+	return out, nil
+}

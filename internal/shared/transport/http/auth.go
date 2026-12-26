@@ -20,6 +20,11 @@ type Principal struct {
 	CountyID           string
 	Channel            string
 	MustChangePassword bool
+	// CaregiverID is caregivers.id linked to a CAREGIVER login account
+	// (caregiver_accounts.caregiver_id), filled by the session resolver. It is empty on every
+	// other channel. Business services use it as the row-isolation key instead of re-reading
+	// the identity tables, so a handler can never trust a client-supplied caregiver id.
+	CaregiverID string
 }
 
 type TokenVerifier interface {

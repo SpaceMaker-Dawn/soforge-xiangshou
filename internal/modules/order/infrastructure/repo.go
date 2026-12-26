@@ -177,7 +177,9 @@ const customerOrderColumns = `
 	COALESCE(ps.snapshot::text, '') AS patient_snapshot,
 	COALESCE(a.caregiver_id, '') AS caregiver_id, COALESCE(cg.name, '') AS caregiver_name,
 	COALESCE(cg.phone_enc, '') AS caregiver_phone_enc, COALESCE(cg.rating, 0) AS caregiver_rating,
-	COALESCE(cg.completed_orders, 0) AS caregiver_done, COALESCE(a.status, '') AS assignment_status`
+	COALESCE(cg.completed_orders, 0) AS caregiver_done, COALESCE(a.status, '') AS assignment_status,
+	COALESCE(si.service_cents, 0) AS service_cents,
+	COALESCE(cu.name, '') AS customer_name, COALESCE(cu.phone_enc, '') AS customer_phone_enc`
 
 const customerOrderJoins = `
 FROM orders o
@@ -191,7 +193,13 @@ LEFT JOIN LATERAL (
 	ORDER BY oa.created_at DESC, oa.id DESC
 	LIMIT 1
 ) a ON TRUE
-LEFT JOIN caregivers cg ON cg.id = a.caregiver_id AND cg.deleted_at = 0`
+LEFT JOIN caregivers cg ON cg.id = a.caregiver_id AND cg.deleted_at = 0
+LEFT JOIN customers cu ON cu.id = o.customer_id AND cu.deleted_at = 0
+LEFT JOIN LATERAL (
+	SELECT SUM(oi.amount_cents) AS service_cents
+	FROM order_items oi
+	WHERE oi.order_id = o.id AND oi.deleted_at = 0
+) si ON TRUE`
 
 func (r *Repo) FindCustomerByUser(ctx context.Context, userID string) (*orderapp.CustomerRef, error) {
 	rows := make([]orderapp.CustomerRef, 0, 1)
@@ -333,4 +341,145 @@ func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, e
 		return false, err
 	}
 	return rows[0].RequiresCareAide, nil
+}
+
+// ---------------- caregiver app (/api/v1/caregiver) reads ----------------
+
+const offerColumns = `
+	oa.id AS assignment_id, oa.order_id, oa.status, oa.offered_at, oa.expires_at, oa.created_at,
+	o.order_no, o.county_id,
+	o.sku_code, COALESCE(s.name, '') AS sku_name, o.category,
+	o.hospital_name, o.campus, o.remark, o.total_cents, o.paid_cents,
+	o.scheduled_start_at, o.scheduled_end_at,
+	COALESCE(si.service_cents, 0) AS service_cents,
+	COALESCE(ps.snapshot::text, '') AS patient_snapshot,
+	COALESCE(s.requires_care_aide, FALSE) AS requires_care_aide`
+
+const offerJoins = `
+FROM order_assignments oa
+JOIN orders o ON o.id = oa.order_id AND o.deleted_at = 0
+LEFT JOIN service_skus s ON s.code = o.sku_code AND s.deleted_at = 0
+LEFT JOIN order_patient_snapshots ps ON ps.order_id = o.id
+LEFT JOIN LATERAL (
+	SELECT SUM(oi.amount_cents) AS service_cents
+	FROM order_items oi
+	WHERE oi.order_id = o.id AND oi.deleted_at = 0
+) si ON TRUE`
+
+// caregiverOrderFilter restricts an order read to caregiver assignments that are still live for them.
+// Rows assigned to another caregiver (or never assigned) are simply absent, so the handler answers 404.
+const caregiverOrderFilter = `EXISTS (
+	SELECT 1 FROM order_assignments mine
+	WHERE mine.order_id = o.id AND mine.caregiver_id = ? AND mine.status IN ('OFFERED','ACCEPTED')
+)`
+
+func scanOffer(ctx context.Context, db *gorm.DB, q string, args ...any) (*orderapp.OfferRow, error) {
+	rows := make([]orderapp.OfferRow, 0, 1)
+	if err := db.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (r *Repo) GetOffer(ctx context.Context, assignmentID, caregiverID string) (*orderapp.OfferRow, error) {
+	if assignmentID == "" || caregiverID == "" {
+		return nil, nil
+	}
+	q := "SELECT " + offerColumns + offerJoins + " WHERE oa.id = ? AND oa.caregiver_id = ? LIMIT 1"
+	return scanOffer(ctx, r.DB, q, assignmentID, caregiverID)
+}
+
+func (r *Repo) ListOffers(ctx context.Context, caregiverID string, nowMs int64, cursor string, limit int) ([]orderapp.OfferRow, string, bool, error) {
+	where := "oa.caregiver_id = ? AND oa.status = 'OFFERED' AND oa.expires_at > ? AND o.status = 'ASSIGNED'"
+	args := make([]any, 0, 4)
+	args = append(args, caregiverID, nowMs)
+	if cursor != "" {
+		var curs []struct {
+			CreatedAt int64  `gorm:"column:created_at"`
+			ID        string `gorm:"column:id"`
+		}
+		if err := r.DB.WithContext(ctx).Table("order_assignments").Select("created_at, id").
+			Where("id = ? AND caregiver_id = ?", cursor, caregiverID).Limit(1).Scan(&curs).Error; err != nil {
+			return nil, "", false, err
+		}
+		if len(curs) == 1 {
+			where += " AND (oa.created_at < ? OR (oa.created_at = ? AND oa.id < ?))"
+			args = append(args, curs[0].CreatedAt, curs[0].CreatedAt, curs[0].ID)
+		}
+	}
+	q := "SELECT " + offerColumns + offerJoins + " WHERE " + where + " ORDER BY oa.created_at DESC, oa.id DESC LIMIT ?"
+	args = append(args, limit+1)
+	rows := make([]orderapp.OfferRow, 0, limit+1)
+	if err := r.DB.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	next := ""
+	if hasMore && len(rows) > 0 {
+		next = rows[len(rows)-1].AssignmentID
+	}
+	return rows, next, hasMore, nil
+}
+
+func (r *Repo) ListCaregiverOrders(
+	ctx context.Context, caregiverID string, statuses []string, cursor string, limit int,
+) ([]orderapp.CustomerOrderRow, string, bool, error) {
+	where := "o.deleted_at = 0 AND " + caregiverOrderFilter
+	args := make([]any, 0, 6)
+	args = append(args, caregiverID)
+	if len(statuses) > 0 {
+		where += " AND o.status IN ?"
+		args = append(args, statuses)
+	}
+	if cursor != "" {
+		var curs []struct {
+			CreatedAt int64  `gorm:"column:created_at"`
+			ID        string `gorm:"column:id"`
+		}
+		if err := r.DB.WithContext(ctx).Table("orders").Select("created_at, id").
+			Where("id = ? AND deleted_at = 0", cursor).Limit(1).Scan(&curs).Error; err != nil {
+			return nil, "", false, err
+		}
+		if len(curs) == 1 {
+			where += " AND (o.created_at < ? OR (o.created_at = ? AND o.id < ?))"
+			args = append(args, curs[0].CreatedAt, curs[0].CreatedAt, curs[0].ID)
+		}
+	}
+	q := "SELECT " + customerOrderColumns + customerOrderJoins + " WHERE " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ?"
+	args = append(args, limit+1)
+	rows := make([]orderapp.CustomerOrderRow, 0, limit+1)
+	if err := r.DB.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	next := ""
+	if hasMore && len(rows) > 0 {
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, hasMore, nil
+}
+
+func (r *Repo) GetCaregiverOrder(ctx context.Context, orderID, caregiverID string) (*orderapp.CustomerOrderRow, error) {
+	if orderID == "" || caregiverID == "" {
+		return nil, nil
+	}
+	q := "SELECT " + customerOrderColumns + customerOrderJoins +
+		" WHERE o.id = ? AND o.deleted_at = 0 AND " + caregiverOrderFilter + " LIMIT 1"
+	rows := make([]orderapp.CustomerOrderRow, 0, 1)
+	if err := r.DB.WithContext(ctx).Raw(q, orderID, caregiverID).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
 }

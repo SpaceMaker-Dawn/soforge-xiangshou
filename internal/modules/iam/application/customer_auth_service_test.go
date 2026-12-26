@@ -190,6 +190,9 @@ func (f *fakeTokens) IssueAccess(string, string, string, string, string, bool) (
 func (f *fakeTokens) IssueCustomerAccess(userID, _ string) (string, int64, error) {
 	return "access-" + userID, clock.NowMillis() + int64(time.Hour/time.Millisecond), nil
 }
+func (f *fakeTokens) IssueCaregiverAccess(userID, _ string) (string, int64, error) {
+	return "cg-access-" + userID, clock.NowMillis() + int64(time.Hour/time.Millisecond), nil
+}
 func (f *fakeTokens) VerifyAccess(string) (httptransport.Principal, error) {
 	return httptransport.Principal{}, errors.New("not used")
 }
@@ -205,12 +208,16 @@ type fakeRoles struct {
 }
 
 type fakeSMS struct {
-	codes   map[string]string
-	sends   int
-	devEcho bool
+	codes          map[string]string
+	caregiverCodes map[string]string
+	sends          int
+	cgSends        int
+	devEcho        bool
 }
 
-func newFakeSMS() *fakeSMS { return &fakeSMS{codes: map[string]string{}} }
+func newFakeSMS() *fakeSMS {
+	return &fakeSMS{codes: map[string]string{}, caregiverCodes: map[string]string{}}
+}
 
 func (f *fakeSMS) SendForgotCode(context.Context, string, string) (string, error) {
 	return "654321", nil
@@ -224,6 +231,18 @@ func (f *fakeSMS) SendAppCode(_ context.Context, phoneHash, _ string) (string, e
 func (f *fakeSMS) VerifyAppCode(_ context.Context, phoneHash, code string) bool {
 	if f.codes[phoneHash] != "" && f.codes[phoneHash] == code {
 		delete(f.codes, phoneHash)
+		return true
+	}
+	return false
+}
+func (f *fakeSMS) SendCaregiverCode(_ context.Context, phoneHash, _ string) (string, error) {
+	f.cgSends++
+	f.caregiverCodes[phoneHash] = "246813"
+	return "246813", nil
+}
+func (f *fakeSMS) VerifyCaregiverCode(_ context.Context, phoneHash, code string) bool {
+	if f.caregiverCodes[phoneHash] != "" && f.caregiverCodes[phoneHash] == code {
+		delete(f.caregiverCodes, phoneHash)
 		return true
 	}
 	return false

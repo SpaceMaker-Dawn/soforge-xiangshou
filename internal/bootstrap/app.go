@@ -109,6 +109,11 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		customerRepo, refreshRepo, loginLogRepo, security, security, security, enforcer, smsSvc, cfg.RefreshTTL(),
 	)
 	customerHandler := iamhttp.NewCustomerHandler(customerAuthSvc)
+	caregiverAccountRepo := iaminfra.NewCaregiverAccountRepo(db)
+	caregiverAuthSvc := iamapp.NewCaregiverAuthService(
+		caregiverAccountRepo, refreshRepo, loginLogRepo, security, security, enforcer, smsSvc, cfg.RefreshTTL(),
+	)
+	caregiverAuthHandler := iamhttp.NewCaregiverHandler(caregiverAuthSvc)
 	auditHandler := audithttp.NewHandler(auditSvc)
 
 	analyticsRepo := analyticsinfra.NewRepo(db)
@@ -140,6 +145,8 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion,
 	)
 	orderCustomerHandler := orderhttp.NewCustomerHandler(orderCustomerSvc)
+	orderCaregiverSvc := orderapp.NewCaregiverService(orderRepo, orderTx, &caregiverCheckerAdapter{svc: eligibilitySvc}, security)
+	orderCaregiverHandler := orderhttp.NewCaregiverHandler(orderCaregiverSvc)
 	healthHandler := &healthhttp.Handler{
 		DB: db, RDB: rdb,
 		RustFS: healthhttp.RustFSConfig{
@@ -148,18 +155,22 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		},
 	}
 
-	session := &sessionResolver{staff: staffRepo, customers: customerRepo, roles: enforcer}
-	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler, orderCustomerHandler)
+	session := &sessionResolver{staff: staffRepo, customers: customerRepo, caregivers: caregiverAccountRepo, roles: enforcer}
+	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, caregiverAuthHandler,
+		auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler,
+		orderCustomerHandler, orderCaregiverHandler)
 }
 
 func buildEngine(
 	cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client,
 	enforcer *authz.CasbinEnforcer, security *iaminfra.Security, session httptransport.SessionResolver,
-	iamHandler *iamhttp.Handler, customerHandler *iamhttp.CustomerHandler, auditHandler *audithttp.Handler,
+	iamHandler *iamhttp.Handler, customerHandler *iamhttp.CustomerHandler, caregiverAuthHandler *iamhttp.CaregiverHandler,
+	auditHandler *audithttp.Handler,
 	analyticsHandler *analyticshttp.Handler, orderHandler *orderhttp.Handler,
 	caregiverHandler *caregiverhttp.Handler, healthHandler *healthhttp.Handler,
 	metaHandler *cataloghttp.MetaHandler,
 	quoteHandler *cataloghttp.QuoteHandler, orderCustomerHandler *orderhttp.CustomerHandler,
+	orderCaregiverHandler *orderhttp.CaregiverHandler,
 ) (*App, error) {
 	if cfg.IsDev() {
 		gin.SetMode(gin.DebugMode)
@@ -178,12 +189,20 @@ func buildEngine(
 	metaHandler.RegisterPublic(v1)
 	iamHandler.RegisterPublic(v1.Group("/admin/auth"))
 	customerHandler.RegisterPublic(v1.Group("/app/auth"))
+	caregiverAuthHandler.RegisterPublic(v1.Group("/caregiver/auth"))
 
 	app := v1.Group("/app")
 	app.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
 	customerHandler.RegisterProtected(app)
 	quoteHandler.RegisterProtected(app)
 	orderCustomerHandler.RegisterProtected(app)
+
+	// 接单端：Auth(aud=caregiver) → Casbin(role:caregiver)。数据隔离在 SQL 内按 caregivers.id 完成，
+	// 不挂 DataScope（该中间件只服务后台县区维度，对非 STAFF 一律 403）。
+	caregiver := v1.Group("/caregiver")
+	caregiver.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	caregiverHandler.RegisterCaregiverSelf(caregiver)
+	orderCaregiverHandler.RegisterProtected(caregiver)
 
 	admin := v1.Group("/admin")
 	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))

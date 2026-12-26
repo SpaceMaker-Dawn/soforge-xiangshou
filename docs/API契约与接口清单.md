@@ -308,7 +308,8 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/v1/caregiver/auth/sms/send`、`/api/v1/caregiver/auth/sms/verify`、`/api/v1/caregiver/auth/refresh` | 接单端认证基础端点（客户端 `CaregiverApi` 已调用；后端未实现，2026-12-26 登记） |
+| POST | `/api/v1/caregiver/auth/sms/send`、`/api/v1/caregiver/auth/sms/verify`、`/api/v1/caregiver/auth/refresh` | 接单端认证基础端点（客户端 `CaregiverApi` 已调用；**已实现**，2026-12-26 接单端 A 段落码，口径见下方「A 段已落码端点」） |
+| GET | `/api/v1/caregiver/me/eligibility` | 我的接单资格（客户端 `CaregiverApi.eligibility` 已调用；**已实现**，2026-12-26，字段可用性见下方表格） |
 | GET | `/api/v1/caregiver/offers` | 可抢单池（按县区、资质、距离过滤） |
 | POST | `/api/v1/caregiver/offers/:id/accept` | 接单/接受指派（乐观锁；失败返回 `409` / `43002`） |
 | POST | `/api/v1/caregiver/offers/:id/reject` | 拒单（`reason`） |
@@ -324,6 +325,69 @@
 | GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED） |
 | GET | `/api/v1/caregiver/credentials` | 我的资质与到期提醒 |
 | POST | `/api/v1/caregiver/credentials` | 上传/更新资质（进入人工审核） |
+
+**A 段已落码端点（2026-12-26 实施：认证 + 资格 + 邀约 + 任务读取，共 9 个）**
+
+> 范围＝下表 9 行，与 `packages/android/data/src/main/kotlin/com/guardcare/data/remote/RemoteApis.kt:147-204` 的 `CaregiverApi` 声明逐一对应；`checkin` / `tasks/:taskId` / `records` / `incidents` / `locations` / `earnings` / `credentials` / `files/*` 仍为待实施（B 段），其表结构与字段口径未定稿，见《接口覆盖与补全计划.md》§5.0 PRE-5/PRE-6。
+
+| 方法 | 路径 | 请求 | 成功响应 `body` | 失败码（HTTP） |
+|---|---|---|---|---|
+| POST | `/api/v1/caregiver/auth/sms/send` | `{phone}` | `{sent:true, retryAfterSeconds:60, devCode?}`（仅 dev 环境回显 `devCode`） | `42200`(422) 手机号格式；`20009`(429) 60 秒内重复发送 |
+| POST | `/api/v1/caregiver/auth/sms/verify` | `{phone, code}` | `AuthSession`：`{accessToken, refreshToken, accessExpiresAt, refreshExpiresAt}` | `42200`(422) 参数；`20008`(400) 验证码错误/过期；`20001`(401) 该手机号未开通接单账号；`20004`(403) 账号未激活或已停用 |
+| POST | `/api/v1/caregiver/auth/refresh` | `{refreshToken}` | 同 `AuthSession` | `20007`(401) 刷新令牌失效/重放（重放即吊销该主体全部会话） |
+| GET | `/api/v1/caregiver/me/eligibility` | — | `Eligibility`（字段可用性见下表） | `40100`(401) 未登录 |
+| GET | `/api/v1/caregiver/offers?cursor=&limit=` | 游标可选；`limit` 默认 50、上限 100 | `Offer[]`（**裸数组**，与客户端 `ApiEnvelope<List<Offer>>` 一致，不套 `{items,…}`） | `40100`(401) |
+| POST | `/api/v1/caregiver/offers/:id/accept` | 无请求体 | `CaregiverTask`（接单后的任务详情） | `40400`(404) 邀约不存在或不属于当前陪护员；`43002`(409) 邀约已过期/已被处理；`43001`(422) 资格门禁不通过（`body`＝`{caregiverId, reasons}`，与后台派单同一 `notEligible` 生产者，实测见 2026-12-26 联调） |
+| POST | `/api/v1/caregiver/offers/:id/reject` | `{reason}`（必填，≤200 字） | `{message}` | `42200`(422) 未填原因/超长；`40400`(404)；`43002`(409) 邀约已非待接受态 |
+| GET | `/api/v1/caregiver/orders?status=&cursor=&limit=` | `status` ∈ 订单状态白名单（同客户端 `OrderStatus`），缺省＝进行中集合 `ASSIGNED/ACCEPTED/EN_ROUTE/IN_SERVICE/PENDING_CONFIRM` | `CaregiverTaskPage`：`{items: CaregiverTask[], nextCursor, hasMore}` | `42200`(422) `status` 非法；`40100`(401) |
+| GET | `/api/v1/caregiver/orders/:id` | — | `CaregiverTask` | `40400`(404) 订单不存在或不属于当前陪护员 |
+
+**认证口径（复用 IAM 既有实现，不建第二套）**
+
+- 短信验证码复用 `internal/modules/iam/infrastructure/sms.go` 的通用实现，命名空间独立为 `caregiver`（Redis 键 `gc:{env}:sms:caregiver:{phone_hash}`，见 `sms.go:28-36`），与委托人端 `gc:{env}:sms:app:{phone_hash}` 互不覆盖；主体键＝`caregiver_accounts.phone_hash`（HMAC-SHA-256）。一次验证码 5 分钟有效、连续错 5 次作废、同手机号 60 秒限流，与 `/app/auth/sms/*` 同源。
+- 接单端**不开放自助注册**（§1.4）：`sms/verify` 只登录后台已入驻的 `caregiver_accounts`；无账号即 `20001`。`sms/send` 不校验账号是否存在（避免手机号枚举），未知手机号同样返回 `sent:true`。
+- access token：`aud=caregiver`、`actor_type=CAREGIVER`、`sub`＝`caregiver_accounts.id`（`actor_id` 口径见《工程规范与约定》§7.1）、`role=caregiver`。`caregivers.id` 不进 token：服务端每请求经会话解析（`internal/bootstrap/session.go`）按账号读取陪护员档案，账号 ACTIVE 且档案未软删才放行。
+- refresh token 复用 `refresh_tokens` 表（`subject_type='CAREGIVER'`，`000001_init` 的 CHECK 已允许，无需迁移）；轮换、重放吊销、失效即 401 的语义与 `/app/auth/refresh` 完全一致。
+- `login_logs` 记 `subject_type=CAREGIVER`、`channel=caregiver`（含失败尝试）；登录成功更新 `caregiver_accounts.last_login_at`。`password_hash` 列仍留给入驻激活流程（B 段拟 `POST /caregiver/auth/password/login`），A 段不校验密码。
+
+**数据隔离与门禁**
+
+- 中间件链与 `/app` 相同：`Auth(JWT aud=caregiver) → Casbin`；`config/casbin/policy.csv` 的 `p, role:caregiver, *, /api/v1/caregiver/*, *`（`:32`）已覆盖本切片全部路由，无需新增策略。`DataScope` 只服务后台县区维度（对非 STAFF 一律 403），接单端路由不挂该中间件；隔离条件写在 SQL：邀约与任务一律从 `order_assignments oa WHERE oa.caregiver_id = :me` 出发关联 `orders`。
+- 越权统一 404（`40400`，文案与委托人端一致），不用 403，避免泄露资源是否存在。
+- `accept` 服务端硬门禁（顺序即口径）：① 按 `:id` 取邀约并校验 `caregiver_id=me`，否则 404；② 事务内 `SELECT … FOR UPDATE` 锁 `orders` 行；③ 邀约须 `status='OFFERED'` 且 `expires_at>now`，否则 `409/`43002``；④ 订单须 `status='ASSIGNED'`（状态机白名单 `ASSIGNED→ACCEPTED`）；⑤ 复用后台派单的同一资格闸 `caregiverapp.EligibilityService.CheckAssignable(caregiverId, order.countyId, skuRequiresCareAide, now)`，不通过即 `422/`43001`` + `body.reasons`；⑥ 条件更新 `UPDATE order_assignments SET status='ACCEPTED', accepted_at=? WHERE id=? AND status='OFFERED'`，影响行数 0 → `409/`43002``；⑦ `UPDATE orders … WHERE version=?` 乐观锁，失败 → `409/`43002``；⑧ 写 `order_status_logs`（`operator_type=CAREGIVER`、`operator_id=caregiver_accounts.id`、`channel=caregiver`、`reason=陪护员接受指派`）。
+- 并发结论：同一订单的并发 accept 由 ② 行锁串行化，⑥/⑦ 条件更新保证只有一次成功，其余一律 `409/`43002``（两个并发 accept 只有一个成功为实测项）。
+- `accept`/`reject` **不要求 `Idempotency-Key`**（客户端 `RemoteApis.kt:163-167` 未发该头）：重复调用被 ⑥ 的 `status='OFFERED'` 条件更新收敛为「一次成功 + 后续 409」，不引入第二套幂等机制；`records` 类写端点仍按原口径要求幂等键（B 段）。
+- `reject` 后链路：邀约置 `REJECTED`（记 `rejected_at`/`reject_reason`，迁移 `000006_caregiver_offer_flow`）→ 订单 `ASSIGNED → DISPATCHING`（白名单已允许）→ 回到后台待派单列表，由运营改派（`POST /api/v1/admin/orders/:id/assign`，既有实现）；同单其他陪护员的有效邀约不受影响（`uq_order_assignments_active` 按 `(order_id, caregiver_id)` 独占，允许多条并行邀约）。
+- 资格集合与后台派单一致：`HEALTH_CERT`、`TRAINING_PASS`、`INSURANCE` 必须 `verified=TRUE AND expires_at>now`；`CARE_AIDE_LEVEL` 仅当 SKU 要求护理员等级时校验。
+
+**`GET /caregiver/me/eligibility` 字段可用性（无数据源即不返回）**
+
+| 字段 | 服务端返回 | 依据 |
+|---|---|---|
+| `canAccept` | 是 | 账号 ACTIVE、`caregivers.status='ACTIVE'`、必备证照齐全未过期（与 `43001` 同源判定） |
+| `missingReasons` | 是 | `CAREGIVER_NOT_ACTIVE` / `MISSING_OR_EXPIRED_<TYPE>`，与派单资格闸同一词表 |
+| `insuranceEffective` | 是 | `INSURANCE` 证照是否 `verified` 且未过期 |
+| `healthCertExpiresOn` | 是 | `HEALTH_CERT.expires_at` 按东八区格式化 `YYYY-MM-DD`；无记录则 `""` |
+| `checks[]` | 是 | 四类证照逐项 `code/title/detail/statusLabel/passed`（`HEALTH_CERT`/`TRAINING_PASS`/`CARE_AIDE_LEVEL`/`INSURANCE`） |
+| `insurancePolicyTail` | **否** | 保单号存 `number_enc`，跨模块解密需 IAM 密码学组件，A 段未接；客户端默认 `"7726"` 属演示占位 |
+| `restHoursSinceLast24hShift` / `restHoursRequired` | **否** | 依赖排班/班次时长，`caregiver_availability` 未建表（§5.0 PRE-3；本文 §2.5:276 同一结论） |
+| `hospitalAdmissionValid` / `hospitalName` | **否** | 依赖 `hospital_access_agreements`（已设计、未建表） |
+
+> 未返回字段在 `GuardJson { ignoreUnknownKeys = true }`（`packages/android/core/.../GuardApiClient.kt:21-23`）下取 Kotlin 默认值，即客户端会显示占位真值。接单端真实联调切片（B 段「Android 去占位」）必须删除这些默认值或接上真实数据源，否则界面会假报「医院准入有效」「已休息 16 小时」。
+
+**`Offer` / `CaregiverTask` 字段口径**
+
+- `Offer.id` ＝ `order_assignments.id`（邀约 ID，非订单 ID）；`expiresAtMs` ＝ `order_assignments.expires_at`（后台派单写入，TTL 90 秒）；`orderPaidCents` ＝ `orders.paid_cents`。
+- `payCents` ＝ 服务金额快照（`order_items.amount_cents` 合计，无明细行时回退 `orders.total_cents`）。**平台分成比例无权威源**（`config/config.yaml` 无对应键，「平台抽成 10%–50%」仅见《竞品与市场格局.md:30》），故 A 段 `platformFeeCents` 恒为 `0`、`payNote` 固定「以结算单为准」；陪护员到手金额属结算模块口径，待结算切片定稿（列为待裁决项，不在 A 段自行取比例）。
+- `distanceKm` ＝ `0`、`CaregiverTask.distanceM` ＝ `0`：`hospitals`/坐标与距离计算尚未落库。约定 **0＝服务端未计算**，客户端须按 0 隐藏距离文案（不得渲染成「0.0km／就在附近」）。
+- `categoryFilter` ＝ `orders.category` 原值（供客户端筛选）；`categoryLabel`/`timeLabel`/`statusLabel` 为服务端中文文案，复用委托人端同一格式化实现（东八区）。
+- `durationHours` ＝ `(scheduled_end_at - scheduled_start_at)` 换算小时（不足 1 小时向上取整）；`requiresCareAide` ＝ `service_skus.requires_care_aide`。
+- `CaregiverTask.timeline` ＝ 该订单 `order_status_logs`（与 `/app` 详情同源）；`tasks[]`/`photos[]`/`handoverNote`/`signedAtLabel`/`handoverSubmitted`/`checkinAt` 属履约面（B 段），A 段返回空值与 `false`；`settlementStatus` 返回 `""`（结算表未建，客户端默认 `"ACCRUED"` 属占位）；`notifyWay` 返回 `""`（客户端默认「已电话汇报」属占位，服务端不代为断言）。
+- 原口径「接单后才返回完整地址/联系人」在 A 段落地为：邀约列表不含家庭住址与家属明文号码（`patientLine` 仅年龄段+性别、`familyLine` 仅称呼、`patientName` 用脱敏快照名）；任务详情返回 `hospitalName`/`campus`/`addressLine`（`addressLine` = `hospitalName · campus`，迁移中无门牌地址列）与 `familyPhoneMasked`（复用 `Cipher.MaskPhone`），不外泄完整号码。
+- `Offer.location`、`CaregiverTask.addressLine`、`CaregiverTask.locationLine` 三处同值：都是 `hospital_name · campus` 组合串（客户端三个字段名对应服务端同一来源），迁移中无门牌地址列，B 段接 `hospitals` 后再考虑把 `addressLine` 扩为完整地址。
+- `Offer.tags` 恒为 `[]`（空数组而非 null）；`urgentTag` 无数据源即不返回该键（`orders` 无加急/标签列，仓内无标签体系，不为其建第二套）。客户端 `Offer` 模型默认值已是 `emptyList()` / `null`（`packages/android/data/src/main/kotlin/com/guardcare/data/model/Models.kt:338-339`），故不返回即为「无标签」，不存在假报。
+- `CaregiverTask.history` ＝ 订单已进入终态的只读归档标记，取值口径复用委托人端同一判定 `isTerminalStatus`（`COMPLETED`/`CANCELLED`/`REFUNDED`，`internal/modules/order/application/customer_service.go`），接单端不另立词表。
+- 「可执行邀约」的过滤只有一处生效点：`Repo.ListOffers` 的 SQL WHERE（`oa.caregiver_id = :me AND oa.status = 'OFFERED' AND oa.expires_at > now AND o.status = 'ASSIGNED'`，见 `internal/modules/order/infrastructure/repo.go`）；服务层不再重复判断状态/过期，避免同一谓词出现第二份、且第二份不可测。
 
 **签到失败示例（超围栏）**
 
@@ -423,7 +487,7 @@
 
 ## 5. 错误码补充约定
 
-- 新错误码先改《工程规范与约定》§3.3 与 `packages/ts/contracts/src/envelope.ts`，再在 Go 中定义常量；三处必须一致。
+- 新错误码先改《工程规范与约定》§3.3 与 `packages/ts/contracts/src/index.ts:14-38`（2026-12-26 按现盘更正：原写 `envelope.ts` 在仓库中不存在），再在 Go 中定义常量（`internal/shared/kernel/errs/errs.go:14-40`）；三处必须一致。
 - 业务错误码段：`42xxx` 订单/交易、`43xxx` 履约/派单/资质、`44xxx` 合规/合同/同意；`40xxx` 通用协议错误。
 - 错误 `message` 面向用户；内部细节只进日志/`requestId` 关联。
 

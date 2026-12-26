@@ -565,15 +565,7 @@ func stringPtr(s string) *string {
 }
 
 func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, now int64) CustomerOrder {
-	var snap struct {
-		PatientID string `json:"patientId"`
-		Name      string `json:"name"`
-		Gender    string `json:"gender"`
-		BirthYear int    `json:"birthYear"`
-		Relation  string `json:"relation"`
-		RiskLevel string `json:"riskLevel"`
-	}
-	_ = json.Unmarshal([]byte(row.PatientSnapshot), &snap)
+	snap := decodePatientSnapshot(row.PatientSnapshot)
 	patientName := strings.TrimSpace(snap.Name)
 	if patientName == "" {
 		patientName = "患者"
@@ -582,13 +574,7 @@ func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, no
 	if patientRelation == "" {
 		patientRelation = "家属"
 	}
-	age := 0
-	if snap.BirthYear > 0 {
-		age = time.UnixMilli(now).In(cstZone).Year() - snap.BirthYear
-		if age < 0 {
-			age = 0
-		}
-	}
+	age := snap.ageAt(now)
 	category := strings.TrimSpace(row.Category)
 	if category == "" {
 		category = "ESCORT"
@@ -618,7 +604,7 @@ func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, no
 		ScheduledDateLabel: dateLabel, ScheduledSlotLabel: formatSlotLabel(row.ScheduledStartAt, row.ScheduledEndAt),
 		ScheduledStartAt: row.ScheduledStartAt, ScheduledEndAt: row.ScheduledEndAt,
 		TotalCents: row.TotalCents, PaidCents: row.PaidCents, Remark: row.Remark,
-		CaregiverTags: []string{}, Timeline: []OrderTimelineItem{}, Photos: []ServicePhoto{},
+		CaregiverTags: []string{}, Timeline: buildOrderTimeline(logs), Photos: []ServicePhoto{},
 		ReviewTags: normalizeOrderTags(row.ReviewTagsJSON), ContractVersion: contractVersion,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
@@ -656,17 +642,6 @@ func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, no
 	if strings.TrimSpace(row.ReviewText) != "" {
 		text := row.ReviewText
 		co.ReviewText = &text
-	}
-	for i, l := range logs {
-		last := i == len(logs)-1
-		terminal := isTerminalStatus(l.ToStatus)
-		co.Timeline = append(co.Timeline, OrderTimelineItem{
-			TimeLabel: time.UnixMilli(l.CreatedAt).In(cstZone).Format("15:04"),
-			Title:     statusLabel(l.ToStatus),
-			Desc:      l.Reason,
-			Done:      !last || terminal,
-			Current:   last && !terminal,
-		})
 	}
 	return co
 }

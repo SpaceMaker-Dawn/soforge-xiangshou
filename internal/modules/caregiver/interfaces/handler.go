@@ -21,6 +21,25 @@ func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.GET("/caregivers", h.list)
 }
 
+// RegisterCaregiverSelf mounts the caregiver's own eligibility read under /api/v1/caregiver.
+func (h *Handler) RegisterCaregiverSelf(g *gin.RouterGroup) {
+	g.GET("/me/eligibility", h.myEligibility)
+}
+
+func (h *Handler) myEligibility(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	res, err := h.svc.Me(c.Request.Context(), p)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
 func (h *Handler) list(c *gin.Context) {
 	p, ok := httptransport.GetPrincipal(c)
 	if !ok {

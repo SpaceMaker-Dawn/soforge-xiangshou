@@ -223,6 +223,12 @@ type CustomerOrderRow struct {
 	CaregiverRating   int
 	CaregiverDone     int
 	AssignmentStatus  string
+	// ServiceCents is the sum of order_items.amount_cents (the service amount snapshot).
+	// The caregiver pay view reads it; the customer view keeps using TotalCents/PaidCents.
+	ServiceCents int64
+	// CustomerName/CustomerPhoneEnc feed the caregiver task family line; the customer payload ignores them.
+	CustomerName     string
+	CustomerPhoneEnc string
 }
 
 type IdempotencyRecord struct {
@@ -298,6 +304,9 @@ type TxStore interface {
 	InsertStatusLog(ctx context.Context, l *StatusLogRow) error
 	CancelActiveAssignments(ctx context.Context, orderID string, nowMs int64) error
 	InsertAssignment(ctx context.Context, a *AssignmentRow) error
+	GetAssignmentByID(ctx context.Context, id string) (*AssignmentRow, error)
+	AcceptAssignment(ctx context.Context, assignmentID string, nowMs int64) (bool, error)
+	RejectAssignment(ctx context.Context, assignmentID, reason string, nowMs int64) (bool, error)
 	NextOrderNo(ctx context.Context, prefix string) (string, error)
 	InsertCustomerOrder(ctx context.Context, row *CreateOrderTxRow) error
 	MarkOrderReviewed(ctx context.Context, orderID string, stars int, text string, tagsJSON []byte, now int64) (bool, error)
@@ -305,4 +314,42 @@ type TxStore interface {
 
 type TxRunner interface {
 	WithinTx(ctx context.Context, fn func(tx TxStore) error) error
+}
+
+// OfferRow is one caregiver invitation: an order_assignments row plus the order fields the
+// caregiver card renders. Keyed by the assignment id (that is what the client sends back).
+type OfferRow struct {
+	AssignmentID     string
+	OrderID          string
+	OrderNo          string
+	CaregiverID      string
+	Status           string
+	OfferedAt        int64
+	ExpiresAt        int64
+	CreatedAt        int64
+	SkuCode          string
+	SkuName          string
+	Category         string
+	CountyID         string
+	HospitalName     string
+	Campus           string
+	Remark           string
+	TotalCents       int64
+	PaidCents        int64
+	ServiceCents     int64
+	ScheduledStartAt int64
+	ScheduledEndAt   int64
+	PatientSnapshot  string
+	RequiresCareAide bool
+}
+
+// CaregiverStore is the read surface for /api/v1/caregiver offers and tasks.
+// Every method is keyed by caregivers.id: rows that belong to another caregiver are not returned
+// (the handler turns that into 404), so no caller can widen the scope by arguments.
+type CaregiverStore interface {
+	ListOffers(ctx context.Context, caregiverID string, nowMs int64, cursor string, limit int) ([]OfferRow, string, bool, error)
+	GetOffer(ctx context.Context, assignmentID, caregiverID string) (*OfferRow, error)
+	ListCaregiverOrders(ctx context.Context, caregiverID string, statuses []string, cursor string, limit int) ([]CustomerOrderRow, string, bool, error)
+	GetCaregiverOrder(ctx context.Context, orderID, caregiverID string) (*CustomerOrderRow, error)
+	StatusLogs(ctx context.Context, orderID string) ([]StatusLogRow, error)
 }

@@ -114,3 +114,15 @@ func (s *SMSService) SendAppCode(ctx context.Context, phoneHash, phone string) (
 func (s *SMSService) VerifyAppCode(ctx context.Context, phoneHash, code string) bool {
 	return s.verifyCode(ctx, "app", phoneHash, code)
 }
+
+// SendCaregiverCode sends a CAREGIVER login verification code keyed by phone hash.
+// The namespace is separate from "app", so the same phone number keeps an independent code and
+// rate-limit window on the customer and caregiver channels.
+func (s *SMSService) SendCaregiverCode(ctx context.Context, phoneHash, phone string) (string, error) {
+	return s.sendCode(ctx, "caregiver", phoneHash, phone, "caregiver")
+}
+
+// VerifyCaregiverCode consumes a CAREGIVER login code (single use, max 5 failures).
+func (s *SMSService) VerifyCaregiverCode(ctx context.Context, phoneHash, code string) bool {
+	return s.verifyCode(ctx, "caregiver", phoneHash, code)
+}

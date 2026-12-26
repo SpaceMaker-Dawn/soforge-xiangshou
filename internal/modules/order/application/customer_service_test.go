@@ -193,6 +193,18 @@ func (f *fakeCustomerStore) InsertStatusLog(_ context.Context, l *StatusLogRow) 
 func (f *fakeCustomerStore) CancelActiveAssignments(context.Context, string, int64) error { return nil }
 func (f *fakeCustomerStore) InsertAssignment(context.Context, *AssignmentRow) error       { return nil }
 
+// Caregiver offer transitions are exercised in caregiver_service_test.go; the customer tests
+// only need the TxStore surface to compile.
+func (f *fakeCustomerStore) GetAssignmentByID(context.Context, string) (*AssignmentRow, error) {
+	return nil, nil
+}
+func (f *fakeCustomerStore) AcceptAssignment(context.Context, string, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeCustomerStore) RejectAssignment(context.Context, string, string, int64) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeCustomerStore) NextOrderNo(_ context.Context, prefix string) (string, error) {
 	f.seq++
 	return fmt.Sprintf("%s%04d", prefix, f.seq), nil
