@@ -126,9 +126,10 @@ func careTimeLabel(startAt, endAt, now int64) string {
 }
 
 // payCentsOf is the caregiver-side amount snapshot: order_items total, falling back to the order
-// total when an order was created without item rows. Platform commission has no authoritative
-// source yet (no config key, no settlement slice), so platformFeeCents stays 0 and payNote points
-// at the settlement sheet instead of an invented split.
+// total when an order was created without item rows. The commission is deliberately NOT derived
+// here: 抽成在订单完成计提时才产生（docs/API契约与接口清单.md §2.7.5），接单前的报价只给基数，
+// 所以 platformFeeCents 恒为 0 且 payNote 指向结算单，而不是按当前费率编一个尚未成立的分成。
+// 需要看当前费率试算的是 GET /api/v1/caregiver/earnings（caregiver_earnings.go）。
 func payCentsOf(itemCents, orderTotalCents int64) int64 {
 	if itemCents > 0 {
 		return itemCents
@@ -201,7 +202,7 @@ func mapOffer(row OfferRow, now int64) OfferDTO {
 		DurationHours:    slotHours(row.ScheduledStartAt, row.ScheduledEndAt),
 		RequiresCareAide: row.RequiresCareAide,
 		OrderPaidCents:   row.PaidCents,
-		PlatformFeeCents: 0,
+		PlatformFeeCents: 0, // 未完成：抽成在完成计提时才产生，接单前不预估
 	}
 }
 
@@ -240,6 +241,7 @@ func (s *CaregiverService) mapTask(row CustomerOrderRow, logs []StatusLogRow, re
 		TimeLabel:        careTimeLabel(row.ScheduledStartAt, row.ScheduledEndAt, now),
 		ScheduledStartAt: row.ScheduledStartAt, ScheduledEndAt: row.ScheduledEndAt,
 		Status: row.Status, StatusLabel: statusLabel(row.Status),
+		// 0 = 尚未计提（非「平台免抽成」）；完成后的费率试算见 earnings 视图。
 		PayCents: payCentsOf(row.ServiceCents, row.TotalCents), OrderPaidCents: row.PaidCents, PlatformFeeCents: 0,
 		Tasks: mapTaskItems(rec), Photos: []ServicePhoto{},
 		History:          isTerminalStatus(row.Status),

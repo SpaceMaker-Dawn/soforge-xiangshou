@@ -22,8 +22,10 @@ compliance:
   consentVersion: "consent-2026-12"
   contractVersion: "contract-2026-12"
 
-# 结算与计提口径（2026-12-26 方案定稿，待实施；详见 docs/API契约与接口清单.md §2.7.5）
+# 结算与计提口径（详见 docs/API契约与接口清单.md §2.7.5）
 # 订单完成即计提 caregiver_earnings；T+holdDays 后可结算；平台服务费 = 计提基数 × platformFeeBps / 10000（四舍五入到分）
+# 2026-12-26 裁决：抽成费率的唯一真相是库内 platform_fee_settings 生效行，运营在工作台可视化调整；
+# 本段 platformFeeBps 只作「缺省 / cmd/bootstrap 首次 seed」，表里已有生效行后改本行不再影响计提。
 settlement:
   platformFeeBps: 2000
   holdDays: 7

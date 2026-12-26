@@ -43,6 +43,18 @@ export const api = new ApiClient({
   onUnauthorized: () => tokenStore.clear(),
 });
 
+/**
+ * newIdempotencyKey builds the per-intent key that write endpoints require (docs/工程规范与约定.md).
+ * crypto.randomUUID is only exposed in a secure context, so a dev server reached over the LAN over
+ * plain http still needs a unique fallback.
+ */
+export function newIdempotencyKey(prefix = "adm"): string {
+  const rand = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID().replace(/-/g, "")
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}-${rand}`.slice(0, 128);
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;

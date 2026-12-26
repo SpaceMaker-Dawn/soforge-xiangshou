@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { SoAlert, SoButton, SoCard, SoField, SoInput, SoModal, SoSelect, SoTable, SoTag, message, type SoTableColumn } from "soforge-design";
-import { api, errorMessage } from "../../lib/api";
-import { ErrorAlert, PageHead, formatDate, formatDateTime, labelOf, statusTone, yuan } from "./shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SoAlert, SoButton, SoCard, SoField, SoInput, SoModal, SoSelect, SoTable, SoTag, SoTextarea, message, type SoTableColumn } from "soforge-design";
+import { feeConfigSchema, type FeeConfigView } from "@guard-care/contracts";
+import { feePercentLabel } from "@guard-care/domain-rules";
+import { api, errorMessage, newIdempotencyKey } from "../../lib/api";
+import { useAuth } from "../../stores/auth";
+import { ErrorAlert, PageHead, formatDateTime, formatDate, labelOf, statusTone, yuan } from "./shared";
 
 interface BatchRow {
   id: string;
@@ -52,7 +55,7 @@ interface ReconItem {
   summary?: Record<string, unknown>;
 }
 
-type Tab = "batches" | "earnings" | "recon";
+type Tab = "batches" | "earnings" | "recon" | "fee";
 
 export function SettlementsPage() {
   const [tab, setTab] = useState<Tab>("batches");
@@ -70,6 +73,17 @@ export function SettlementsPage() {
 
   const [reconDate, setReconDate] = useState(new Date().toISOString().slice(0, 10));
   const [reconChannel, setReconChannel] = useState("");
+
+  const [fee, setFee] = useState<FeeConfigView | null>(null);
+  const [feeBps, setFeeBps] = useState("");
+  const [feeNote, setFeeNote] = useState("");
+  const [feeError, setFeeError] = useState("");
+  const [feeSaving, setFeeSaving] = useState(false);
+  // 一份草稿对应一把 Idempotency-Key：网络失败后原样重试会命中幂等回放，改数值即换新键。
+  const feeKeyRef = useRef<{ draft: string; key: string }>({ draft: "", key: "" });
+  const { user } = useAuth();
+  // Casbin（config/casbin/policy.csv）才是权限权威源，这里只把不可写的表单预置为只读。
+  const canWriteFee = user?.roleCode === "platform_admin";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,6 +107,66 @@ export function SettlementsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 费率单独加载：某个角色读不到 fee-config 时只影响这一页签，不应把批次/应得/对账一起打空。
+  const loadFee = useCallback(async () => {
+    try {
+      const v = await api.get<FeeConfigView>("/admin/settlements/fee-config");
+      setFee(v);
+      setFeeBps(String(v.platformFeeBps));
+      setFeeNote(v.note || "");
+      setFeeError("");
+      feeKeyRef.current = { draft: "", key: "" };
+    } catch (e) {
+      setFeeError(errorMessage(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFee();
+  }, [loadFee]);
+
+  const feeDraft = `${feeBps}|${feeNote.trim()}`;
+  const feeCurrent = fee ? `${fee.platformFeeBps}|${(fee.note || "").trim()}` : "";
+  const feeDirty = Boolean(fee) && feeDraft !== feeCurrent;
+  // 输入即时换算给运营看，服务端仍按 platformFeePercent 返回权威标签（这里只做预校验展示）。
+  const feePreview = /^\d{1,4}$/.test(feeBps.trim()) ? `${feePercentLabel(Number(feeBps))}%` : "—";
+
+  function feeIdemKey(): string {
+    if (feeKeyRef.current.draft !== feeDraft) {
+      feeKeyRef.current = { draft: feeDraft, key: newIdempotencyKey("fee") };
+    }
+    return feeKeyRef.current.key;
+  }
+
+  async function saveFee() {
+    if (!/^\d{1,4}$/.test(feeBps.trim())) {
+      setFeeError("平台抽成需填 0–9999 之间的整数基点（1% = 100）");
+      return;
+    }
+    const parsed = feeConfigSchema.safeParse({ platformFeeBps: Number(feeBps), note: feeNote.trim() });
+    if (!parsed.success) {
+      setFeeError(parsed.error.issues[0]?.message ?? "请填写正确的抽成基点与原因");
+      return;
+    }
+    setFeeSaving(true);
+    setFeeError("");
+    try {
+      const res = await api.put<FeeConfigView>("/admin/settlements/fee-config", parsed.data, {
+        headers: { "Idempotency-Key": feeIdemKey() },
+      });
+      setFee(res);
+      setFeeBps(String(res.platformFeeBps));
+      setFeeNote(res.note || "");
+      feeKeyRef.current = { draft: "", key: "" };
+      message.success(`平台抽成已调整为 ${feePercentLabel(res.platformFeeBps)}%，此后完成计提的订单按新费率生效`);
+      void load();
+    } catch (e) {
+      setFeeError(errorMessage(e));
+    } finally {
+      setFeeSaving(false);
+    }
+  }
 
   async function createBatch() {
     try {
@@ -268,6 +342,7 @@ export function SettlementsPage() {
                 { label: "结算批次", value: "batches" },
                 { label: "陪护员应得", value: "earnings" },
                 { label: "日终对账", value: "recon" },
+                { label: "平台抽成", value: "fee" },
               ]}
               value={tab}
               onValueChange={(v) => setTab(String(v ?? "batches") as Tab)}
@@ -303,6 +378,41 @@ export function SettlementsPage() {
             </div>
             <SoTable<ReconItem> rowKey="id" columns={reconColumns} data={recon} loading={loading} emptyText="暂无对账记录" size="small" striped hover minWidth={820} />
           </>
+        )}
+
+        {tab === "fee" && (
+          <div className="modal-form">
+            <div className="meta-strip">
+              <span>当前生效：<b className="mono">{fee ? `${feePercentLabel(fee.platformFeeBps)}%` : "—"}</b>{fee ? <span className="cell-sub">（{fee.platformFeeBps} bps）</span> : null}</span>
+              {fee && (
+                <span>来源：<SoTag tone={fee.source === "DB" ? "success" : "warning"} size="small">{fee.source === "DB" ? "库内生效行" : "配置缺省"}</SoTag></span>
+              )}
+              {fee?.source === "DB" && <span>调整人：{fee.updatedByName || fee.updatedBy || "—"}</span>}
+              {fee?.source === "DB" && <span>调整时间：<span className="mono">{formatDateTime(fee.updatedAt)}</span></span>}
+              {fee?.note && <span>原因：{fee.note}</span>}
+            </div>
+            <SoAlert
+              type="info"
+              title="只影响此后完成计提的订单"
+              description="平台服务费 = 计提基数 × 基点 / 10000（四舍五入到分）。已计提订单保留当时的费率快照，调整不回溯；config/config.yaml 的 settlement.platformFeeBps 只作首次 seed，库里有生效行后改配置文件不再影响计提。"
+            />
+            {!canWriteFee && (
+              <SoAlert type="info" title="只读视图" description="平台抽成调整仅 platform_admin 可写；其他管理角色可查看当前生效值与调整记录。" />
+            )}
+            <div className="form-grid-2">
+              <SoField label="平台抽成（基点）" required hint={`1% = 100 基点，可填 ${fee?.minBps ?? 0}–${fee?.maxBps ?? 9999}；当前输入 ${feePreview}`}>
+                <SoInput value={feeBps} onValueChange={setFeeBps} disabled={!canWriteFee} placeholder="例如 2000" inputMode="numeric" />
+              </SoField>
+              <SoField label="调整原因" hint="写入审计明细，最多 255 字">
+                <SoTextarea value={feeNote} onValueChange={setFeeNote} disabled={!canWriteFee} rows={2} maxLength={255} showCount resize="none" placeholder="例如：县域试点期下调至 15%" />
+              </SoField>
+            </div>
+            {feeError && <SoAlert type="error" title="调整失败" description={feeError} />}
+            <div className="modal-actions">
+              <SoButton variant="ghost" onClick={() => void loadFee()} disabled={feeSaving}>重新读取</SoButton>
+              <SoButton variant="primary" loading={feeSaving} disabled={!canWriteFee || !feeDirty} onClick={() => void saveFee()}>保存费率</SoButton>
+            </div>
+          </div>
         )}
       </SoCard>
 

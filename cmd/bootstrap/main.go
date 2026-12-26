@@ -34,8 +34,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("bootstrap failed: %v", err)
 	}
+	// platform_fee_settings 的首次 seed：表里已有活行时什么都不做，
+	// 所以重跑 cmd/bootstrap 不会把运营在工作台调过的费率冲回 config.yaml 缺省值。
+	feeSeeded, err := bootstrap.NewSettlementFeeService(cfg, db).SeedFeeConfig(context.Background())
+	if err != nil {
+		log.Fatalf("seed platform fee config: %v", err)
+	}
+
 	out, _ := json.Marshal(map[string]any{
 		"systemActorsSeeded": res.SystemActorsSeeded,
+		"feeConfigSeeded":    feeSeeded,
 		"adminCreated":       res.AdminCreated,
 		"adminId":            res.AdminID,
 		"adminUsername":      res.AdminUsername,

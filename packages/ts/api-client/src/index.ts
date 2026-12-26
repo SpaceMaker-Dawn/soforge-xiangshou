@@ -28,6 +28,8 @@ export interface RequestOptions {
   auth?: boolean;
   query?: Record<string, string | number | undefined | null>;
   signal?: AbortSignal;
+  /** Extra request headers, e.g. Idempotency-Key for write endpoints. */
+  headers?: Record<string, string>;
 }
 
 export class ApiClient {
@@ -59,6 +61,7 @@ export class ApiClient {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
+    if (opts.headers) Object.assign(headers, opts.headers);
     let res: Response;
     try {
       res = await fetch(this.buildUrl(path, opts.query), {

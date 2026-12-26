@@ -450,7 +450,8 @@ func TestCaregiverListOffers(t *testing.T) {
 	if o.Location != "青禾县人民医院 · 门诊楼" {
 		t.Fatalf("unexpected location: %q", o.Location)
 	}
-	// order_items sum wins over the order total; platformFeeCents has no authoritative source yet.
+	// order_items sum wins over the order total; platformFeeCents stays 0 because the cut is only
+	// created at 完成计提, not because no rate source exists（费率现在在 platform_fee_settings）。
 	if o.PayCents != 12000 || o.OrderPaidCents != 12800 || o.PlatformFeeCents != 0 || o.PayNote != "以结算单为准" {
 		t.Fatalf("unexpected pay fields: %+v", o)
 	}

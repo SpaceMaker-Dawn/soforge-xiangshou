@@ -26,6 +26,9 @@ import (
 	catalogapp "guard-care/internal/modules/catalog/application"
 	cataloginfra "guard-care/internal/modules/catalog/infrastructure"
 	cataloghttp "guard-care/internal/modules/catalog/interfaces"
+	complianceapp "guard-care/internal/modules/compliance/application"
+	complianceinfra "guard-care/internal/modules/compliance/infrastructure"
+	compliancehttp "guard-care/internal/modules/compliance/interfaces"
 	healthhttp "guard-care/internal/modules/health/interfaces"
 	iamapp "guard-care/internal/modules/iam/application"
 	iaminfra "guard-care/internal/modules/iam/infrastructure"
@@ -36,18 +39,15 @@ import (
 	partnerapp "guard-care/internal/modules/partner/application"
 	partnerinfra "guard-care/internal/modules/partner/infrastructure"
 	partnerhttp "guard-care/internal/modules/partner/interfaces"
-	complianceapp "guard-care/internal/modules/compliance/application"
-	complianceinfra "guard-care/internal/modules/compliance/infrastructure"
-	compliancehttp "guard-care/internal/modules/compliance/interfaces"
 	paymentapp "guard-care/internal/modules/payment/application"
 	paymentinfra "guard-care/internal/modules/payment/infrastructure"
 	paymenthttp "guard-care/internal/modules/payment/interfaces"
-	settlementapp "guard-care/internal/modules/settlement/application"
-	settlementinfra "guard-care/internal/modules/settlement/infrastructure"
-	settlementhttp "guard-care/internal/modules/settlement/interfaces"
 	platformapp "guard-care/internal/modules/platform/application"
 	platforminfra "guard-care/internal/modules/platform/infrastructure"
 	platformhttp "guard-care/internal/modules/platform/interfaces"
+	settlementapp "guard-care/internal/modules/settlement/application"
+	settlementinfra "guard-care/internal/modules/settlement/infrastructure"
+	settlementhttp "guard-care/internal/modules/settlement/interfaces"
 	"guard-care/internal/shared/authz"
 	"guard-care/internal/shared/integration/rustfs"
 	"guard-care/internal/shared/kernel/errs"
@@ -111,8 +111,14 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	auditSvc := auditapp.NewService(auditRepo)
 	iamAudit := &iamAuditAdapter{svc: auditSvc}
 
+	orderRepo := orderinfra.NewRepo(db)
+	settlementRepo := settlementinfra.NewRepo(db)
+	// The fee rate lives in platform_fee_settings, so the repo is both the settlement Repo and the
+	// FeeStore (one read port). orderRepo is passed only as the shared idempotency store: it is the
+	// existing writer of idempotency_keys, and reusing it keeps a second copy of that SQL out of the
+	// tree. cfg.Settlement.* is now the seed/fallback, not the authority (2026-12-26 裁决).
 	settlementSvc := settlementapp.NewService(
-		settlementinfra.NewRepo(db), &settlementAuditAdapter{svc: auditSvc},
+		settlementRepo, &settlementAuditAdapter{svc: auditSvc}, settlementRepo, orderRepo,
 		cfg.Settlement.PlatformFeeBps, cfg.Settlement.HoldDays,
 	)
 	settlementOrder := &settlementOrderAdapter{svc: settlementSvc}
@@ -145,7 +151,6 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	analyticsHandler := analyticshttp.NewHandler(analyticsSvc)
 
 	eligibilitySvc := caregiverapp.NewEligibilityService(caregiverinfra.NewEligibilityRepo(db))
-	orderRepo := orderinfra.NewRepo(db)
 	orderTx := orderinfra.NewTxManager(db)
 	orderQuerySvc := orderapp.NewQueryService(orderRepo)
 	orderDispatchSvc := orderapp.NewDispatchService(
@@ -226,7 +231,8 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	paymentAppHandler := paymenthttp.NewAppHandler(paymentSvc)
 	paymentWebhookHandler := paymenthttp.NewWebhookHandler(paymentSvc)
 
-	orderEarningSvc := orderapp.NewCaregiverEarningService(orderRepo)
+	// Same Service instance: the caregiver cut is read from the row the ledger accrues with.
+	orderEarningSvc := orderapp.NewCaregiverEarningService(orderRepo, settlementSvc)
 	orderEarningHandler := orderhttp.NewCaregiverEarningHandler(orderEarningSvc)
 
 	catalogRepo := cataloginfra.NewRepo(db)
@@ -349,6 +355,14 @@ func NewBootstrapService(cfg *Config, db *gorm.DB) (*iamapp.BootstrapService, er
 	systemsRepo := iaminfra.NewSystemActorRepo(db)
 	auditSvc := auditapp.NewService(auditinfra.NewAuditRepo(db))
 	return iamapp.NewBootstrapService(staffRepo, systemsRepo, enforcer, security, security, &iamAuditAdapter{svc: auditSvc}), nil
+}
+
+// NewSettlementFeeService wires the settlement service for cmd/bootstrap only: the repo plays both
+// the ledger Repo and the platform_fee_settings FeeStore (one read port), while the audit and
+// idempotency collaborators stay nil because seeding writes neither.
+func NewSettlementFeeService(cfg *Config, db *gorm.DB) *settlementapp.Service {
+	repo := settlementinfra.NewRepo(db)
+	return settlementapp.NewService(repo, nil, repo, nil, cfg.Settlement.PlatformFeeBps, cfg.Settlement.HoldDays)
 }
 
 func (a *App) Run() error {

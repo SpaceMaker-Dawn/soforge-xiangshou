@@ -14,12 +14,11 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
+	"guard-care/internal/shared/kernel/idem"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
 const (
-	idempotencyTTLMs     = int64(24 * 60 * 60 * 1000)
-	maxIdempotencyKeyLen = 128
 	maxHospitalNameRunes = 128
 	maxRemarkRunes       = 255
 	maxReviewTagRunes    = 16
@@ -189,69 +188,11 @@ func normalizeReviewInput(in ReviewInput) (ReviewInput, error) {
 	return out, nil
 }
 
-// withIdempotency reserves a key, runs fn once and replays the stored response for identical retries.
-// withIdempotency is the single Idempotency-Key implementation for every write surface (docs/API契约
-// 与接口清单.md §3): reserve, run once, replay the stored JSON body, 40900 on a different hash.
-// actorType keeps the customer and caregiver namespaces apart in idempotency_keys (CHECK allows both).
-func withIdempotency(
-	ctx context.Context, store IdempotencyStore, actorType, actorID, route, key, reqHash string,
-	fn func() (any, error),
-) (json.RawMessage, error) {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return nil, validationField("缺少 Idempotency-Key 请求头", "Idempotency-Key", "required")
-	}
-	if len(key) > maxIdempotencyKeyLen {
-		return nil, validationField("Idempotency-Key 过长", "Idempotency-Key", "too long")
-	}
-	now := clock.NowMillis()
-	existing, err := store.FindIdempotency(ctx, actorType, actorID, route, key)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil && existing.ExpiresAt > now {
-		return replayIdempotency(existing, reqHash)
-	}
-	if existing != nil {
-		_ = store.DeleteIdempotency(ctx, existing.ID)
-	}
-	rec := &IdempotencyRecord{
-		ID: id.New(), ActorType: actorType, ActorID: actorID, Route: route,
-		IdemKey: key, RequestHash: reqHash, ResponseStatus: 0, ResponseBody: []byte("{}"),
-		CreatedAt: now, ExpiresAt: now + idempotencyTTLMs,
-	}
-	if err := store.InsertIdempotency(ctx, rec); err != nil {
-		cur, ferr := store.FindIdempotency(ctx, actorType, actorID, route, key)
-		if ferr == nil && cur != nil {
-			return replayIdempotency(cur, reqHash)
-		}
-		return nil, err
-	}
-	payload, err := fn()
-	if err != nil {
-		_ = store.DeleteIdempotency(ctx, rec.ID)
-		return nil, err
-	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		_ = store.DeleteIdempotency(ctx, rec.ID)
-		return nil, err
-	}
-	if err := store.UpdateIdempotencyResponse(ctx, rec.ID, http.StatusOK, data); err != nil {
-		return nil, err
-	}
-	return json.RawMessage(data), nil
-}
-
-func replayIdempotency(rec *IdempotencyRecord, reqHash string) (json.RawMessage, error) {
-	if rec.RequestHash != reqHash {
-		return nil, errs.Conflict("该 Idempotency-Key 已用于不同的请求内容")
-	}
-	if rec.ResponseStatus == 0 || len(rec.ResponseBody) == 0 {
-		return nil, errs.Conflict("请求正在处理中，请稍后重试")
-	}
-	return json.RawMessage(rec.ResponseBody), nil
-}
+// withIdempotency is the order-side door into the shared Idempotency-Key implementation
+// (internal/shared/kernel/idem): reserve, run once, replay the stored JSON body, 40900 on a different
+// hash. The algorithm and its messages live there so every write surface in the repo keeps one semantic
+// (docs/API契约与接口清单.md §3, AGENTS.md §4 不造第二套).
+var withIdempotency = idem.Run
 
 func (s *CustomerService) findCustomer(ctx context.Context, userID string) (*CustomerRef, error) {
 	return s.store.FindCustomerByUser(ctx, strings.TrimSpace(userID))

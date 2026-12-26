@@ -1,8 +1,6 @@
 package interfaces
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -11,6 +9,7 @@ import (
 
 	orderapp "guard-care/internal/modules/order/application"
 	"guard-care/internal/shared/kernel/errs"
+	"guard-care/internal/shared/kernel/idem"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
@@ -32,10 +31,9 @@ func (h *CustomerHandler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/orders/:id/reviews", h.review)
 }
 
-func requestHash(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
+// requestHash is the request fingerprint stored with an Idempotency-Key; the algorithm lives in
+// the shared kernel so every write surface fingerprints identically.
+func requestHash(raw []byte) string { return idem.Hash(raw) }
 
 func (h *CustomerHandler) list(c *gin.Context) {
 	p, ok := principalOrFail(c)

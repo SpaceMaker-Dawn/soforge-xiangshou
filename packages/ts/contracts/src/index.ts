@@ -445,6 +445,36 @@ export interface ForceCompleteInput {
   confirm: boolean;
 }
 
+// ---- 平台抽成（PUT /api/v1/admin/settlements/fee-config）----
+// 唯一真相是库内 platform_fee_settings 的生效行，config.yaml 只作缺省 / 首次 seed；
+// 因此视图必须把 source 与 configDefaultBps 一起回给前端，工作台才能说清「现在生效的是哪一个」。
+// 口径见 docs/API契约与接口清单.md §2.7.5，表结构见 docs/数据库设计.md。
+export type FeeConfigSource = "DB" | "CONFIG";
+
+export const FEE_BPS_MIN = 0;
+export const FEE_BPS_MAX = 9999;
+
+export interface FeeConfigView {
+  platformFeeBps: number;
+  /** 服务端渲染的百分数标签（"20" / "12.5"），前端不再各自除 100。 */
+  platformFeePercent: string;
+  source: FeeConfigSource;
+  note?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  /** 生效行的更新时间；source = CONFIG 时为 0。 */
+  updatedAt: number;
+  configDefaultBps: number;
+  minBps: number;
+  maxBps: number;
+}
+
+export interface FeeConfigInput {
+  /** 基点：1% = 100；0 表示免抽成。 */
+  platformFeeBps: number;
+  note: string;
+}
+
 // ---- validation schemas ----
 const usernameSchema = z
   .string()
@@ -533,4 +563,13 @@ export const reassignOrderSchema = z.object({
 export const forceCompleteSchema = z.object({
   reason: z.string().trim().min(2, "请填写强制完成原因（至少 2 字）").max(200, "原因最多 200 字"),
   confirm: z.literal(true, { errorMap: () => ({ message: "请勾选二次确认" }) }),
+});
+// 前端只是预校验；服务端 settlementapp.Service.UpdateFeeConfig 用同一边界再判一次（422）。
+export const feeConfigSchema = z.object({
+  platformFeeBps: z
+    .number({ invalid_type_error: "请输入抽成基点" })
+    .int("抽成基点必须是整数")
+    .min(FEE_BPS_MIN, "抽成基点不能小于 0")
+    .max(FEE_BPS_MAX, "抽成基点必须小于 10000（即 100%）"),
+  note: z.string().trim().max(255, "调整原因最多 255 字"),
 });

@@ -23,6 +23,12 @@ func TestPolicyMatrix(t *testing.T) {
 	if _, err := e.AddGroupingPolicy("u-cs", "role:customer_service"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.AddGroupingPolicy("u-ops", "role:ops_read"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.AddGroupingPolicy("u-fin", "role:finance"); err != nil {
+		t.Fatal(err)
+	}
 
 	cases := []struct {
 		name string
@@ -42,6 +48,15 @@ func TestPolicyMatrix(t *testing.T) {
 		{"dispatch logout", "u-dispatch", "/api/v1/admin/auth/logout", "POST", true},
 		{"dispatch audit logs", "u-dispatch", "/api/v1/admin/audit-logs", "GET", true},
 		{"dispatch audit actor patch denied", "u-dispatch", "/api/v1/admin/staff-users/abc/role", "PATCH", false},
+		{"platform_admin fee-config read", "u-super", "/api/v1/admin/settlements/fee-config", "GET", true},
+		{"platform_admin fee-config write", "u-super", "/api/v1/admin/settlements/fee-config", "PUT", true},
+		{"ops_read fee-config read", "u-ops", "/api/v1/admin/settlements/fee-config", "GET", true},
+		{"finance fee-config read", "u-fin", "/api/v1/admin/settlements/fee-config", "GET", true},
+		{"ops_read fee-config write denied", "u-ops", "/api/v1/admin/settlements/fee-config", "PUT", false},
+		{"finance fee-config write denied", "u-fin", "/api/v1/admin/settlements/fee-config", "PUT", false},
+		// role:dispatcher 经 config/casbin/policy.csv 的 "g, role:dispatcher, role:ops_read" 继承只读面，因此可见费率当前值；写仍拒。
+		{"dispatcher inherits fee-config read", "u-dispatch", "/api/v1/admin/settlements/fee-config", "GET", true},
+		{"dispatcher fee-config write denied", "u-dispatch", "/api/v1/admin/settlements/fee-config", "PUT", false},
 	}
 	for _, c := range cases {
 		ok, err := e.Enforce(c.sub, "*", c.obj, c.act)

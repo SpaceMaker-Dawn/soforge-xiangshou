@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,15 +26,28 @@ func (f *fakeEarningStore) Earnings(_ context.Context, caregiverID string, fromM
 	return f.rows, nil
 }
 
+// fakeFeeSource stands in for the settlement service (the port the assembly injects).
+type fakeFeeSource struct {
+	bps   int
+	err   error
+	calls int
+}
+
+func (f *fakeFeeSource) PlatformFeeBps(context.Context) (int, error) {
+	f.calls++
+	return f.bps, f.err
+}
+
 func TestCaregiverEarningsAccrualShape(t *testing.T) {
 	// 2026-12-26 20:38 CST — the handover instant of the live-chain row (order GC2612260005).
 	handover := time.Date(2026, 12, 26, 20, 38, 0, 0, cstZone).UnixMilli()
 	store := &fakeEarningStore{rows: []EarningRow{{
 		OrderID: "ord-5", OrderNo: "GC2612260005", Category: "INPATIENT_CARE", ItemName: "住院陪护（日间 12 小时）",
-		PatientName: "周建国", OrderStatus: "COMPLETED", AmountCents: 26000, PaidCents: 26000,
+		PatientName: "周建国", OrderStatus: "COMPLETED", ServiceCents: 26000, TotalCents: 26000, PaidCents: 26000,
 		HandoverAt: handover,
 	}}}
-	svc := NewCaregiverEarningService(store)
+	fees := &fakeFeeSource{bps: 3500}
+	svc := NewCaregiverEarningService(store, fees)
 	p := httptransport.Principal{ActorType: actor.TypeCaregiver, CaregiverID: "cg-1"}
 
 	items, err := svc.List(context.Background(), p, "2026-12")
@@ -54,9 +69,19 @@ func TestCaregiverEarningsAccrualShape(t *testing.T) {
 		t.Fatalf("limit must be the service constant, got %d", store.gotLimit)
 	}
 
-	// 金额只透传 order_items 快照，且不得宣称到手金额或结算态。
-	if item.AmountCents != 26000 || item.OrderPaidCents != 26000 || item.PlatformFeeCents != 0 {
-		t.Fatalf("amount must be the snapshot with a zero platform cut: %+v", item)
+	// 2026-12-26 裁决：抽成走库内单一真相，接单端按当前费率试算，不再恒 0。
+	// 26000 × 3500 / 10000 = 9100，到手 16900；基数与后台计提同源（兄弟库真链路另证）。
+	if fees.calls != 1 {
+		t.Fatalf("the rate must be read once per request, got %d calls", fees.calls)
+	}
+	if item.AmountCents != 26000 || item.OrderPaidCents != 26000 {
+		t.Fatalf("base must be the service rows: %+v", item)
+	}
+	if item.PlatformFeeCents != 9100 || item.NetCents != 16900 {
+		t.Fatalf("platformFeeCents must follow the injected rate: %+v", item)
+	}
+	if !strings.Contains(item.Note, "35%") {
+		t.Fatalf("note must name the live rate, got %q", item.Note)
 	}
 	if item.Status != EarningAccrued {
 		t.Fatalf("an accrued row must not claim settlement: %+v", item)
@@ -73,7 +98,7 @@ func TestCaregiverEarningsAccrualShape(t *testing.T) {
 	}
 
 	store.rows = []EarningRow{{OrderID: "ord-5", OrderNo: "GC2612260005", ItemName: "住院陪护",
-		OrderStatus: "COMPLETED", AmountCents: 26000, PaidCents: 26000, HandoverAt: handover,
+		OrderStatus: "COMPLETED", ServiceCents: 26000, TotalCents: 26000, PaidCents: 26000, HandoverAt: handover,
 		HasOpenIncident: true}}
 	frozen, err := svc.List(context.Background(), p, "2026-12")
 	if err != nil {
@@ -81,5 +106,65 @@ func TestCaregiverEarningsAccrualShape(t *testing.T) {
 	}
 	if frozen[0].Status != EarningFrozen {
 		t.Fatalf("an open incident must freeze the accrual: %+v", frozen[0])
+	}
+}
+
+// TestCaregiverEarningsProrateBeforeCut 锁住「先按实收折算基数、再扣抽成」的顺序：
+// 服务行 26000 / 应付 30000 / 实收 15000 → 基数 13000，35% 抽成 4550，到手 8450。
+func TestCaregiverEarningsProrateBeforeCut(t *testing.T) {
+	handover := time.Date(2026, 12, 26, 20, 38, 0, 0, cstZone).UnixMilli()
+	store := &fakeEarningStore{rows: []EarningRow{{
+		OrderID: "ord-6", OrderNo: "GC2612260006", ItemName: "院内陪诊", OrderStatus: "COMPLETED",
+		ServiceCents: 26000, TotalCents: 30000, PaidCents: 15000, RefundedCents: 0, HandoverAt: handover,
+	}}}
+	svc := NewCaregiverEarningService(store, &fakeFeeSource{bps: 3500})
+	p := httptransport.Principal{ActorType: actor.TypeCaregiver, CaregiverID: "cg-1"}
+	items, err := svc.List(context.Background(), p, "")
+	if err != nil {
+		t.Fatalf("list failed: %v", err)
+	}
+	if items[0].AmountCents != 13000 || items[0].PlatformFeeCents != 4550 || items[0].NetCents != 8450 {
+		t.Fatalf("proration order wrong: %+v", items[0])
+	}
+}
+
+// TestCaregiverEarningsZeroRate 证「0 是合法费率」而不是「未配置」：免抽成时不得凭空扣钱。
+func TestCaregiverEarningsZeroRate(t *testing.T) {
+	handover := time.Date(2026, 12, 26, 20, 38, 0, 0, cstZone).UnixMilli()
+	store := &fakeEarningStore{rows: []EarningRow{{
+		OrderID: "ord-7", OrderNo: "GC2612260007", ItemName: "院内陪诊", OrderStatus: "COMPLETED",
+		ServiceCents: 20000, TotalCents: 20000, PaidCents: 20000, HandoverAt: handover,
+	}}}
+	svc := NewCaregiverEarningService(store, &fakeFeeSource{bps: 0})
+	p := httptransport.Principal{ActorType: actor.TypeCaregiver, CaregiverID: "cg-1"}
+	items, err := svc.List(context.Background(), p, "")
+	if err != nil {
+		t.Fatalf("list failed: %v", err)
+	}
+	if items[0].PlatformFeeCents != 0 || items[0].NetCents != 20000 {
+		t.Fatalf("0 bps must mean no commission: %+v", items[0])
+	}
+	if !strings.Contains(items[0].Note, "免抽成") {
+		t.Fatalf("note should explain the zero rate, got %q", items[0].Note)
+	}
+}
+
+// TestCaregiverEarningsWithoutRateSource 证不臆造：费率端口缺失时整个列表失败，而不是静默返回 0 抽成。
+func TestCaregiverEarningsWithoutRateSource(t *testing.T) {
+	store := &fakeEarningStore{rows: []EarningRow{{OrderID: "ord-8", ServiceCents: 100, TotalCents: 100, PaidCents: 100}}}
+	svc := NewCaregiverEarningService(store, nil)
+	p := httptransport.Principal{ActorType: actor.TypeCaregiver, CaregiverID: "cg-1"}
+	if _, err := svc.List(context.Background(), p, ""); err == nil {
+		t.Fatal("expected the list to fail without a rate source")
+	}
+}
+
+// TestCaregiverEarningsRateErrorSurfaces 证端口错误不会被吞成 0 抽成。
+func TestCaregiverEarningsRateErrorSurfaces(t *testing.T) {
+	store := &fakeEarningStore{rows: []EarningRow{{OrderID: "ord-9", ServiceCents: 100, TotalCents: 100, PaidCents: 100}}}
+	svc := NewCaregiverEarningService(store, &fakeFeeSource{err: errors.New("db down")})
+	p := httptransport.Principal{ActorType: actor.TypeCaregiver, CaregiverID: "cg-1"}
+	if _, err := svc.List(context.Background(), p, ""); err == nil {
+		t.Fatal("expected the rate read error to surface")
 	}
 }

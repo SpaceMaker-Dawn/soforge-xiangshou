@@ -100,6 +100,11 @@ type WebConfig struct {
 	Website        WebSiteConfig `yaml:"website"`
 }
 
+// SettlementConfig holds the settlement defaults. Since the 2026-12-26 裁决 the platform rate has
+// a single source of truth in the DB (platform_fee_settings, read by settlementapp.Service via its
+// FeeStore port); PlatformFeeBps here is only the seed for the first row and the fallback when the
+// table is still empty. Editing it no longer changes what an accrual uses once a row exists.
+// HoldDays stays config-authoritative: it is a settlement rule, not an ops-tunable rate.
 type SettlementConfig struct {
 	PlatformFeeBps int `yaml:"platformFeeBps"`
 	HoldDays       int `yaml:"holdDays"`
@@ -267,6 +272,8 @@ func applyDefaults(c *Config) {
 	if c.Compliance.ContractVersion == "" {
 		c.Compliance.ContractVersion = "contract-2026-12"
 	}
+	// 0 stays illegal *in yaml* (it would be indistinguishable from "unset"), so a 免抽成 policy has to
+	// be set from the console after seeding rather than by writing 0 here.
 	if c.Settlement.PlatformFeeBps <= 0 || c.Settlement.PlatformFeeBps >= 10000 {
 		c.Settlement.PlatformFeeBps = 2000
 	}

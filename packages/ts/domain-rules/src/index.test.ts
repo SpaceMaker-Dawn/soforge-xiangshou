@@ -7,6 +7,7 @@ import {
   canForceCompleteOrder,
   canForceCompleteRole,
   canReassignOrder,
+  feePercentLabel,
   formatDateTime,
   formatYuan,
   isDispatchOverdue,
@@ -85,4 +86,14 @@ test("order status labels and role/status guards", () => {
   assert.equal(isDispatchOverdue(now - DISPATCH_DELAY_MS, "DISPATCHING", now), false);
   assert.equal(isDispatchOverdue(now - DISPATCH_DELAY_MS - 1, "PAID", now), true);
   assert.equal(isDispatchOverdue(now - DISPATCH_DELAY_MS - 1, "ASSIGNED", now), false);
+});
+
+test("feePercentLabel matches the server-side PercentLabel", () => {
+  // 与 internal/shared/kernel/fee.PercentLabel 逐值对齐：整数百分数不留 .0，小数最多两位。
+  assert.equal(feePercentLabel(2000), "20");
+  assert.equal(feePercentLabel(1250), "12.5");
+  assert.equal(feePercentLabel(1), "0.01");
+  assert.equal(feePercentLabel(0), "0");
+  assert.equal(feePercentLabel(9999), "99.99");
+  assert.equal(feePercentLabel(null), "");
 });

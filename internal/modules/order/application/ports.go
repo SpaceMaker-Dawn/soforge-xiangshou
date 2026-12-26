@@ -5,6 +5,7 @@ import (
 
 	"guard-care/internal/modules/order/domain"
 	"guard-care/internal/shared/kernel/actor"
+	"guard-care/internal/shared/kernel/idem"
 )
 
 type AuditEntry struct {
@@ -234,18 +235,14 @@ type CustomerOrderRow struct {
 	CustomerPhoneEnc string
 }
 
-type IdempotencyRecord struct {
-	ID             string
-	ActorType      string
-	ActorID        string
-	Route          string
-	IdemKey        string
-	RequestHash    string
-	ResponseStatus int
-	ResponseBody   []byte
-	CreatedAt      int64
-	ExpiresAt      int64
-}
+// IdempotencyRecord / IdempotencyStore alias the shared kernel implementation (internal/shared/kernel/idem):
+// the reserve-run-replay algorithm, the row shape and the key namespace live there, so every module that
+// needs Idempotency-Key reaches the same idempotency_keys table through one semantic instead of writing a
+// second one (AGENTS.md §4). The aliases keep this module's call sites and repository methods unchanged.
+type (
+	IdempotencyRecord = idem.Record
+	IdempotencyStore  = idem.Store
+)
 
 // CustomerStore is the read/idempotency surface for /api/v1/app customer use cases.
 type CustomerStore interface {
@@ -374,15 +371,6 @@ type FulfillmentStore interface {
 	// CaregiverOnOrder reports whether the caregiver holds the live ACCEPTED assignment on the order.
 	// The task read surface also accepts OFFERED invitations, so fulfilment writes gate on this instead.
 	CaregiverOnOrder(ctx context.Context, orderID, caregiverID string) (bool, error)
-}
-
-// IdempotencyStore is the idempotency_keys surface shared by the customer and caregiver write paths:
-// one implementation (the order infrastructure Repo) and one replay semantic (see withIdempotency).
-type IdempotencyStore interface {
-	FindIdempotency(ctx context.Context, actorType, actorID, route, key string) (*IdempotencyRecord, error)
-	InsertIdempotency(ctx context.Context, rec *IdempotencyRecord) error
-	UpdateIdempotencyResponse(ctx context.Context, id string, status int, body []byte) error
-	DeleteIdempotency(ctx context.Context, id string) error
 }
 
 // FulfillmentTx is the transactional write surface of the fulfilment endpoints. It is a second view of

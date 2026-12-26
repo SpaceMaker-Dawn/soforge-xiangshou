@@ -25,7 +25,9 @@ type OfferDTO struct {
 	DurationHours    int      `json:"durationHours"`
 	RequiresCareAide bool     `json:"requiresCareAide"`
 	OrderPaidCents   int64    `json:"orderPaidCents"`
-	PlatformFeeCents int64    `json:"platformFeeCents"`
+	// PlatformFeeCents is 0 before 完成计提: the cut only materialises when the order is
+	// accrued (docs/API契约与接口清单.md §2.7.5). 0 means 尚未计提, not 免抽成.
+	PlatformFeeCents int64 `json:"platformFeeCents"`
 }
 
 // CaregiverTaskItemDTO matches Android CaregiverTaskItem. A段 returns no items (task checklists
@@ -40,24 +42,25 @@ type CaregiverTaskItemDTO struct {
 
 // CaregiverTaskDTO is the task list/detail payload (also returned by accept/reject-free writes).
 type CaregiverTaskDTO struct {
-	ID                string                 `json:"id"`
-	OrderNo           string                 `json:"orderNo"`
-	SkuName           string                 `json:"skuName"`
-	PatientName       string                 `json:"patientName"`
-	PatientLine       string                 `json:"patientLine"`
-	PatientNote       string                 `json:"patientNote"`
-	FamilyLine        string                 `json:"familyLine"`
-	FamilyPhoneMasked string                 `json:"familyPhoneMasked"`
-	HospitalName      string                 `json:"hospitalName"`
-	Campus            string                 `json:"campus"`
-	AddressLine       string                 `json:"addressLine"`
-	TimeLabel         string                 `json:"timeLabel"`
-	ScheduledStartAt  int64                  `json:"scheduledStartAt"`
-	ScheduledEndAt    int64                  `json:"scheduledEndAt"`
-	Status            string                 `json:"status"`
-	StatusLabel       string                 `json:"statusLabel"`
-	PayCents          int64                  `json:"payCents"`
-	OrderPaidCents    int64                  `json:"orderPaidCents"`
+	ID                string `json:"id"`
+	OrderNo           string `json:"orderNo"`
+	SkuName           string `json:"skuName"`
+	PatientName       string `json:"patientName"`
+	PatientLine       string `json:"patientLine"`
+	PatientNote       string `json:"patientNote"`
+	FamilyLine        string `json:"familyLine"`
+	FamilyPhoneMasked string `json:"familyPhoneMasked"`
+	HospitalName      string `json:"hospitalName"`
+	Campus            string `json:"campus"`
+	AddressLine       string `json:"addressLine"`
+	TimeLabel         string `json:"timeLabel"`
+	ScheduledStartAt  int64  `json:"scheduledStartAt"`
+	ScheduledEndAt    int64  `json:"scheduledEndAt"`
+	Status            string `json:"status"`
+	StatusLabel       string `json:"statusLabel"`
+	PayCents          int64  `json:"payCents"`
+	OrderPaidCents    int64  `json:"orderPaidCents"`
+	// PlatformFeeCents follows the offer DTO rule: 0 until the order is accrued.
 	PlatformFeeCents  int64                  `json:"platformFeeCents"`
 	CheckinAt         *int64                 `json:"checkinAt,omitempty"`
 	CheckinDistanceM  *int                   `json:"checkinDistanceM,omitempty"`

@@ -15,6 +15,7 @@ p, role:ops_read, *, /api/v1/admin/payments/reconciliation/:id, GET
 p, role:ops_read, *, /api/v1/admin/settlements, GET
 p, role:ops_read, *, /api/v1/admin/settlements/batches/:id, GET
 p, role:ops_read, *, /api/v1/admin/settlements/earnings, GET
+p, role:ops_read, *, /api/v1/admin/settlements/fee-config, GET
 p, role:ops_read, *, /api/v1/admin/partners, GET
 p, role:ops_read, *, /api/v1/admin/partners/:id, GET
 p, role:ops_read, *, /api/v1/admin/hospitals, GET
@@ -39,6 +40,7 @@ p, role:finance, *, /api/v1/admin/payments/reconciliation/run, POST
 p, role:finance, *, /api/v1/admin/orders/:id/refund, POST
 p, role:finance, *, /api/v1/admin/settlements/batches, POST
 p, role:finance, *, /api/v1/admin/settlements/batches/:id/confirm-paid, POST
+p, role:finance, *, /api/v1/admin/settlements/fee-config, GET
 p, role:county_manager, *, /api/v1/admin/orders/:id/force-complete, POST
 p, role:county_manager, *, /api/v1/admin/caregivers, POST
 p, role:county_manager, *, /api/v1/admin/caregivers/:id/verify, POST

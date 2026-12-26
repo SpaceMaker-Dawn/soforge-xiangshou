@@ -23,6 +23,14 @@ func NewRepo(db *gorm.DB) *Repo { return &Repo{DB: db} }
 
 const cstOffset = 8 * 60 * 60 * 1000
 
+// OrderFacts reads what the accrual needs. service_cents is the 计提基数 before the paid/refunded
+// proration that kernel/fee.AccrualBaseCents applies: 代收代付行（TRANSPORT/MEAL）never accrue, whether the
+// number comes from the price snapshot or from the order_items fallback (docs/数据库设计.md §3.8.5).
+// The fallback branch used to sum every item row, which let an order without a price snapshot accrue
+// its transport money; the same exclusion is applied in the caregiver earnings query so both ends keep
+// deriving one identical base.
+// order_assignments is append-only (migrations/000002 has no deleted_at column, AGENTS.md §6), so the
+// assignment subquery must not filter a soft-delete column: doing so made the whole accrual read fail.
 func (r *Repo) OrderFacts(ctx context.Context, orderID string) (*settlementapp.OrderEarningFacts, error) {
 	var rows []struct {
 		OrderID         string `gorm:"column:order_id"`
@@ -38,7 +46,7 @@ func (r *Repo) OrderFacts(ctx context.Context, orderID string) (*settlementapp.O
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT o.id AS order_id, o.county_id, o.total_cents, o.paid_cents, o.refunded_cents,
 		       COALESCE((SELECT oa.caregiver_id FROM order_assignments oa
-		                 WHERE oa.order_id = o.id AND oa.status = 'ACCEPTED' AND oa.deleted_at = 0
+		                 WHERE oa.order_id = o.id AND oa.status = 'ACCEPTED'
 		                 ORDER BY oa.created_at DESC LIMIT 1),
 		                (SELECT sr.caregiver_id FROM service_records sr
 		                 WHERE sr.order_id = o.id AND sr.deleted_at = 0 LIMIT 1), '') AS caregiver_id,
@@ -47,7 +55,8 @@ func (r *Repo) OrderFacts(ctx context.Context, orderID string) (*settlementapp.O
 		       CASE WHEN COALESCE(ops.snapshot ->> 'skuCode', '') IN ('TRANSPORT', 'MEAL') THEN 0
 		            ELSE COALESCE((ops.snapshot ->> 'totalCents')::bigint,
 		                          (SELECT COALESCE(SUM(oi.amount_cents), 0) FROM order_items oi
-		                           WHERE oi.order_id = o.id AND oi.deleted_at = 0)) END AS service_cents,
+		                           WHERE oi.order_id = o.id AND oi.deleted_at = 0
+		                             AND oi.sku_code NOT IN ('TRANSPORT', 'MEAL'))) END AS service_cents,
 		       EXISTS(SELECT 1 FROM incidents i WHERE i.order_id = o.id AND i.deleted_at = 0 AND i.status <> 'CLOSED') AS has_open_incident
 		FROM orders o
 		LEFT JOIN order_price_snapshots ops ON ops.order_id = o.id

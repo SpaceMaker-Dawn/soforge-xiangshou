@@ -9,7 +9,9 @@ import (
 	"guard-care/internal/shared/kernel/actor"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
+	"guard-care/internal/shared/kernel/fee"
 	"guard-care/internal/shared/kernel/id"
+	"guard-care/internal/shared/kernel/idem"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
@@ -41,23 +43,23 @@ type AuditRecorder interface {
 }
 
 type EarningItem struct {
-	ID              string `json:"id"`
-	OrderID         string `json:"orderId"`
-	OrderNo         string `json:"orderNo"`
-	SkuName         string `json:"skuName"`
-	CaregiverID     string `json:"caregiverId"`
-	CaregiverName   string `json:"caregiverName"`
-	CountyID        string `json:"countyId"`
-	CompletedAt     int64  `json:"completedAt"`
-	GrossCents      int64  `json:"grossCents"`
-	PlatformFeeCents int64 `json:"platformFeeCents"`
-	NetCents        int64  `json:"netCents"`
-	DeductedCents   int64  `json:"deductedCents"`
-	PayableCents    int64  `json:"payableCents"`
-	Status          string `json:"status"`
-	AvailableAt     int64  `json:"availableAt"`
+	ID               string `json:"id"`
+	OrderID          string `json:"orderId"`
+	OrderNo          string `json:"orderNo"`
+	SkuName          string `json:"skuName"`
+	CaregiverID      string `json:"caregiverId"`
+	CaregiverName    string `json:"caregiverName"`
+	CountyID         string `json:"countyId"`
+	CompletedAt      int64  `json:"completedAt"`
+	GrossCents       int64  `json:"grossCents"`
+	PlatformFeeCents int64  `json:"platformFeeCents"`
+	NetCents         int64  `json:"netCents"`
+	DeductedCents    int64  `json:"deductedCents"`
+	PayableCents     int64  `json:"payableCents"`
+	Status           string `json:"status"`
+	AvailableAt      int64  `json:"availableAt"`
 	SettlementItemID string `json:"settlementItemId"`
-	FrozenReason    string `json:"frozenReason"`
+	FrozenReason     string `json:"frozenReason"`
 }
 
 type BatchRow struct {
@@ -117,14 +119,14 @@ type ConfirmPaidInput struct {
 // OrderEarningFacts is the order data the accrual needs (read through an adapter to avoid cross-module
 // table access in the application layer).
 type OrderEarningFacts struct {
-	OrderID       string
-	CountyID      string
-	CaregiverID   string
-	TotalCents    int64
-	PaidCents     int64
-	RefundedCents int64
-	CompletedAt   int64
-	ServiceCents  int64
+	OrderID         string
+	CountyID        string
+	CaregiverID     string
+	TotalCents      int64
+	PaidCents       int64
+	RefundedCents   int64
+	CompletedAt     int64
+	ServiceCents    int64
 	HasOpenIncident bool
 }
 
@@ -149,28 +151,34 @@ type LedgerLine struct {
 }
 
 type Service struct {
-	repo           Repo
-	audit          AuditRecorder
-	feeBps         int
-	holdDays       int
-	now            func() int64
+	repo  Repo
+	audit AuditRecorder
+	// fees 是平台抽成费率的唯一读取面（platform_fee_settings 单活行，migrations/000017）。
+	// idem 复用订单模块已实现的 idempotency_keys 存储（internal/bootstrap/app.go 注入同一个对象）。
+	fees FeeStore
+	idem idem.Store
+	// defaultFeeBps 只在「库里还没有活行」时生效：它来自 config.yaml 的 settlement.platformFeeBps，
+	// 自 2026-12-26 裁决起降级为缺省值 / cmd/bootstrap 首次 seed，改 yaml 不再影响已落库值
+	// （docs/API契约与接口清单.md §2.7.5）。
+	defaultFeeBps int
+	holdDays      int
+	now           func() int64
 }
 
-func NewService(repo Repo, audit AuditRecorder, feeBps, holdDays int) *Service {
-	if feeBps <= 0 || feeBps >= 10000 {
-		feeBps = 2000
+// NewService wires the settlement use cases. platformFeeBps is the config default (fallback + seed),
+// not the operating value: every accrual reads the live row through FeeStore when one exists.
+func NewService(repo Repo, audit AuditRecorder, fees FeeStore, keys idem.Store, platformFeeBps, holdDays int) *Service {
+	if platformFeeBps <= 0 || !fee.ValidBps(platformFeeBps) {
+		// 0 在库内是合法的「免抽成」，但在 yaml 里更像漏配，因此缺省仍回落 20%（口径见 fee.DefaultBps）。
+		platformFeeBps = fee.DefaultBps
 	}
 	if holdDays <= 0 {
 		holdDays = 7
 	}
-	return &Service{repo: repo, audit: audit, feeBps: feeBps, holdDays: holdDays, now: clock.NowMillis}
-}
-
-func FeeCents(gross int64, bps int) int64 {
-	if gross <= 0 {
-		return 0
+	return &Service{
+		repo: repo, audit: audit, fees: fees, idem: keys,
+		defaultFeeBps: platformFeeBps, holdDays: holdDays, now: clock.NowMillis,
 	}
-	return (gross*int64(bps) + 5000) / 10000
 }
 
 // Accrue creates the caregiver earning when an order first reaches COMPLETED. Idempotent.
@@ -186,17 +194,12 @@ func (s *Service) Accrue(ctx context.Context, orderID string) error {
 	if err != nil || facts == nil || facts.CaregiverID == "" || facts.CompletedAt <= 0 {
 		return err
 	}
-	gross := facts.ServiceCents
-	if facts.TotalCents > 0 && facts.PaidCents < facts.TotalCents {
-		gross = gross * facts.PaidCents / facts.TotalCents
+	bps, err := s.platformFeeBps(ctx)
+	if err != nil {
+		return err
 	}
-	if facts.RefundedCents > 0 && facts.TotalCents > 0 {
-		gross = gross * (facts.TotalCents - facts.RefundedCents) / facts.TotalCents
-	}
-	if gross < 0 {
-		gross = 0
-	}
-	fee := FeeCents(gross, s.feeBps)
+	gross := fee.AccrualBaseCents(facts.ServiceCents, facts.TotalCents, facts.PaidCents, facts.RefundedCents)
+	feeCents := fee.Cents(gross, bps)
 	status := "ACCRUED"
 	reason := ""
 	if facts.HasOpenIncident {
@@ -205,8 +208,8 @@ func (s *Service) Accrue(ctx context.Context, orderID string) error {
 	}
 	e := &EarningItem{
 		ID: id.New(), OrderID: facts.OrderID, CaregiverID: facts.CaregiverID, CountyID: facts.CountyID,
-		CompletedAt: facts.CompletedAt, GrossCents: gross, PlatformFeeCents: fee, NetCents: gross - fee,
-		PayableCents: gross - fee, Status: status, FrozenReason: reason,
+		CompletedAt: facts.CompletedAt, GrossCents: gross, PlatformFeeCents: feeCents, NetCents: gross - feeCents,
+		PayableCents: gross - feeCents, Status: status, FrozenReason: reason,
 		AvailableAt: facts.CompletedAt + int64(s.holdDays)*dayMs,
 	}
 	if err := s.repo.InsertEarning(ctx, e); err != nil {
@@ -250,15 +253,19 @@ func (s *Service) RecordPayment(ctx context.Context, orderID, paymentOrderID str
 	if serviceCents > totalCents {
 		serviceCents = totalCents
 	}
-	fee := FeeCents(serviceCents, s.feeBps)
-	net := serviceCents - fee
+	bps, err := s.platformFeeBps(ctx)
+	if err != nil {
+		return err
+	}
+	feeCents := fee.Cents(serviceCents, bps)
+	net := serviceCents - feeCents
 	pass := totalCents - serviceCents
 	lines := []LedgerLine{{Account: "CUSTOMER_DEPOSIT", Direction: "D", Amount: totalCents}}
 	if net > 0 {
 		lines = append(lines, LedgerLine{Account: "CAREGIVER_PAYABLE", Direction: "C", Amount: net})
 	}
-	if fee > 0 {
-		lines = append(lines, LedgerLine{Account: "PLATFORM_REVENUE", Direction: "C", Amount: fee})
+	if feeCents > 0 {
+		lines = append(lines, LedgerLine{Account: "PLATFORM_REVENUE", Direction: "C", Amount: feeCents})
 	}
 	if pass > 0 {
 		lines = append(lines, LedgerLine{Account: "PASS_THROUGH_PAYABLE", Direction: "C", Amount: pass})
@@ -275,10 +282,14 @@ func (s *Service) RecordRefund(ctx context.Context, orderID, refundID string, re
 	if ratio > 10000 {
 		ratio = 10000
 	}
-	fee := FeeCents(serviceCents, s.feeBps)
-	net := serviceCents - fee
+	bps, err := s.platformFeeBps(ctx)
+	if err != nil {
+		return err
+	}
+	feeCents := fee.Cents(serviceCents, bps)
+	net := serviceCents - feeCents
 	rNet := net * ratio / 10000
-	rFee := fee * ratio / 10000
+	rFee := feeCents * ratio / 10000
 	rPass := refundCents - rNet - rFee
 	if rPass < 0 {
 		rPass = 0

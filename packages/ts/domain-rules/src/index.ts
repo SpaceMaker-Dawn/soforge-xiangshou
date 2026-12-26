@@ -107,6 +107,13 @@ export function formatTimeShort(ms: number | null | undefined): string {
 }
 
 /** Integer-cent formatting to yuan with two decimals; never uses floating point arithmetic for the integer part. */
+/** 基点 → 百分数标签，与后端 internal/shared/kernel/fee.PercentLabel 同规则（去尾随 0）。 */
+export function feePercentLabel(bps: number | null | undefined): string {
+  if (!Number.isFinite(bps as number)) return "";
+  const value = (bps as number) / 100;
+  return String(Number(value.toFixed(2)));
+}
+
 export function formatYuan(cents: number | null | undefined): string {
   if (cents === null || cents === undefined || !Number.isFinite(cents)) return "—";
   const sign = cents < 0 ? "-" : "";
