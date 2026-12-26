@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
+	"guard-care/internal/modules/iam/domain"
 	"guard-care/internal/shared/kernel/actor"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/id"
@@ -27,6 +28,7 @@ const (
 	audAdmin      = "admin"
 	audAdminMFA   = "admin-mfa"
 	audAdminReset = "admin-reset"
+	audApp        = "app"
 )
 
 // Security implements PasswordHasher, Cipher and TokenService.
@@ -247,18 +249,76 @@ func (s *Security) IssueAccess(userID, actorType, name, roleCode, countyID strin
 	return tok, exp, err
 }
 
+// IssueCustomerAccess signs an access token for the /app channel (aud=app, actorType=CUSTOMER, role:customer).
+func (s *Security) IssueCustomerAccess(userID, name string) (string, int64, error) {
+	nowMs := clock.NowMillis()
+	exp := nowMs + s.AccessTTL.Milliseconds()
+	now := time.UnixMilli(nowMs)
+	tok, err := s.sign(&Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    s.Issuer,
+			Subject:   userID,
+			Audience:  jwt.ClaimStrings{audApp},
+			ExpiresAt: jwt.NewNumericDate(time.UnixMilli(exp)),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ID:        id.New(),
+		},
+		ActorType: string(actor.TypeCustomer),
+		Name:      name,
+		RoleCode:  domain.RoleCustomer,
+	})
+	return tok, exp, err
+}
+
+func hasAudience(auds jwt.ClaimStrings, target string) bool {
+	for _, a := range auds {
+		if a == target {
+			return true
+		}
+	}
+	return false
+}
+
+// VerifyAccess verifies an access token for either the admin (aud=admin) or app (aud=app) channel.
+// The Auth middleware additionally rejects a token whose channel does not match the route prefix.
 func (s *Security) VerifyAccess(raw string) (httptransport.Principal, error) {
-	claims, err := s.parse(raw, audAdmin)
-	if err != nil {
-		return httptransport.Principal{}, err
+	claims := &Claims{}
+	keyFunc := func(t *jwt.Token) (interface{}, error) {
+		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+			return nil, fmt.Errorf("unexpected signing method: %s", t.Method.Alg())
+		}
+		return []byte(s.JWTSecret), nil
+	}
+	token, err := jwt.ParseWithClaims(raw, claims, keyFunc,
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(s.Issuer),
+	)
+	if err != nil || !token.Valid || claims.Subject == "" {
+		return httptransport.Principal{}, errors.New("invalid token")
+	}
+	channel := ""
+	switch {
+	case hasAudience(claims.Audience, audAdmin):
+		channel = "admin"
+	case hasAudience(claims.Audience, audApp):
+		channel = "app"
+	default:
+		return httptransport.Principal{}, errors.New("unexpected token audience")
+	}
+	actorType := actor.Type(claims.ActorType)
+	if channel == "admin" && actorType != actor.TypeStaff {
+		return httptransport.Principal{}, errors.New("actor type does not match channel")
+	}
+	if channel == "app" && actorType != actor.TypeCustomer {
+		return httptransport.Principal{}, errors.New("actor type does not match channel")
 	}
 	return httptransport.Principal{
 		UserID:             claims.Subject,
-		ActorType:          actor.Type(claims.ActorType),
+		ActorType:          actorType,
 		Name:               claims.Name,
 		RoleCode:           claims.RoleCode,
 		CountyID:           claims.CountyID,
-		Channel:            "admin",
+		Channel:            channel,
 		MustChangePassword: claims.MustChangePassword,
 	}, nil
 }

@@ -1,7 +1,11 @@
 # 发布打包 descriptor（范式来自用户级 skill `release-packaging`；命名骨架与
-# os/arch/flavor→容器 三张闭合表在 skill 侧，本文件只填 domain 与各轨 from/meta）。
-# 分轨单位＝apps/ 的端（2026-12-26 与用户定稿）：server／customer／caregiver／ops／adminweb／website，
-# 产物分别落 dist/<track>/。只描述产物形制，不含任何凭据；本文件必须入库跟踪，不得进忽略面。
+# 「引擎 × os → arch／engine/os/flavor → 容器」的闭合表只在 skill 侧的 pack.cjs，
+# 本文件只填 domain 与各轨 engine/from/meta——配置能改命名就等于没有范式）。
+# 分轨单位＝交付端（2026-12-26 与用户定稿）；轨名由本仓自定（须 ^[a-z][a-z0-9]*$），
+# 只有 server／client／desktop／web 是 canonical 名、用了就绑对应引擎：
+#   server／worker／bootstrap（Go 一进程一轨）、customer／caregiver／ops（安卓 collect）、
+#   adminweb／website（静态 archive 压层），产物分别落 dist/<track>/。
+# 只描述产物形制，不含任何凭据；本文件必须入库跟踪，不得进忽略面。
 domain: guardcare
 
 # 未做版本同源（后端无版本常量、Dockerfile 无 -ldflags；安卓三端 versionName 各自硬编码 1.0.0、
@@ -9,9 +13,10 @@ domain: guardcare
 versionInPackage: false
 
 tracks:
-  # 后端 HTTP API 进程。go 轨 mainPkg 只支持单入口，故只登记 cmd/api；
-  # cmd/worker／cmd/bootstrap 走 Dockerfile 源码构建，暂不入发布面（见项目技能件 §2 未在册表）。
-  # CGO 预检已过：go list -deps -f '{{if .CgoFiles}}…{{end}}' ./cmd/api 无输出。
+  # ---- Go 后端（仓库根 module）：一进程一轨，三档产物同名不同前缀，落 dist/<track>/ ----
+  # go 轨 mainPkg 是单入口，故 cmd/api、cmd/worker、cmd/bootstrap 各成一轨；只有 `server` 那枚
+  # 占了 canonical 轨名（绑 engine=go），worker／bootstrap 是自由轨名，产物前缀＝dist 目录名。
+  # cmd/seed 仅 dev/staging 演示数据，不入发布面。
   server:
     engine: go
     mainPkg: ./cmd/api
@@ -29,6 +34,28 @@ tracks:
         arch: arm64
         flavor: setup
 
+  # 异步 Worker（Outbox／Redis Streams 消费）。
+  worker:
+    engine: go
+    mainPkg: ./cmd/worker
+    targets:
+      - os: linux
+        arch: amd64
+        flavor: setup
+      - os: linux
+        arch: arm64
+        flavor: setup
+
+  # 系统初始化（system_actors + 首个超管 + Casbin 绑定，幂等可重跑）。
+  bootstrap:
+    engine: go
+    mainPkg: ./cmd/bootstrap
+    targets:
+      - os: linux
+        arch: amd64
+        flavor: setup
+
+  # ---- 安卓三端（Gradle 产物，collect 只改名核验、永不重封装） ----
   # 委托人端 com.guardcare.customer。APK 无 abiFilters／splits，实测含
   # arm64-v8a／armeabi-v7a／x86／x86_64 四套 lib/<abi>/ → arch=universal 与包内事实一致。
   # 只收 debug：release 未接签名工具链、bundle(aab) 未产 → 不预埋会静默 MISSING 的档。
@@ -61,24 +88,22 @@ tracks:
         from: apps/ops-android/app/build/outputs/apk/debug/app-debug.apk
         meta: apps/ops-android/app/build/outputs/apk/debug/output-metadata.json
 
-  # ↓↓ 两端为「拓展后目标形制」，当前 skill 的闭合表不承载，推名会红（详见
-  # .agents/skills/release-packaging/SKILL.md §5 待拓展闸）。保留在册是为了让
-  # 拓展一次改到位，不靠实施时现场猜容器；在此之前不得声称已可出包。
-  # 运营后台 Web（vite build → apps/admin-web/dist）。静态产物与 CPU 架构无关，
-  # 故架构轴取 all → 归一为 universal，容器由 flavor=web 推导为 zip。
+  # ---- Web 静态产物（archive 轨：压层成 zip，非移动端容器，不涉及签名） ----
+  # 静态产物与 CPU 无关：descriptor 写 `arch: all`，推名归一为 `universal`；flavor 固定 `web` → 容器只认 zip。
+  # from 的树根取 glob 首个通配段之前的目录，即 apps/admin-web/dist；包内条目按该树根相对。
   adminweb:
-    engine: collect
+    engine: archive
     targets:
       - os: web
         arch: all
         flavor: web
-        from: apps/admin-web/dist/**
+        from: apps/admin-web/dist/**/*
 
   # 官网 / H5（vite build → apps/website/dist）。
   website:
-    engine: collect
+    engine: archive
     targets:
       - os: web
         arch: all
         flavor: web
-        from: apps/website/dist/**
+        from: apps/website/dist/**/*

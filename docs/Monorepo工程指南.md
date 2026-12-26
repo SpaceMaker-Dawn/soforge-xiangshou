@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 版本 | v2.2（2026-12-26：新增发布打包面——descriptor `config/packaging.yml`、按 `apps/` 端分轨出包到 `dist/<track>/`、口径落 `.agents/skills/release-packaging/SKILL.md`。v2.1（2026-12-25：配置只留 `config.yaml`/`config.local.yaml` + `casbin/`；Compose 与 Gradle 版本目录移仓库根；规则成 skill 落 `.agents/skills/`） |
+| 版本 | v2.3（2026-12-26：发布打包面补齐——用户级 skill 的闭合表改按「引擎 × os」取键并新增 `archive` 引擎，本仓 descriptor 从「只有 `server` 轨可推名」扩到 **8 轨／12 档**（含 `worker`／`bootstrap` 两枚 Go 轨与两枚 web 静态轨）并实测出包全绿，§4.6 由「已知缺口」改为「承载位现状」。v2.1（2026-12-25：配置只留 `config.yaml`/`config.local.yaml` + `casbin/`；Compose 与 Gradle 版本目录移仓库根；规则成 skill 落 `.agents/skills/`） |
 | 根目录 | `guard-care/` |
 | 包管理 | Node：npm workspaces；Android：Gradle 多项目 + 版本号权威源 `config/config.yaml` 的 `android.versions`（派生到仓库根 `gradle/libs.versions.toml`）；Go：独立 module |
 | 架构图 | `design/守伴-系统架构图.dio` 第 2 页 |
@@ -41,7 +41,7 @@ guard-care/
 │  └─ casbin/
 │     ├─ model.conf
 │     └─ policy.csv
-├─ dist/                         # 发布产物（不入库）：按端分轨 dist/server、dist/customer、dist/caregiver、dist/ops、dist/adminweb、dist/website
+├─ dist/                         # 发布产物（不入库）：按交付端分轨 dist/<track>/（现盘 8 轨：server／worker／bootstrap／customer／caregiver／ops／adminweb／website）
 ├─ gradle/
 │  └─ libs.versions.toml         # Android 版本目录（Gradle 约定路径；由 config.yaml android.versions 派生）
 ├─ docker-compose.yml            # 本地依赖编排：PostgreSQL / Redis / RustFS / server / worker
@@ -213,41 +213,44 @@ dependencies {
 - 测试/构建：`go vet ./...`、`go test ./...`、`go build ./...`。
 - 与前端契约：字段以 `docs/工程规范与约定.md` 与 `packages/ts/contracts` 为准；Go DTO 变更同步文档/TS contracts（golden JSON 测试）。
 
-### 4.5 发布打包（按 `apps/` 端分轨）
+### 4.5 发布打包（按交付端分轨）
 
-分轨单位＝交付端（2026-12-26 与用户定稿），一轨一份产物目录：
+分轨单位＝交付端（2026-12-26 与用户定稿），一轨一份产物目录；轨名由本仓自定（范式只要求 `^[a-z][a-z0-9]*$`），
+只有 `server`／`client`／`desktop`／`web` 是 canonical 名、用了就绑对应引擎。现盘 **8 轨／12 档**（`--names` 实测）：
 
-| 轨（＝`dist/<track>/` 与产物名前缀） | 上游工程 | 引擎 | 产物 |
+| 轨（＝`dist/<track>/` 与产物名前缀） | 上游工程 | 引擎 | 档位与产物 |
 |---|---|---|---|
-| `server` | 仓库根 Go module `cmd/api` | go（交叉编译 + 零依赖重打包） | `server_guardcare_<os>_<arch>_setup.zip` × linux/windows × amd64/arm64 |
-| `customer` | `apps/customer-android` | collect（Gradle 产物只改名核验） | `customer_guardcare_android_universal_debug.apk` |
+| `server` | 仓库根 Go module `cmd/api` | go（交叉编译 + 零依赖重打包） | linux/windows × amd64/arm64 → `server_guardcare_<os>_<arch>_setup.zip`（4 档） |
+| `worker` | `cmd/worker`（Outbox／Redis Streams 消费） | go | linux × amd64/arm64 → `worker_guardcare_<os>_<arch>_setup.zip`（2 档） |
+| `bootstrap` | `cmd/bootstrap`（系统初始化，幂等可重跑） | go | linux/amd64 → `bootstrap_guardcare_linux_amd64_setup.zip`（1 档） |
+| `customer` | `apps/customer-android`（Gradle） | collect（APK 只改名核验，**永不重封装**） | `customer_guardcare_android_universal_debug.apk` |
 | `caregiver` | `apps/caregiver-android` | collect | `caregiver_guardcare_android_universal_debug.apk` |
 | `ops` | `apps/ops-android` | collect | `ops_guardcare_android_universal_debug.apk` |
-| `adminweb` | `apps/admin-web`（`vite build` → `apps/admin-web/dist`） | collect | 静态包 zip（待 skill 拓展，见 §4.6） |
-| `website` | `apps/website`（同上） | collect | 静态包 zip（待 skill 拓展，见 §4.6） |
+| `adminweb` | `apps/admin-web`（`vite build` → `apps/admin-web/dist`） | archive（静态树压层，无签名票据） | `adminweb_guardcare_web_universal_web.zip` |
+| `website` | `apps/website`（同上） | archive | `website_guardcare_web_universal_web.zip` |
 
-硬口径（命名骨架、`os/arch/flavor→容器` 闭合表、`RUN.txt`/`SHA256SUMS.txt`、配置不进包）固化在打包脚本与
-`.agents/skills/release-packaging/SKILL.md`，**不在各端另写字面量**；descriptor 只填 `domain` 与 `from`/`meta`。
-`miniapp` 不属这三条轨的发布面（微信侧由开发者工具上传体验版/提审，无本地容器产物），故不在 `packaging.yml` 登记。
+硬口径（命名骨架、`engine×os→arch`／`engine/os/flavor→ext` 闭合表、`RUN.txt`/`SHA256SUMS.txt`、配置不进包）
+固化在打包脚本与用户级 skill，**不在各端另写字面量**；descriptor 只填 `domain` 与各轨 `engine`/`from`/`meta`。
+三款安卓 App 各成一轨、两个 Web 端各成一轨，是因为**一轨一档只对应一枚上游产物**（不靠 flavor 拆 App）。
+`cmd/seed`（仅 dev/staging 演示数据）与 `apps/miniapp`（微信侧由开发者工具上传体验版/提审，本地无容器产物）
+不在发布面，故不登记进 `packaging.yml`。
 
-### 4.6 范式的已知缺口（web 静态包无承载位，2026-12-26 实测）
+### 4.6 承载位现状（前轮缺口已于 2026-12-26 在 skill 侧闭合）
 
-用户级 skill `release-packaging` 的闭合表只覆盖服务端/移动端/桌面安装包，`apps/admin-web`、`apps/website`
-这类「架构无关的静态产物」当前**推不出合法档位**，三条拒证（`pack.cjs` 现盘行为）：
+上一版本文档登记过三条「范式缺承载位」的实测拒证。三条现在都由用户级 skill 的形制表拓展解决；旧读数与
+新形制并列留档，免得有人按旧口径把 descriptor 改回去：
 
-| 探针 | 实测读数 | 含义 |
-|---|---|---|
-| 轨名 `adminweb` + `os: web` | `PACKAGING_FAIL: 轨 adminweb 档位 os 不在范式表内："web"` | `os` 闭集无 `web` |
-| 范式轨名 `client` + `os: web` | `PACKAGING_FAIL: 轨 client 档位 os 不在范式表内："web"` | 换轨名不解决，缺的是 `os` 轴 |
-| `desktop`/`linux`/`arch: all` | `PACKAGING_FAIL: 轨 desktop 的 linux 档不认 arch=universal（由 all 归一），允许：amd64／arm64` | 静态包没有「与架构无关」的合法取值 |
+| 前轮拒证（`pack.cjs` 当时的行为） | 现盘形制 |
+|---|---|
+| `PACKAGING_FAIL: 轨 customer 不承载 android 档（范式表里的轨/系统组合见 SKILL.md）` | 闭合表按**引擎 × os** 取键（`OS_ARCH[engine/os]`、`EXT[engine/os/flavor]`），承载位不挂在轨名上：`engine: collect` + `os: android` 即合法，轨名自由 |
+| `PACKAGING_FAIL: 轨 adminweb 档位 os 不在范式表内："web"` | 新增第三条引擎 `archive`（静态树压层），`os` 轴扩到 `web`／`assets`／`docs`；`arch: all` 归一 `universal`，`flavor: web` → 容器只认 `zip` |
+| `PACKAGING_FAIL: 轨 client 档位重复：android/universal/debug` | 不加「产品轴」——保持一轨一档一枚上游产物，三款 App 就是三轨；靠 flavor 拆会让容器推导说谎（`bundle`→`aab` 与 `meta.variantName=debug` 相冲） |
 
-同因还有第二条：三款安卓 App 无法共用一枚 `client` 轨（`PACKAGING_FAIL: 轨 client 档位重复：android/universal/debug`），
-且档位项字段闭集只有 `os/arch/flavor/from/meta`，没有能区分 App 的字段；靠 flavor 拆会让容器推导说谎
-（`bundle`→`aab`、`setup`→`apk` 与 `meta.variantName=debug` 的交叉核对相冲）。
-
-处置：`config/packaging.yml` 按**拓展后的目标形制**一次写全六轨（安卓三轨 + web 两轨），并把「要拓展哪几道闸」登记在
-`.agents/skills/release-packaging/SKILL.md`；在 skill 侧闭合表补齐之前，这五档推名会红、**不得声称已可出包**，
-`--names` 只有 `server` 轨可用。不在仓内私改派生脚本绕开闸（那会变成第二套命名推导）。
+拓展保留了 collect 的硬约束：**移动端／桌面端安装包只改名不重封装**（重压会废掉 APK 的 v2/v3 签名与
+notarization 票据），压层只对无签名票据的静态树开放——所以安卓三轨仍是 `collect`。反向臂同步铺开：
+`arms-pack.cjs` 51 臂（含 `archive` 配 `android` 仍要红、静态树里混 `config/` 要红、自由轨名自适应推名的
+正向臂 D27／D28）、`arms-init.cjs` 50 臂（含把安卓登记成 `phone` 也算已承载 client 类能力的 w28b／w28d）。
+仓内不私改派生脚本绕闸——那会变成第二套命名推导。
 
 ---
 
@@ -275,7 +278,7 @@ docker compose up -d postgres redis rustfs
 
 # 发布打包（先核名不搬文件，再出包；见 §4.5）
 node scripts/release-pack.cjs --names      # 只推名字：与实产文件须逐字同名
-node scripts/release-pack.cjs server       # 按轨出包（collect 轨永不重打包）
+node scripts/release-pack.cjs server       # 按轨出包（collect 轨永不重封装；archive 轨只压静态树）
 node scripts/release-pack.cjs --no-build   # 只校验在位，缺档记 MISSING 并非零退出
 ```
 
@@ -291,7 +294,7 @@ Android：Android Studio 分别打开 `apps/customer-android`、`apps/caregiver-
 | `go` | `cmd/**`、`internal/**`、`migrations/**`、`go.mod`、`go.sum`、`Dockerfile`、`config/**`、`docker-compose.yml` | `go vet ./...` → `go test ./...` → `go build ./...`（含 Casbin 策略单测） |
 | `android` | `apps/*-android/**`、`packages/android/**`、`gradle/libs.versions.toml`、`config/config.yaml` | 三个 App 分别 `./gradlew :app:assembleDebug testDebugUnitTest`（需 Android SDK runner） |
 | `docs` | `docs/**`、`design/**`、`config/README.md`、`.agents/**` | Markdown 链接检查；`.dio` XML 可解析；禁用旧栈残留（NestJS/MySQL/RN/caregiver-h5） |
-| `packaging` | `config/packaging.yml`、`scripts/release-pack.cjs` | `node scripts/release-pack.cjs --names` → 与实产逐字同名；`SHA256SUMS.txt` 校验；反向臂按 `.agents/skills/release-packaging/SKILL.md` §7 配方跑（红不到＝闸门是假的）。注：§4.6 的拓展落地前，此 Job 只覆盖 `server` 轨 |
+| `packaging` | `config/packaging.yml`、`scripts/release-pack.cjs` | `node scripts/release-pack.cjs --names` → 与实产逐字同名；`SHA256SUMS.txt` 校验；反向臂按用户级 skill 的 `arms-pack.cjs`／`arms-init.cjs` 跑（红不到＝闸门是假的）。12 档在册、推名全绿；但本 Job 只在 `config/packaging.yml`／`scripts/release-pack.cjs` 改动时触发，上游 APK 与 web `dist` 的新鲜度不归它证明 |
 
 ---
 
@@ -304,7 +307,7 @@ Android：Android Studio 分别打开 `apps/customer-android`、`apps/caregiver-
 - **新增/调整权限**：改 `config/casbin/policy.csv`（或 model.conf）→ 同步架构文档 §8 + API 契约权限矩阵 → Go Casbin 单测覆盖 allow/deny。
 - **新增系统身份岗位**：先改《工程规范与约定》§7.2、`docs/数据库设计.md` 的 `system_actors` 种子与 `@guard-care/contracts` 枚举，再在 `cmd/bootstrap` 补幂等种子与测试；不得新建 `staff_users` 系统账号、不得配置 Casbin 角色。
 - **新增配置项**：先加到 `config/`（YAML/env/toml/Compose），再在代码中读取；禁止新增散落的 `.env` 或硬编码常量。
-- **新增/改交付端（发布打包面）**：改 `config/packaging.yml` 的轨段（轨名须 `^[a-z][a-z0-9]*$`；collect 轨的 `from` 只能写上游**真产物**路径，猜一条 glob 等于埋一枚在 CI 里静默 MISSING 的档）→ 根 `package.json` 登记 `dist:<track>` → 本文 §4.5 表与 §6 CI 矩阵同步 → 重生成 `.agents/skills/release-packaging/SKILL.md` 的在册档位表。一轨一档只能对应一枚上游产物（§4.6），descriptor 不得进忽略面（`git check-ignore -v config/packaging.yml` 应为空）。
+- **新增/改交付端（发布打包面）**：改 `config/packaging.yml` 的轨段（轨名须 `^[a-z][a-z0-9]*$`；collect 轨的 `from` 只能写上游**真产物**路径，猜一条 glob 等于埋一枚在 CI 里静默 MISSING 的档）→ 根 `package.json` 登记 `dist:<track>` → 本文 §4.5 表与 §6 CI 矩阵同步 → 重生成 `.agents/skills/release-packaging/SKILL.md` 的在册档位表。一轨一档只能对应一枚上游产物（§4.5），descriptor 不得进忽略面（`git check-ignore -v config/packaging.yml` 应为空）。
 
 ---
 

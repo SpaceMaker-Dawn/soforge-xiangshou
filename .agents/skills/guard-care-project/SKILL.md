@@ -42,7 +42,7 @@ guard-care/
 ├─ packages/android/ core、designsystem、data（Gradle 共享模块）
 ├─ cmd/ internal/ migrations/  Go module（仓库根，module guard-care）：cmd/api、cmd/worker、cmd/bootstrap（初始化）、cmd/seed（仅 dev/staging）、internal/、migrations/
 ├─ config/          config.yaml、config.local.yaml、packaging.yml（发布 descriptor）、casbin/{model.conf,policy.csv}、README.md
-├─ dist/            发布产物（不入库）：按端分轨 dist/server、dist/customer、dist/caregiver、dist/ops、dist/adminweb、dist/website
+├─ dist/            发布产物（不入库）：按交付端分轨 dist/<track>/（现盘 8 轨／12 档，清单见 docs/Monorepo工程指南.md §4.5）
 ├─ gradle/          libs.versions.toml
 ├─ docker-compose.yml
 ├─ docs/            唯一权威文档源（8 份，见 docs/README.md）
@@ -67,7 +67,7 @@ guard-care/
 - 密钥（JWT、RustFS secret、PG 生产密码、支付/短信密钥）**不进任何 yaml**，走环境变量 `GC_*` / KMS。
 - yaml 键用小驼峰，时长用 Go duration 字符串（`"15m"`/`"168h"`），UTF-8 无 BOM。
 - 改 `config.yaml` 或 `config/casbin/*` 必须同步 `docs/`（架构 §8/§9、后端DDD §9、接口清单权限矩阵）与对应 skill。
-- 发布打包 descriptor 只落 `config/packaging.yml`（**分轨单位＝`apps/` 的端**：`server`／`customer`／`caregiver`／`ops`／`adminweb`／`website`，产物落 `dist/<track>/`）：不并入运行 `config.yaml`、不含凭据与运行开关、不得进忽略面；命名骨架与 `os/arch/flavor→容器` 闭合表在 skill 侧，不在仓内另写字面量。口径与已知缺口（web 静态包无承载位、三款安卓 App 不能共用一枚 `client` 轨）见 `docs/Monorepo工程指南.md` §4.5/§4.6 与 `.agents/skills/release-packaging/SKILL.md`。
+- 发布打包 descriptor 只落 `config/packaging.yml`（**分轨单位＝交付端**，轨名由本仓自定；现盘 8 轨／12 档：Go `server`／`worker`／`bootstrap` + 安卓 `customer`／`caregiver`／`ops` + Web `adminweb`／`website`，产物落 `dist/<track>/`）：不并入运行 `config.yaml`、不含凭据与运行开关、不得进忽略面；命名骨架与「引擎 × os → arch／flavor → 容器」闭合表在用户级 skill 侧，不在仓内另写字面量。承载位已补齐：`archive` 引擎承接无签名票据的静态树，安卓／桌面安装包仍走 `collect`（只改名不重封装）；一轨一档只对应一枚上游产物，故三款 App、两个 Web 端各成一轨。在册档位与实测读数见 `docs/Monorepo工程指南.md` §4.5/§4.6 与 `.agents/skills/release-packaging/SKILL.md`。
 
 ## 4. 合规红线（写进契约与代码，不靠文案自觉）
 

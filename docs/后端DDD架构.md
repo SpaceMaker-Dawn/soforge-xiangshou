@@ -403,9 +403,10 @@ type StatusLogRepository interface {
 
 ### 8.4 外部服务 ACL
 
-- 微信支付、电子签、保险、短信、地图各一个适配器，定义在 `internal/shared/integration/<provider>` 或对应模块 `infrastructure`；对外暴露接口，内部转换 DTO 与错误。
-- 回调统一：验签 → 落库（唯一流水号）→ 立即 ACK → 异步处理；重复回调幂等。
-- 超时/重试/熔断用简单包装器（后续可换 `go-resilience`）；密钥走环境变量/KMS，不进日志。
+- 微信支付、支付宝、电子签、保险、短信、地图各一个适配器，定义在 `internal/shared/integration/<provider>` 或对应模块 `infrastructure`；对外暴露接口，内部转换 DTO 与错误。
+- 支付适配器（2026-12-26 方案，待实施）：`internal/shared/integration/wechatpay`（APIv3：商户私钥签名、平台证书验签、AES-GCM 回调解密，统一下单/查单/关单/退款/退款查询/账单下载）与 `internal/shared/integration/alipay`（RSA2 签名/验签，APP/WAP/PAGE 下单、查单、关单、退款、退款查询、账单下载）；`internal/modules/payment` 的 `domain` 不引入 SDK，渠道配置由运营端可视化维护并加密落库（`payment_channel_configs`，主密钥来自 `GC_PAYMENT_ENC_KEY` 环境变量，不入 yaml/日志/响应）。详见《接口覆盖与补全计划.md》§4 与《数据库设计.md》§2.5。
+- 回调统一：验签 → 落库（唯一流水号）→ 立即 ACK → 异步处理；重复回调幂等。支付回调 `POST /api/v1/webhooks/wechat-pay`、`POST /api/v1/webhooks/alipay` 属公开白名单，强制验签，不信任回调金额与状态，事务内联动订单状态机并写 `SYSTEM`（`sys.pay`）日志/审计与 Outbox。
+- 超时/重试/熔断用简单包装器（后续可换 `go-resilience`）；密钥走环境变量/KMS（支付渠道密钥加密落库），不进日志。
 
 ---
 
@@ -510,7 +511,7 @@ func NewEnforcer(db *gorm.DB, cfg config.Casbin, configDir string) (*casbin.Sync
 
 **worker**：加载同一 config → 连接 PG/Redis → 启动：Outbox relay（Redis Streams 投递）、Stream 消费者（通知、超时、结算等）、定时任务（证照到期扫描、日终对账）。每个任务必须有幂等键与重试上限；收到 SIGTERM 后停止拉取、等待当前任务结束。worker 不启动 HTTP，也不需要 Casbin Enforcer。自动状态变更以 `actor.System(岗位码)` 写入日志 / 审计（`sys.timeout`、`sys.expire`、`sys.settle`、`sys.notify`、`sys.pay` 等）。
 
-**bootstrap**（所有环境，迁移之后执行，幂等可重跑；`cmd/seed` 仅 dev/staging 演示数据）：加载 config → 连接 PG → 构造 Casbin Enforcer → ① 幂等写入 `system_actors` 全部岗位记录；② 不存在 `is_builtin=true` 超管时创建首个超管（`staff_users`：`GC_BOOTSTRAP_ADMIN_USERNAME` 默认 `admin`、密码哈希来自 `GC_BOOTSTRAP_ADMIN_PASSWORD`、`county_id=NULL`、`ACTIVE`、`is_builtin=true`、`must_change_password=true`、`mfa_enabled=false`）；③ 幂等绑定 `g, <staff_id>, role:platform_admin`（写 `casbin_rule`）；④ 以 `actor.System(SysInit)` 写 `audit_logs`（`SYSTEM_ACTORS_SEED` / `BOOTSTRAP_ADMIN_CREATE` / `BOOTSTRAP_ROLE_BIND`）。已存在则跳过，不重置密码、不重复绑定、不删除已有用户绑定；输出仅账号 ID 与用户名。**不在 SQL 迁移里写死账号或密码哈希。**
+**bootstrap**（所有环境，迁移之后执行，幂等可重跑；`cmd/seed` 仅 dev/staging 演示数据）：加载 config → 连接 PG → 构造 Casbin Enforcer → ① 幂等写入 `system_actors` 全部岗位记录；② 不存在 `is_builtin=true` 超管时创建首个超管（`staff_users`：`GC_BOOTSTRAP_ADMIN_USERNAME` 默认 `admin`、可选 `GC_BOOTSTRAP_ADMIN_EMAIL`（不写默认值，合法则小写归一）、密码哈希来自 `GC_BOOTSTRAP_ADMIN_PASSWORD`、`county_id=NULL`、`ACTIVE`、`is_builtin=true`、`must_change_password=true`、`mfa_enabled=false`）；③ 幂等绑定 `g, <staff_id>, role:platform_admin`（写 `casbin_rule`）；④ 以 `actor.System(SysInit)` 写 `audit_logs`（`SYSTEM_ACTORS_SEED` / `BOOTSTRAP_ADMIN_CREATE` / `BOOTSTRAP_ROLE_BIND`）。已存在则跳过，不重置密码、不重复绑定、不删除已有用户绑定；输出仅账号 ID 与用户名。**不在 SQL 迁移里写死账号或密码哈希。**
 
 ---
 

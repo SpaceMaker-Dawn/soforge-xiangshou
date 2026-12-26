@@ -13,7 +13,8 @@
 | 3 | [后端DDD架构.md](./后端DDD架构.md) | Go（Gin + GORM + Redis + RustFS + PostgreSQL）四层 DDD、模块划分、BaseModel、Casbin 接入、config 加载、Outbox、测试 |
 | 4 | [Monorepo工程指南.md](./Monorepo工程指南.md) | **v2.1**：目录、npm workspaces、Gradle 共享模块、`config/` 两份 yaml、命令、CI、新增清单 |
 | 5 | [数据库设计.md](./数据库设计.md) | PostgreSQL 表结构、`casbin_rule`、索引、账本、outbox、保留期限、加密字段 |
-| 6 | [API契约与接口清单.md](./API契约与接口清单.md) | `/api/v1` 端点、渠道、Casbin 权限矩阵、请求/响应示例、幂等、回调 |
+| 6 | [API契约与接口清单.md](./API契约与接口清单.md) | `/api/v1` 端点、渠道、Casbin 权限矩阵、请求/响应示例、幂等、回调；含 2026-12-26 缺口登记 |
+| 6.1 | [接口覆盖与补全计划.md](./接口覆盖与补全计划.md) | 2026-12-26 留档：逐端接口缺口台账、文档漂移、P0–P2 补全计划、支付对接方案（运营端可视化配置 + 微信/支付宝 SDK）与待确认问题 |
 | 7 | [竞品与市场格局.md](./竞品与市场格局.md) | **v1.0（2026-12-25 快照）**：需求读数、四层竞品、直接对标、价格锚点、政策与支付方、空位与风险、本地验证动作（支撑定位与定价） |
 
 设计稿与配置样例：
@@ -50,12 +51,13 @@
 
 ## 4. 仓库现状与本次落码范围
 
-- **发布打包面口径定稿（2026-12-26，待实施）**：descriptor 落 `config/packaging.yml`（`domain: guardcare`、`versionInPackage: false`），**分轨单位＝`apps/` 的端**——`server`（Go `cmd/api`，四档 linux/windows × amd64/arm64）、`customer`／`caregiver`／`ops`（Gradle debug APK，`android/universal/debug`）、`adminweb`／`website`（Vite 静态包），产物分别落 `dist/<track>/`。两处范式缺承载位已实测点名并登记未执行：非 `server|client|desktop` 的轨名被闭合表拒、web 静态包无 `os` 轴取值（详见 `docs/Monorepo工程指南.md` §4.5/§4.6 与 `.agents/skills/release-packaging/SKILL.md` §5）；`scripts/release-pack.cjs` 与根 `package.json` 的 `dist:*` 入口属未授权面，本轮未落码。
+- **发布打包面（2026-12-26 定稿，出包已实测全绿；落码仍待授权）**：descriptor 落 `config/packaging.yml`（`domain: guardcare`、`versionInPackage: false`），**分轨单位＝交付端**（轨名由本仓自定）——现盘 **8 轨／12 档**：`server`／`worker`／`bootstrap`（Go `cmd/api`、`cmd/worker`、`cmd/bootstrap`）、`customer`／`caregiver`／`ops`（Gradle debug APK，`android/universal/debug`）、`adminweb`／`website`（Vite 静态树，`archive` 引擎 `web/universal/web`），产物分别落 `dist/<track>/`。用户级 skill 的闭合表本轮改按「引擎 × os」取键并新增 `archive` 引擎，前轮登记的两处缺承载位（非 canonical 轨名被闭合表拒、web 静态包无 `os` 轴取值）已闭合；实测 `pack.cjs --out build/rpack-probe` 出 12 件、汇总读数 `entries 12 | 非绿 0`、8 份 `SHA256SUMS.txt` 逐份 `sha256sum -c` 全 OK。`scripts/release-pack.cjs` 与根 `package.json` 的 `dist:*` 入口属未授权面，本轮仍未落码。详见 `docs/Monorepo工程指南.md` §4.5/§4.6 与 `.agents/skills/release-packaging/SKILL.md`。
 
 - 2026-12-26 已获授权实施「认证闭环 + 后台壳」切片并落码：
   - **后端**（仓库根即 Go module 根，`module guard-care`）：`cmd/{api,worker,bootstrap,seed}`、`internal/{bootstrap,shared,modules/{iam,audit,analytics,health}}`、`migrations/000001_init.{up,down}.sql`、根 `Dockerfile`；`go vet ./... && go test ./... && go build ./...` 通过。
   - **前端**：`apps/admin-web`（React 19 + Vite + TS + React Router + `soforge-design@0.4.0`；Vue 3 风格集中路由表 + 全局守卫 + 页面级/页面板块组件拆分）、`packages/ts/{contracts,domain-rules,api-client}`（npm workspaces，共用根 `node_modules` 与 `package-lock.json`）；`npm run build` / `npm run test:rules` 通过。
   - **已实现页面**：员工登录（图形验证码 + MFA 绑定/校验）、找回密码 3 步、首次改密、经营总览、账号与权限（列表 / 新建 / 调整角色 + 权限矩阵摘要）、审计日志（含 `SYSTEM` 身份展示）；订单工作台、派单调度、陪护员与资质、合作方、结算、事故、价目表、合同模板为占位路由视图。
+- **接口覆盖与补全计划（2026-12-26 登记，待实施）**：新增留档 [接口覆盖与补全计划.md](./接口覆盖与补全计划.md) —— 静态核对后端已实现路由、API 清单、五端客户端契约与迁移，登记 admin-web / ops-android / customer-android / caregiver-android / website / miniapp 的缺口与文档漂移，给出 P0–P2 补全排期，并留档**支付对接方案**（运营端可视化配置微信支付/支付宝密钥、加密落库/脱敏/审计、`payment_channel_configs` 等表草案、微信 APIv3 与支付宝 RSA2 适配器、回调验签幂等、退款/对账与待确认问题）。缺失端点已在《API契约与接口清单.md》补登记并标注「未实现」。**未落码、未执行运行时验证**。
 - **运营后台邮箱登录方案定稿（2026-12-26，待实施）**：运营后台 Web（`admin-web`）员工登录框改为「账号或邮箱」二选一（仍保留图形验证码 + MFA 两步验证）；`staff_users` 增 `email`（小写归一、部分唯一索引），`POST /api/v1/admin/auth/login` 继续用 `username` 字段承载账号或邮箱（含 `@` 按邮箱格式校验并按邮箱查找，否则按账号查找）；找回密码第 1/2 步同步支持账号或邮箱；新建员工必填邮箱、账号列表与 `/admin/me` 返回 `email`；`cmd/bootstrap` 支持可选 `GC_BOOTSTRAP_ADMIN_EMAIL`，`cmd/seed` 为内置超管回填演示邮箱 `admin@example.com`；`design/console/index.html` 登录/找回/账号表格同步设计。
 - **website 第一版方案定稿（2026-12-26，待实施）**：`apps/website` 接入 `soforge-design`（入口装配与 admin-web 同构：`createTheme` 品牌色 `#0E6B5C` + `defineLocale` + `ThemeProvider/LocaleProvider/MessageProvider/SoMessageHost`）；页面按 `design/website/index.html` 一源双端（桌面 1280 / H390 响应式，≤760px 断点）实现单页：导航、Hero+值守牌、数字带、服务 tabs、流程、价格公示、服务边界、合规保障、合作申请、FAQ、页脚、下单方式弹窗、合规文书弹窗；路由为单页 + 锚点（`src/router/routes.tsx` 集中路由表预留扩展）；价格/FAQ/服务说明用静态 `src/content/` 模块（口径对齐 config 价目，后端公开接口后续迭代再切换）；合作申请表单第一版为前端校验 + 占位提交（不新增表/迁移/后端接口）；配置读 `__SITE_CONFIG__`（siteName/contactPhone/appDownloadUrl）；设计稿 demo-bar 不进真实站点。
 - **尚未实施**：`apps/website`（官网/H5 业务页面；2026-12-26 已按 monorepo 规范纳入 npm workspaces：包名 `@guard-care/website`、根锁文件唯一、Vite 构建期读 `config.web.website` 注入 `__SITE_CONFIG__`、dev :5175，当前仅 Vite 脚手架占位）、`apps/miniapp`；客户下单 / 支付 / 接单签到 / 事故 / 结算 / 价目表管理等后端业务模块接口（Android 端目前以演示仓库还原 UI 与业务闭环；切 `android.demoMode=false` 后 `ops-android` 走已上线的 `/api/v1/admin/*` 真实接口，`customer-android` 可调用已上线的 `/api/v1/app/auth/email/login`、`/api/v1/app/auth/refresh`、`/api/v1/app/me`，`/app/*` 其余与 `/caregiver/*` 远程接口返回 `50100`；`POST /admin/orders/:id/incidents` 文档已登记但后端尚未实现，远程模式调用会返回服务端错误）；`cmd/worker` 的 Outbox / Streams 消费任务（仅空转保活）；真实短信网关（dev 环境回显验证码并写日志）；RustFS 业务上传接口。

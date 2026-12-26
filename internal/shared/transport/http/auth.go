@@ -29,7 +29,22 @@ type TokenVerifier interface {
 // SessionResolver reloads the live account (status, name, role binding, county, must_change_password)
 // so that JWT claims can never outlive a disabled account or a role change.
 type SessionResolver interface {
-	ResolveSession(ctx context.Context, userID string) (Principal, bool, error)
+	ResolveSession(ctx context.Context, p Principal) (Principal, bool, error)
+}
+
+// channelForPath maps a route prefix to the token audience allowed to call it.
+func channelForPath(path string) string {
+	switch {
+	case strings.HasPrefix(path, "/api/v1/admin/"):
+		return "admin"
+	case strings.HasPrefix(path, "/api/v1/app/"):
+		return "app"
+	case strings.HasPrefix(path, "/api/v1/mini/"):
+		return "mini"
+	case strings.HasPrefix(path, "/api/v1/caregiver/"):
+		return "caregiver"
+	}
+	return ""
 }
 
 // Auth validates Bearer access tokens, reloads the live principal when a resolver is provided,
@@ -58,8 +73,13 @@ func Auth(verifier TokenVerifier, resolver SessionResolver) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		if want := channelForPath(c.Request.URL.Path); want != "" && p.Channel != want {
+			Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+			c.Abort()
+			return
+		}
 		if resolver != nil {
-			live, ok, rerr := resolver.ResolveSession(c.Request.Context(), p.UserID)
+			live, ok, rerr := resolver.ResolveSession(c.Request.Context(), p)
 			if rerr != nil {
 				Fail(c, http.StatusInternalServerError, errs.CodeInternal, "服务内部错误", nil)
 				c.Abort()

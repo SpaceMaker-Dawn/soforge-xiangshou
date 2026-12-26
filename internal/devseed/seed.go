@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -314,7 +315,7 @@ func hours(n int) int64   { return int64(n) * 3600 * 1000 }
 func minutes(n int) int64 { return int64(n) * 60 * 1000 }
 
 type customerSeed struct {
-	customerID, userID, name, phoneHash string
+	customerID, userID, name, phoneHash, email, password string
 }
 
 type patientSeed struct {
@@ -332,17 +333,29 @@ func maskName(name string) string {
 
 func (s *seeder) seedCustomers(countyID string) (map[string]customerSeed, map[string]patientSeed, error) {
 	customers := map[string]customerSeed{
-		"chen": {customerID: sid("cust-chen"), userID: sid("user-chen"), name: "陈晓梅", phoneHash: fakePhoneHash("cust-chen")},
-		"zhou": {customerID: sid("cust-zhou"), userID: sid("user-zhou"), name: "周建国", phoneHash: fakePhoneHash("cust-zhou")},
+		"chen": {customerID: sid("cust-chen"), userID: sid("user-chen"), name: "陈晓梅", phoneHash: fakePhoneHash("cust-chen"), email: "chen.xiaoyan@example.com", password: "Guard1234"},
+		"zhou": {customerID: sid("cust-zhou"), userID: sid("user-zhou"), name: "周建国", phoneHash: fakePhoneHash("cust-zhou"), email: "zhou.jianguo@example.com", password: "Guard1234"},
 	}
-	// users table backs CUSTOMER actor_id (auth for mini/app lands in a later slice).
+	// users table backs CUSTOMER actor_id; email + bcrypt password enable /api/v1/app/auth/email/login in dev.
 	for _, c := range customers {
+		hash, err := bcrypt.GenerateFromPassword([]byte(c.password), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, nil, fmt.Errorf("seed: hash customer password: %w", err)
+		}
 		if err := s.insert("users", map[string]any{
 			"id": c.userID, "phone_hash": fakePhoneHash(c.userID), "phone_enc": "",
 			"wechat_openid": "", "wechat_unionid": "", "status": "ACTIVE",
+			"email": c.email, "password_hash": string(hash),
+			"failed_attempts": 0, "locked_until": 0, "last_login_at": 0,
 			"created_at": s.now - days(25), "updated_at": s.now - days(25), "deleted_at": 0,
 		}); err != nil {
 			return nil, nil, err
+		}
+		// Existing databases seeded before 000003: fill demo email credentials once.
+		if err := s.db.WithContext(context.Background()).Table("users").
+			Where("id = ? AND email = ''", c.userID).
+			Updates(map[string]any{"email": c.email, "password_hash": string(hash), "updated_at": s.now}).Error; err != nil {
+			return nil, nil, fmt.Errorf("seed: update customer email: %w", err)
 		}
 		if err := s.insert("customers", map[string]any{
 			"id": c.customerID, "user_id": c.userID, "name": c.name, "phone_enc": "", "phone_hash": c.phoneHash,

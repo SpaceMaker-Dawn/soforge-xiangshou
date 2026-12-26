@@ -95,28 +95,44 @@
 | POST | `/api/v1/mini/auth/phone` | 绑定手机号（微信手机号快速验证或短信验证码） | P1 |
 | POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/send` | 发送验证码（频控 + 图形验证） | P1 |
 | POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/verify` | 验证码登录/绑定 | P1 |
-| POST | `/api/v1/app/auth/email/login` | 委托人邮箱登录：`{ email, password }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt }`（随后 `GET /app/me` 取用户）；邮箱或密码错误返回 `20001`，邮箱格式错误 `42200`；失败计入连续失败锁定口径；Android 客户端登录页提供「邮箱登录」入口（当前后端委托人认证切片尚未落码，App 演示模式内置该流程） | P1 |
-| POST | `/api/v1/admin/auth/refresh`、`/api/v1/app/auth/refresh` 等 | 刷新 access token（body `{ refreshToken }`）→ 新 access + **轮换后的 refresh** | P1 |
+| POST | `/api/v1/app/auth/email/login` | 委托人邮箱登录：`{ email, password }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt }`（随后 `GET /app/me` 取用户）；邮箱或密码错误返回 `20001`（HTTP 401），邮箱格式错误 / 密码为空 `42200`（HTTP 422），账号停用 `20004`、连续失败 5 次锁定 15 分钟 `20003`（均 HTTP 403）；JWT `aud=app`、绑定 `role:customer`，同时写 `login_logs`；Android 客户端登录页提供「邮箱登录」入口 | P1 |
+| POST | `/api/v1/admin/auth/refresh`、`/api/v1/app/auth/refresh` 等 | 刷新 access token（body `{ refreshToken }`）→ 新 access + **轮换后的 refresh**；`/app/auth/refresh` 仅接受 `subject_type=CUSTOMER` 的会话，重放吊销该委托人全部 refresh token（`20007`） | P1 |
 | POST | `/api/v1/admin/auth/logout` | 吊销 refresh token（body `{ refreshToken }`，需 Bearer access） | P1 |
-| GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区 | P1 |
+| GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区；`/app/me` 需 Bearer access（`aud=app`、Casbin `role:customer`），当前返回 `{ id, name, phoneMasked, emailMasked, relationLabel, cityLine, countyId, countyName, defaultHospitalName, avatarText }` | P1 |
 | GET | `/api/v1/caregiver/me/eligibility` | 是否可接单、缺哪些资质、保险是否有效 | P1 |
+
+**客户端已调用/已定义但后端尚未实现（2026-12-26 登记，待补全；现状与排期见《接口覆盖与补全计划.md》）**
+
+| 方法 | 路径 | 说明 | 后端状态 |
+|---|---|---|---|
+| POST | `/api/v1/app/auth/sms/send` | 委托人发送短信验证码（`CustomerApi.sendSmsCode` 已调用） | 未实现 |
+| POST | `/api/v1/app/auth/sms/verify` | 委托人短信验证码登录/注册（`loginBySms`/`register` 已调用；注册语义待定稿） | 未实现 |
+| POST | `/api/v1/app/auth/password/login`（拟用路径，待定稿） | 委托人手机号 + 密码登录（`RemoteCustomerRepository.loginByPassword` 当前返回 `50100`） | 未实现 |
+| POST | `/api/v1/app/auth/password/reset`（拟用路径，待定稿） | 委托人找回密码（`RemoteCustomerRepository.resetPassword` 当前返回 `50100`） | 未实现 |
+| POST | `/api/v1/caregiver/auth/sms/send` | 接单端发送短信验证码（`CaregiverApi.sendSmsCode` 已调用） | 未实现 |
+| POST | `/api/v1/caregiver/auth/sms/verify` | 接单端短信验证码登录（`CaregiverApi.verifySms` 已调用） | 未实现 |
+| POST | `/api/v1/caregiver/auth/refresh` | 接单端刷新 token（`CaregiverApi.refresh` 已调用；`aud=caregiver` 口径待定稿） | 未实现 |
+| POST | `/api/v1/caregiver/auth/password/login`（拟用路径，待定稿） | 接单端密码登录（远程当前返回 `50100`） | 未实现 |
+| POST | `/api/v1/caregiver/auth/activate`（拟用路径，待定稿） | 接单端激活账号（远程当前返回 `50100`） | 未实现 |
+| POST | `/api/v1/caregiver/auth/password/reset`（拟用路径，待定稿） | 接单端找回密码（远程当前返回 `50100`） | 未实现 |
 
 **运营后台（`/api/v1/admin/auth/*`，管理身份 `STAFF`，本迭代完整实现）**
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/admin/auth/captcha` | 获取图形验证码：`{ captchaId, imageDataUrl, expiresAt }`（Redis TTL 2 分钟，一次性消费） |
-| POST | `/api/v1/admin/auth/login` | 账号密码登录：`{ username, password, captchaId, captchaCode }` → `200`：`{ mfaRequired:true, mfaBindRequired, mfaToken, expiresAt, mfaSecret?, otpauthUri? }`（未绑 MFA 时返回绑定密钥；失败返回 `20001`/`20002`/`20003`/`20004`） |
+| POST | `/api/v1/admin/auth/login` | 账号或邮箱登录：`{ username, password, captchaId, captchaCode }`（`username` 字段可填后台账号或员工邮箱，二选一）→ `200`：`{ mfaRequired:true, mfaBindRequired, mfaToken, expiresAt, mfaSecret?, otpauthUri? }`（未绑 MFA 时返回绑定密钥；失败返回 `20001`/`20002`/`20003`/`20004`）。入参 trim 后转小写：含 `@` 按邮箱格式校验（格式错 `42200`，最长 128）并按 `staff_users.email` 查找；否则按 `username` 查找；账号不存在或密码错误统一 `20001`（不暴露账号是否存在）；锁定、停用、图形验证码与 MFA 口径不变 |
 | POST | `/api/v1/admin/auth/mfa/verify` | 两步验证：`{ mfaToken, code }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, mustChangePassword, user }`；`mfaBindRequired=true` 时首验即绑定 TOTP；`mfaToken` 一次性消费，同一动态码（时间步）不可重放；同一 `mfaToken` 连续 5 次动态码错误即作废（`20005`/`20006`） |
 | POST | `/api/v1/admin/auth/password/change` | 已登录修改密码：`{ oldPassword, newPassword }`（Bearer access；`mustChangePassword=true` 时仅允许本接口 / `me` / `logout` / `refresh`）→ 清除 `must_change_password` 并吊销其他 refresh token（`20010`/`20001`） |
-| POST | `/api/v1/admin/auth/password/forgot/send` | 找回密码第 1 步：`{ username }` → `{ maskedPhone, sent:true, devCode? }`（向绑定手机发短信验证码；`devCode` 仅 `env=dev` 返回，生产不返回；`20009` 频控） |
-| POST | `/api/v1/admin/auth/password/forgot/verify` | 第 2 步：`{ username, code }` → `{ resetToken, expiresAt }`（`20008` 验证码错误；同一短信验证码连续 5 次错误即作废，需重新发送） |
+| POST | `/api/v1/admin/auth/password/forgot/send` | 找回密码第 1 步：`{ username }`（可填后台账号或员工邮箱）→ `{ maskedPhone, sent:true, devCode? }`（向绑定手机发短信验证码；`devCode` 仅 `env=dev` 返回，生产不返回；`20009` 频控） |
+| POST | `/api/v1/admin/auth/password/forgot/verify` | 第 2 步：`{ username, code }`（`username` 同第 1 步填账号或邮箱，须与第 1 步解析到同一员工）→ `{ resetToken, expiresAt }`（`20008` 验证码错误；同一短信验证码连续 5 次错误即作废，需重新发送） |
 | POST | `/api/v1/admin/auth/password/forgot/reset` | 第 3 步：`{ resetToken, newPassword }` → `{ reset:true }`；`resetToken` 10 分钟有效且一次性消费；重置密码、清除锁定与失败计数、吊销全部 refresh token（`20012`/`20010`） |
-| GET | `/api/v1/admin/me` | 当前员工：`id`、`username`、`name`、`actorType=STAFF`、`roleCode`、管理身份名、`countyId`、`mfaEnabled`、`mustChangePassword` |
+| GET | `/api/v1/admin/me` | 当前员工：`id`、`username`、`email`、`name`、`actorType=STAFF`、`roleCode`、管理身份名、`countyId`、`mfaEnabled`、`mustChangePassword` |
 
-- 认证流程：员工先用「账号 + 密码 + 图形验证码」换取 5 分钟有效、一次性消费的 MFA 挑战令牌（`mfaToken`，`aud=admin-mfa`，不可访问业务接口）；首次登录或未绑定时返回 TOTP 绑定密钥（Base32）与 `otpauth://` URI，登录页同时提供「扫码添加」（二维码内容即 `otpauth://` URI）与「手动输入密钥」两种方式，用户输入 6 位动态码完成绑定并登录；已绑定直接输入 6 位动态码登录。同一 `mfaToken` 连续 5 次动态码错误即作废，需重新输入密码登录；每个 TOTP 时间步成功使用后即在 90 秒内拒绝重复提交。
+- 认证流程：员工先用「账号或邮箱 + 密码 + 图形验证码」换取 5 分钟有效、一次性消费的 MFA 挑战令牌（`mfaToken`，`aud=admin-mfa`，不可访问业务接口）；首次登录或未绑定时返回 TOTP 绑定密钥（Base32）与 `otpauth://` URI，登录页同时提供「扫码添加」（二维码内容即 `otpauth://` URI）与「手动输入密钥」两种方式，用户输入 6 位动态码完成绑定并登录；已绑定直接输入 6 位动态码登录。同一 `mfaToken` 连续 5 次动态码错误即作废，需重新输入密码登录；每个 TOTP 时间步成功使用后即在 90 秒内拒绝重复提交。
 - 连续 5 次密码错误锁定 15 分钟（`20003`）；`must_change_password=true`（如初始化创建的首个超管）登录后访问业务接口返回 `403` + `20011`。
 - `refreshToken` 仅存哈希（`refresh_tokens` 表），刷新即轮换（旧 token 原子吊销、记录 `replacedById`；轮换竞争失败或已轮换 token 被重放时吊销该主体全部 refresh token）；登出、改密、重置密码吊销相应会话。
+- 缺口登记：接单端认证（`/caregiver/auth/*`）、委托人短信/密码认证与业务端点、支付渠道配置等**已登记但后端未实现**的端点，逐项在《接口覆盖与补全计划.md》§2 台账与 §3 文档漂移清单中列明；未登记状态前不落码。
 - 验证码与密钥：图形验证码 Redis TTL 2 分钟、一次性消费；短信验证码 TTL 5 分钟、60 秒重发间隔、连续 5 次错误作废；MFA 为 TOTP（SHA-1、30 秒步长、±1 窗口，成功后按时间步防重放）；`mfa_token` / `reset_token` 为一次性短期凭证（分别 5 / 10 分钟，Redis 记录 `jti` 消费状态）；`mfa_secret_enc` 用 AES-256-GCM 加密（开发期密钥由 `GC_JWT_SECRET` 域分离派生，生产可注入 `GC_MFA_ENC_KEY`）；密码用 bcrypt 哈希；`staff_users.phone_enc`/`mfa_secret_enc` 解密密钥同源。
 
 ### 2.2 目录与报价（小程序 / 后台）
@@ -174,6 +190,21 @@
 | POST | `/api/v1/mini/orders/:id/confirm` | 家属确认完成（`Idempotency-Key`；24h 自动确认由 Worker 执行） |
 | POST | `/api/v1/mini/orders/:id/reviews` | 评价（1–5 星 + 文本；敏感词审核） |
 | POST | `/api/v1/mini/orders/:id/reschedule` | 改期（重算价格快照或按新版本报价） |
+
+**委托人端（`/api/v1/app/*`，2026-12-26 补登记；客户端 `CustomerApi` 已调用，后端尚未实现）**
+
+| 方法 | 路径 | 说明 | 后端状态 |
+|---|---|---|---|
+| POST | `/api/v1/app/quotes` | 委托人端服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `lines[]`、`totalCents`、`quoteId`、`expiresAt`（与 `/mini/quotes` 同口径） | 未实现 |
+| POST | `/api/v1/app/orders` | 创建订单（需 `Idempotency-Key`；服务端重新报价并锁快照；请求字段以 `contracts` 与客户端 `CreateOrderRequest` 对齐，含 `skuCode`、`patientId`、`hospitalName`、`scheduledStartAt`、`scheduledEndAt`、`remark` 等） | 未实现 |
+| GET | `/api/v1/app/orders?status=&cursor=&limit=` | 我的订单列表（游标分页 `{ items, nextCursor, hasMore }`） | 未实现 |
+| GET | `/api/v1/app/orders/:id` | 订单详情（状态时间线、合同、服务记录摘要、可执行操作） | 未实现 |
+| POST | `/api/v1/app/orders/:id/confirm` | 家属确认完成（`Idempotency-Key`；24h 自动确认由 Worker 执行） | 未实现 |
+| POST | `/api/v1/app/orders/:id/reviews` | 评价（1–5 星 + 标签 + 文本；敏感词审核） | 未实现 |
+| POST | `/api/v1/app/orders/:id/cancel`（拟，客户端远程仓库暂未接） | 取消并试算退款（`reason`；`Idempotency-Key`） | 未实现 |
+| POST | `/api/v1/app/orders/:id/payments`（拟） | 委托人端 APP 支付参数（见 §2.5） | 未实现 |
+
+> 委托人端其余能力缺口（家人档案、同意/合同、通知、异议、发票、售后等）见《接口覆盖与补全计划.md》§2.3；`/app/*` 下未登记端点一律以该台账为准补齐文档后再落码。
 
 **创建订单请求**
 
@@ -246,16 +277,33 @@
 | POST | `/api/v1/mini/orders/:id/payments` | 发起支付（`Idempotency-Key`）→ 返回微信小程序支付参数；陪诊全额、陪护首日/定金 |
 | GET | `/api/v1/mini/orders/:id/payments` | 支付状态 |
 | POST | `/api/v1/mini/orders/:id/invoices` | 申请开票（P2） |
+| POST | `/api/v1/app/orders/:id/payments`（拟） | 委托人 Android 端发起支付（`Idempotency-Key`）→ 返回对应渠道 APP 支付拉起参数（微信/支付宝按渠道配置） |
+| GET | `/api/v1/app/orders/:id/payments`（拟） | 委托人端支付状态查询 |
 | POST | `/api/v1/webhooks/wechat-pay` | 微信支付回调：验签 → 落库 → 幂等 → 返回成功；订单状态变更异步/事务内完成 |
+| POST | `/api/v1/webhooks/alipay`（2026-12-26 补登记） | 支付宝异步通知（`notify_url`）：form 参数 RSA2 验签 → 落库 → 幂等 → 返回 `success`/`failure`；支付与退款通知处理口径实施前定稿 |
 | POST | `/api/v1/webhooks/refund` | 退款回调（如与支付回调分开） |
 | GET | `/api/v1/admin/payments/reconciliation?date=` | 日终对账结果（只读） |
+| GET | `/api/v1/admin/refunds?cursor=&limit=`（拟） | 退款单列表（后台退款记录/状态查询） |
+| GET | `/api/v1/admin/refunds/:id`（拟） | 退款单详情（关联订单、渠道退款单号、回调流水） |
 
-> 回调响应：微信要求成功返回其约定格式时，以微信官方文档为准；内部处理保证先落库、幂等、可重放。
+**运营端支付渠道可视化配置（2026-12-26 补登记，方案定稿、待实施；详见《接口覆盖与补全计划.md》§4）**
+
+| 方法 | 路径 | 说明 | 后端状态 |
+|---|---|---|---|
+| GET | `/api/v1/admin/payment-channels` | 支付渠道配置列表（微信支付/支付宝；按 `channel`、`env` 展示启用状态、商户号、AppID、回调地址、密钥已配置标记与最近修改人；**不返回密钥明文/密文**） | 未实现 |
+| GET | `/api/v1/admin/payment-channels/:channel?env=` | 渠道配置详情（密钥字段仅返回 `configured` 与掩码） | 未实现 |
+| PUT | `/api/v1/admin/payment-channels/:channel` | 保存渠道配置（`env`、`enabled`、`merchantId`、`appId`、`certSerialNo`、`notifyUrl` 及密钥字段；密钥加密落库，空值表示保持原值；写审计且 `detail` 不记密钥；`Idempotency-Key`） | 未实现 |
+| POST | `/api/v1/admin/payment-channels/:channel/validate` | 配置自检（证书/密钥匹配或沙箱探测；只返回检查项结果） | 未实现 |
+
+> 支付 key 由运营端可视化配置、加密落库（AES-256-GCM，主密钥来自 `GC_PAYMENT_ENC_KEY` 环境变量），不写 `config/config.yaml`、不入代码/日志/响应；权限、表结构、适配器与回调设计见《接口覆盖与补全计划.md》§4。
+
+> 回调响应：微信要求成功返回其约定格式时，以微信官方文档为准；支付宝返回 `success`/`failure`；内部处理保证先落库、幂等、可重放。
 
 ### 2.6 接单端（陪护接单 Android App：`caregiver-android`，Kotlin）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| POST | `/api/v1/caregiver/auth/sms/send`、`/api/v1/caregiver/auth/sms/verify`、`/api/v1/caregiver/auth/refresh` | 接单端认证基础端点（客户端 `CaregiverApi` 已调用；后端未实现，2026-12-26 登记） |
 | GET | `/api/v1/caregiver/offers` | 可抢单池（按县区、资质、距离过滤） |
 | POST | `/api/v1/caregiver/offers/:id/accept` | 接单/接受指派（乐观锁；失败返回 `409` / `43002`） |
 | POST | `/api/v1/caregiver/offers/:id/reject` | 拒单（`reason`） |
@@ -306,8 +354,8 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/admin/staff-users?cursor=&limit=` | 后台账号列表：`{ items:[{ id, username, name, roleCode, roleName, countyId, mfaEnabled, mfaBoundAt, lastLoginAt, status, isBuiltin }], nextCursor, hasMore }` |
-| POST | `/api/v1/admin/staff-users` | 新建员工账号：`{ username, name, phone, roleCode, countyId?, initialPassword }`；校验角色白名单（`platform_admin`/`county_manager`/`dispatcher`/`finance`/`customer_service`；`ops_read` 不作为独立身份）、密码强度（`20010`）、用户名/手机号唯一（`40900`）；写审计（`actor_type=STAFF`） |
+| GET | `/api/v1/admin/staff-users?cursor=&limit=` | 后台账号列表：`{ items:[{ id, username, email, name, roleCode, roleName, countyId, mfaEnabled, mfaBoundAt, lastLoginAt, status, isBuiltin }], nextCursor, hasMore }` |
+| POST | `/api/v1/admin/staff-users` | 新建员工账号：`{ username, email, name, phone, roleCode, countyId?, initialPassword }`；`email` 必填，trim 转小写、最长 128、按邮箱格式校验（不合法 `42200`）；校验角色白名单（`platform_admin`/`county_manager`/`dispatcher`/`finance`/`customer_service`；`ops_read` 不作为独立身份）、密码强度（`20010`）、用户名/邮箱/手机号唯一（`40900`）；写审计（`actor_type=STAFF`） |
 | PATCH | `/api/v1/admin/staff-users/:id/role` | 调整管理身份角色：`{ roleCode, reason }`；`isBuiltin=true` 的首个超管禁止改角色/停用（`403` + `40300`）；写审计 |
 
 - 账号列表默认按 `created_at DESC, id DESC` 游标分页；`ops_read` 仅作为权限底座，不出现在可选身份列表。
@@ -344,7 +392,8 @@
 | 回调 | 验签 | 处理顺序 |
 |---|---|---|
 | 微信支付 | 平台证书验签 + 解密 | 验签 → 原始报文落 `payment_txns`（唯一 transaction_id）→ 幂等检查 → 事务更新支付/订单/Outbox → ACK |
-| 退款 | 同上 | 落库 → 幂等 → 更新退款单/订单/账本 → Outbox → ACK |
+| 支付宝 | RSA2 验签（支付宝公钥） | 验签 → 原始报文落 `webhook_events`/`payment_txns`（唯一 transaction_id/out_trade_no）→ 幂等检查 → 事务更新支付/订单/Outbox → 返回 `success`/`failure` |
+| 退款 | 微信同平台证书验签、支付宝同 RSA2 验签 | 落库 → 幂等 → 更新退款单/订单/账本 → Outbox → ACK |
 | 电子签 | 供应商签名校验 | 落库 → 更新 `contract_instances` → Outbox → ACK |
 | 保险 | 供应商签名/密钥 | 落库 → 更新 `insurance_policies` → ACK |
 

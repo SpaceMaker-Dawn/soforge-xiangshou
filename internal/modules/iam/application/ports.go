@@ -26,6 +26,7 @@ type TokenService interface {
 	IssueResetToken(staffID string) (token, jti string, expiresAt int64, err error)
 	ParseResetToken(raw string) (staffID, jti string, err error)
 	IssueAccess(userID, actorType, name, roleCode, countyID string, mustChange bool) (token string, expiresAt int64, err error)
+	IssueCustomerAccess(userID, name string) (token string, expiresAt int64, err error)
 	VerifyAccess(raw string) (httptransport.Principal, error)
 	NewRefreshToken() (raw string, hash string, err error)
 	HashRefresh(raw string) string

@@ -101,6 +101,11 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	)
 	accountSvc := iamapp.NewAccountService(staffRepo, enforcer, security, security, iamAudit)
 	iamHandler := iamhttp.NewHandler(authSvc, accountSvc)
+	customerRepo := iaminfra.NewCustomerUserRepo(db)
+	customerAuthSvc := iamapp.NewCustomerAuthService(
+		customerRepo, refreshRepo, loginLogRepo, security, security, security, enforcer, cfg.RefreshTTL(),
+	)
+	customerHandler := iamhttp.NewCustomerHandler(customerAuthSvc)
 	auditHandler := audithttp.NewHandler(auditSvc)
 
 	analyticsRepo := analyticsinfra.NewRepo(db)
@@ -124,14 +129,14 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		},
 	}
 
-	session := &sessionResolver{staff: staffRepo, roles: enforcer}
-	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler)
+	session := &sessionResolver{staff: staffRepo, customers: customerRepo, roles: enforcer}
+	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler)
 }
 
 func buildEngine(
 	cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client,
 	enforcer *authz.CasbinEnforcer, security *iaminfra.Security, session httptransport.SessionResolver,
-	iamHandler *iamhttp.Handler, auditHandler *audithttp.Handler,
+	iamHandler *iamhttp.Handler, customerHandler *iamhttp.CustomerHandler, auditHandler *audithttp.Handler,
 	analyticsHandler *analyticshttp.Handler, orderHandler *orderhttp.Handler,
 	caregiverHandler *caregiverhttp.Handler, healthHandler *healthhttp.Handler,
 ) (*App, error) {
@@ -150,6 +155,11 @@ func buildEngine(
 
 	v1 := engine.Group("/api/v1")
 	iamHandler.RegisterPublic(v1.Group("/admin/auth"))
+	customerHandler.RegisterPublic(v1.Group("/app/auth"))
+
+	app := v1.Group("/app")
+	app.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	customerHandler.RegisterProtected(app)
 
 	admin := v1.Group("/admin")
 	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
