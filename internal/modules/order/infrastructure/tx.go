@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -205,4 +206,159 @@ func (t *txStore) RejectAssignment(ctx context.Context, assignmentID, reason str
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+// WithinFulfillmentTx opens the same transaction as WithinTx and hands out the fulfilment view of the
+// same txStore, so fulfilment use cases never carry state-machine methods into their fakes (and back).
+func (m *TxManager) WithinFulfillmentTx(ctx context.Context, fn func(orderapp.FulfillmentTx) error) error {
+	return m.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&txStore{DB: tx})
+	})
+}
+
+// CaregiverAssignmentOwned is the in-transaction ownership re-check: an ops reassign cancels the old
+// ACCEPTED row, so a caregiver who lost the assignment mid-flight gets 404 instead of writing onto it.
+func (t *txStore) CaregiverAssignmentOwned(ctx context.Context, orderID, caregiverID string) (bool, error) {
+	if orderID == "" || caregiverID == "" {
+		return false, nil
+	}
+	rows := make([]struct {
+		Found int `gorm:"column:found"`
+	}, 0, 1)
+	err := t.DB.WithContext(ctx).Raw(
+		`SELECT 1 AS found FROM order_assignments
+		 WHERE order_id = ? AND caregiver_id = ? AND status = 'ACCEPTED' LIMIT 1`,
+		orderID, caregiverID).Scan(&rows).Error
+	if err != nil {
+		return false, err
+	}
+	return len(rows) > 0, nil
+}
+
+// AdvanceOrderStatus moves one documented edge under the optimistic version guard, refusing when the
+// row has already left `from`.
+func (t *txStore) AdvanceOrderStatus(ctx context.Context, orderID string, expectedVersion int, from, to domain.Status, nowMs int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE orders SET status = ?, updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND status = ? AND deleted_at = 0`,
+		string(to), nowMs, orderID, expectedVersion, string(from))
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// CheckinAdvance is the arrival write. The caregiver contract has no separate "departed" endpoint while
+// the design allows check-in from 「已接单」, so an ACCEPTED order walks the documented EN_ROUTE hop
+// inside the same transaction; the returned statuses let the caller log one row per hop.
+func (t *txStore) CheckinAdvance(ctx context.Context, orderID string, expectedVersion int, distanceM int, nowMs int64) ([]domain.Status, bool, error) {
+	hops := make([]domain.Status, 0, 2)
+	version := expectedVersion
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE orders SET status = 'EN_ROUTE', updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND status = 'ACCEPTED' AND deleted_at = 0`,
+		nowMs, orderID, version)
+	if res.Error != nil {
+		return nil, false, res.Error
+	}
+	if res.RowsAffected == 1 {
+		hops = append(hops, domain.StatusEnRoute)
+		version++
+	}
+	res = t.DB.WithContext(ctx).Exec(
+		`UPDATE orders
+		 SET status = 'IN_SERVICE', actual_checkin_at = ?, checkin_distance_m = ?,
+		     updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND status IN ('ACCEPTED', 'EN_ROUTE') AND deleted_at = 0`,
+		nowMs, distanceM, nowMs, orderID, version)
+	if res.Error != nil {
+		return nil, false, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return nil, false, nil
+	}
+	return append(hops, domain.StatusInService), true, nil
+}
+
+func (t *txStore) LockServiceRecord(ctx context.Context, orderID string) (*orderapp.ServiceRecordRow, error) {
+	rows := make([]orderapp.ServiceRecordRow, 0, 1)
+	err := t.DB.WithContext(ctx).Raw(
+		"SELECT "+serviceRecordColumns+" FROM service_records WHERE order_id = ? AND deleted_at = 0 FOR UPDATE",
+		orderID).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// InsertServiceRecord writes the arrival record. It upserts on the primary key because the caller may
+// be re-using a record row that exists without a check-in (ops-created placeholder).
+func (t *txStore) InsertServiceRecord(ctx context.Context, row *orderapp.ServiceRecordRow) error {
+	tasks := "[]"
+	if row.TasksRaw != "" {
+		tasks = row.TasksRaw
+	}
+	return t.DB.WithContext(ctx).Exec(
+		`INSERT INTO service_records
+		 (id, order_id, caregiver_id, status, checkin_at, checkin_lat, checkin_lng, checkin_accuracy_m,
+		  checkin_distance_m, fence_checked, checkout_at, tasks, note, handover_note, notify_way,
+		  submitted_at, family_confirmed_at, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, CAST(? AS JSONB), ?, ?, ?, 0, 0, ?, ?, 0)
+		 ON CONFLICT (id) DO UPDATE SET
+		     status = EXCLUDED.status,
+		     checkin_at = EXCLUDED.checkin_at,
+		     checkin_lat = EXCLUDED.checkin_lat,
+		     checkin_lng = EXCLUDED.checkin_lng,
+		     checkin_accuracy_m = EXCLUDED.checkin_accuracy_m,
+		     checkin_distance_m = EXCLUDED.checkin_distance_m,
+		     fence_checked = EXCLUDED.fence_checked,
+		     tasks = EXCLUDED.tasks,
+		     updated_at = EXCLUDED.updated_at`,
+		row.ID, row.OrderID, row.CaregiverID, row.Status, row.CheckinAt, row.CheckinLat, row.CheckinLng,
+		row.CheckinAccuracyM, row.CheckinDistanceM, row.FenceChecked, tasks,
+		row.Note, row.HandoverNote, row.NotifyWay, row.CreatedAt, row.UpdatedAt).Error
+}
+
+func (t *txStore) UpdateServiceRecordTasks(ctx context.Context, recordID string, tasksJSON []byte, note string, nowMs int64) error {
+	tasks := "[]"
+	if len(tasksJSON) > 0 {
+		tasks = string(tasksJSON)
+	}
+	return t.DB.WithContext(ctx).Exec(
+		`UPDATE service_records
+		 SET tasks = CAST(? AS JSONB), note = ?, updated_at = ?
+		 WHERE id = ? AND deleted_at = 0`,
+		tasks, note, nowMs, recordID).Error
+}
+
+func (t *txStore) MarkRecordSubmitted(ctx context.Context, recordID, handoverNote, notifyWay string, nowMs int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE service_records
+		 SET status = 'SUBMITTED', handover_note = ?, notify_way = ?, submitted_at = ?, updated_at = ?
+		 WHERE id = ? AND status = 'CHECKED_IN' AND submitted_at = 0 AND deleted_at = 0`,
+		handoverNote, notifyWay, nowMs, nowMs, recordID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// InsertLocations writes one batch as a single statement; every row was window-checked in the service.
+func (t *txStore) InsertLocations(ctx context.Context, rows []orderapp.LocationInsertRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	sql := new(strings.Builder)
+	sql.WriteString(`INSERT INTO order_locations
+		(id, order_id, record_id, caregiver_id, lat, lng, accuracy_m, recorded_at, received_at, created_at) VALUES `)
+	args := make([]any, 0, len(rows)*10)
+	for i, row := range rows {
+		if i > 0 {
+			sql.WriteString(", ")
+		}
+		sql.WriteString("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+		args = append(args, row.ID, row.OrderID, row.RecordID, row.CaregiverID,
+			row.Lat, row.Lng, row.AccuracyM, row.RecordedAt, row.ReceivedAt, row.CreatedAt)
+	}
+	return t.DB.WithContext(ctx).Exec(sql.String(), args...).Error
 }

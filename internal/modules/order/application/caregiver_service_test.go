@@ -52,7 +52,13 @@ type caregiverStoreFake struct {
 	rejectText  map[string]string
 	accepted    []string
 	listOffersQ []string
-	tasksQ      []string
+	// The A 段 concurrency test cannot reach the two database-level guards (the fake serialises every
+	// method, so the losing accept is always caught by the earlier in-transaction pre-check). These
+	// knobs inject the one row state each guard exists for, so both get their own red proof.
+	acceptAttempts       int  // how often the conditional UPDATE was executed
+	acceptUpdateLoses    bool // the UPDATE matches 0 rows although the in-tx pre-check passed
+	assignmentForeignRow bool // the row read inside the transaction belongs to another caregiver
+	tasksQ               []string
 }
 
 func (f *caregiverStoreFake) find(id string) *AssignmentRow {
@@ -223,13 +229,26 @@ func (f *caregiverStoreFake) GetAssignmentByID(_ context.Context, id string) (*A
 		return nil, nil
 	}
 	cp := *a
+	if f.assignmentForeignRow {
+		cp.CaregiverID = cgOther
+	}
 	return &cp, nil
+}
+
+// ServiceRecord keeps the fake satisfying CaregiverStore for the A 段 read tests; the B 段 fulfilment
+// writes are covered with their own fake in caregiver_fulfillment_test.go.
+func (f *caregiverStoreFake) ServiceRecord(_ context.Context, _ string) (*ServiceRecordRow, error) {
+	return nil, nil
 }
 
 // AcceptAssignment is the conditional UPDATE: one caller can flip OFFERED -> ACCEPTED, the next sees 0 rows.
 func (f *caregiverStoreFake) AcceptAssignment(_ context.Context, id string, nowMs int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.acceptAttempts++
+	if f.acceptUpdateLoses {
+		return false, nil
+	}
 	a := f.find(id)
 	if a == nil || a.Status != "OFFERED" || a.ExpiresAt <= nowMs {
 		return false, nil
@@ -795,4 +814,51 @@ func TestCaregiverTaskDetail(t *testing.T) {
 	// Unknown orders answer 404 as well.
 	_, err = f.svc.TaskDetail(ctx, f.p, "ord-missing")
 	wantAppCode(t, err, errs.CodeNotFound, http.StatusNotFound)
+}
+
+// TestCaregiverAcceptLosesTheConditionalUpdate covers the layer TestCaregiverAcceptConcurrentSingleWinner
+// cannot reach: the fake serialises every method, so the losing goroutine is always stopped by the
+// in-transaction pre-check and never executes the UPDATE. This test puts the transaction in the state the
+// conditional UPDATE exists for — a concurrent accept committed between our SELECT and our UPDATE — and
+// requires the service to refuse anyway.
+func TestCaregiverAcceptLosesTheConditionalUpdate(t *testing.T) {
+	f := newCaregiverSvcFixture(t)
+	ctx := context.Background()
+	f.store.acceptUpdateLoses = true
+
+	_, err := f.svc.AcceptOffer(ctx, f.p, "asg-1", RequestMeta{})
+	wantAppCode(t, err, errs.CodeDispatchOfferExpired, http.StatusConflict)
+	if f.store.acceptAttempts != 1 {
+		t.Fatalf("the guard must be reached, attempts=%d", f.store.acceptAttempts)
+	}
+	if len(f.store.accepted) != 0 {
+		t.Fatalf("a lost UPDATE must not report a win: %v", f.store.accepted)
+	}
+	if f.store.orders["ord-1"].Status != string(domain.StatusAssigned) {
+		t.Fatalf("a lost UPDATE must not advance the order, got %s", f.store.orders["ord-1"].Status)
+	}
+	if len(f.store.logs["ord-1"]) != 0 {
+		t.Fatalf("a lost UPDATE must not write the timeline, got %d rows", len(f.store.logs["ord-1"]))
+	}
+}
+
+// TestCaregiverAcceptRechecksAssignmentOwner covers the in-transaction ownership re-check, which the
+// read-side GetOffer filter otherwise makes unreachable: the invitation row is re-read by id inside the
+// transaction, so it must be re-checked there instead of trusting the earlier filtered read.
+func TestCaregiverAcceptRechecksAssignmentOwner(t *testing.T) {
+	f := newCaregiverSvcFixture(t)
+	ctx := context.Background()
+	f.store.assignmentForeignRow = true
+
+	_, err := f.svc.AcceptOffer(ctx, f.p, "asg-1", RequestMeta{})
+	wantAppCode(t, err, errs.CodeNotFound, http.StatusNotFound)
+	if f.store.acceptAttempts != 0 {
+		t.Fatalf("a foreign invitation must never be flipped, attempts=%d", f.store.acceptAttempts)
+	}
+	if len(f.store.accepted) != 0 || len(f.store.logs["ord-1"]) != 0 {
+		t.Fatalf("a foreign invitation must not be written or logged: %v / %v", f.store.accepted, f.store.logs["ord-1"])
+	}
+	if f.store.orders["ord-1"].Status != string(domain.StatusAssigned) {
+		t.Fatalf("the order must stay with the station, got %s", f.store.orders["ord-1"].Status)
+	}
 }

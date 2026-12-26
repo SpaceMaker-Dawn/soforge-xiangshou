@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -93,12 +94,14 @@ func (r *Repo) Get(ctx context.Context, id string) (*orderapp.OrderRow, error) {
 }
 
 // InsertIncident persists an incident ticket (status OPEN, resolution empty, closed_at 0).
+// sos is written explicitly (000007 column): it is the one-tap emergency marker the caregiver app
+// sends, and the admin path simply persists false.
 func (r *Repo) InsertIncident(ctx context.Context, row *orderapp.IncidentRow) error {
 	return r.DB.WithContext(ctx).Exec(
 		`INSERT INTO incidents
-		 (id, order_id, reporter_id, type, severity, description, status, resolution, closed_at, created_at, updated_at, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, 0)`,
-		row.ID, row.OrderID, row.ReporterID, row.Type, row.Severity, row.Description, row.Status,
+		 (id, order_id, reporter_id, type, severity, description, sos, status, resolution, closed_at, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, 0)`,
+		row.ID, row.OrderID, row.ReporterID, row.Type, row.Severity, row.Description, row.Sos, row.Status,
 		row.CreatedAt, row.UpdatedAt).Error
 }
 
@@ -482,4 +485,84 @@ func (r *Repo) GetCaregiverOrder(ctx context.Context, orderID, caregiverID strin
 		return nil, nil
 	}
 	return &rows[0], nil
+}
+
+// --- fulfilment reads (docs/数据库设计.md §3.6) ---
+
+const serviceRecordColumns = `
+	id, order_id, caregiver_id, status, checkin_at, checkout_at,
+	checkin_lat, checkin_lng, checkin_accuracy_m, checkin_distance_m, fence_checked,
+	tasks::text AS tasks_raw, note, handover_note, notify_way,
+	submitted_at, family_confirmed_at, created_at, updated_at`
+
+func (r *Repo) ServiceRecord(ctx context.Context, orderID string) (*orderapp.ServiceRecordRow, error) {
+	if orderID == "" {
+		return nil, nil
+	}
+	rows := make([]orderapp.ServiceRecordRow, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		"SELECT "+serviceRecordColumns+" FROM service_records WHERE order_id = ? AND deleted_at = 0 LIMIT 1",
+		orderID).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// FenceCentre resolves the check-in geofence centre from hospital master data. orders.hospital_name is
+// free text, so the pair (county, name) must match an active row; no match (or a 0/0 coordinate) means
+// the fence cannot be verified and the caller records fence_checked=false.
+func (r *Repo) FenceCentre(ctx context.Context, countyID, hospitalName string) (*orderapp.FenceCentreRow, error) {
+	countyID = strings.TrimSpace(countyID)
+	hospitalName = strings.TrimSpace(hospitalName)
+	if countyID == "" || hospitalName == "" {
+		return nil, nil
+	}
+	rows := make([]orderapp.FenceCentreRow, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		`SELECT id, name, location_lat AS lat, location_lng AS lng
+		 FROM hospitals
+		 WHERE county_id = ? AND name = ? AND status = 'ACTIVE' AND deleted_at = 0
+		 LIMIT 1`, countyID, hospitalName).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// TaskTemplate returns the SKU checklist template as stored JSON (array of titles or of objects).
+func (r *Repo) TaskTemplate(ctx context.Context, skuCode string) (string, error) {
+	skuCode = strings.TrimSpace(skuCode)
+	if skuCode == "" {
+		return "", nil
+	}
+	rows := make([]struct {
+		Template string `gorm:"column:template"`
+	}, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		`SELECT COALESCE(task_template::text, '[]') AS template
+		 FROM service_skus WHERE code = ? AND deleted_at = 0 LIMIT 1`, skuCode).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return rows[0].Template, nil
+}
+
+// CaregiverOnOrder reports the live ACCEPTED assignment; fulfilment writes refuse without it, while the
+// task read surface also shows OFFERED invitations. The status list is a literal, never caller input.
+func (r *Repo) CaregiverOnOrder(ctx context.Context, orderID, caregiverID string) (bool, error) {
+	if orderID == "" || caregiverID == "" {
+		return false, nil
+	}
+	rows := make([]struct {
+		Found int `gorm:"column:found"`
+	}, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		`SELECT 1 AS found FROM order_assignments
+		 WHERE order_id = ? AND caregiver_id = ? AND status = 'ACCEPTED' LIMIT 1`,
+		orderID, caregiverID).Scan(&rows).Error
+	if err != nil {
+		return false, err
+	}
+	return len(rows) > 0, nil
 }

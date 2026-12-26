@@ -205,7 +205,9 @@ func mapOffer(row OfferRow, now int64) OfferDTO {
 	}
 }
 
-func (s *CaregiverService) mapTask(row CustomerOrderRow, logs []StatusLogRow, now int64) CaregiverTaskDTO {
+// mapTask renders one caregiver task. rec is the fulfilment record (nil before check-in): it supplies
+// the checklist state, notes and handover flags that slice A returned as empty values.
+func (s *CaregiverService) mapTask(row CustomerOrderRow, logs []StatusLogRow, rec *ServiceRecordRow, now int64) CaregiverTaskDTO {
 	snap := decodePatientSnapshot(row.PatientSnapshot)
 	patientName := strings.TrimSpace(snap.Name)
 	if patientName == "" {
@@ -239,12 +241,28 @@ func (s *CaregiverService) mapTask(row CustomerOrderRow, logs []StatusLogRow, no
 		ScheduledStartAt: row.ScheduledStartAt, ScheduledEndAt: row.ScheduledEndAt,
 		Status: row.Status, StatusLabel: statusLabel(row.Status),
 		PayCents: payCentsOf(row.ServiceCents, row.TotalCents), OrderPaidCents: row.PaidCents, PlatformFeeCents: 0,
-		Tasks: []CaregiverTaskItemDTO{}, Photos: []ServicePhoto{},
-		Note: "", NotifyWay: "", HandoverNote: "", SignedAtLabel: "", HandoverSubmitted: false,
+		Tasks: mapTaskItems(rec), Photos: []ServicePhoto{},
 		History:          isTerminalStatus(row.Status),
 		SettlementStatus: "",
 		Timeline:         buildOrderTimeline(logs),
 		DistanceM:        0,
+	}
+	if rec != nil {
+		dto.Note = rec.Note
+		dto.HandoverNote = rec.HandoverNote
+		dto.NotifyWay = rec.NotifyWay
+		dto.HandoverSubmitted = rec.SubmittedAt > 0
+		if rec.FamilyConfirmedAt > 0 {
+			dto.SignedAtLabel = time.UnixMilli(rec.FamilyConfirmedAt).In(cstZone).Format("MM-DD 15:04")
+		}
+		// 0 keeps the documented "服务端未计算" meaning: an unchecked fence never reports a distance.
+		if rec.FenceChecked {
+			dto.DistanceM = rec.CheckinDistanceM
+		}
+		if rec.CheckinAt > 0 {
+			at, dist := rec.CheckinAt, rec.CheckinDistanceM
+			dto.CheckinAt, dto.CheckinDistanceM = &at, &dist
+		}
 	}
 	if strings.TrimSpace(dto.FamilyLine) == "家属" {
 		dto.FamilyLine = "家属"
@@ -494,7 +512,11 @@ func (s *CaregiverService) ListTasks(ctx context.Context, p httptransport.Princi
 		if err != nil {
 			return nil, err
 		}
-		out.Items = append(out.Items, s.mapTask(row, logs, now))
+		rec, err := s.store.ServiceRecord(ctx, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Items = append(out.Items, s.mapTask(row, logs, rec, now))
 	}
 	return out, nil
 }
@@ -511,7 +533,11 @@ func (s *CaregiverService) taskDetail(ctx context.Context, cgID, orderID string,
 	if err != nil {
 		return nil, err
 	}
-	dto := s.mapTask(*row, logs, now)
+	rec, err := s.store.ServiceRecord(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	dto := s.mapTask(*row, logs, rec, now)
 	return &dto, nil
 }
 
@@ -522,4 +548,23 @@ func (s *CaregiverService) TaskDetail(ctx context.Context, p httptransport.Princ
 		return nil, err
 	}
 	return s.taskDetail(ctx, cgID, strings.TrimSpace(orderID), clock.NowMillis())
+}
+
+// mapTaskItems converts the stored service_records.tasks snapshot into the client payload.
+// doneAtLabel is the server-side 东八区 clock rendering of doneAt (the client has no formatter).
+func mapTaskItems(rec *ServiceRecordRow) []CaregiverTaskItemDTO {
+	if rec == nil {
+		return []CaregiverTaskItemDTO{}
+	}
+	items := decodeTasks(rec.TasksRaw)
+	out := make([]CaregiverTaskItemDTO, 0, len(items))
+	for _, it := range items {
+		dto := CaregiverTaskItemDTO{ID: it.ID, Title: it.Title, Hint: it.Hint, Done: it.Done}
+		if it.Done && it.DoneAt > 0 {
+			label := time.UnixMilli(it.DoneAt).In(cstZone).Format("15:04")
+			dto.DoneAtLabel = &label
+		}
+		out = append(out, dto)
+	}
+	return out
 }

@@ -146,7 +146,10 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	)
 	orderCustomerHandler := orderhttp.NewCustomerHandler(orderCustomerSvc)
 	orderCaregiverSvc := orderapp.NewCaregiverService(orderRepo, orderTx, &caregiverCheckerAdapter{svc: eligibilitySvc}, security)
-	orderCaregiverHandler := orderhttp.NewCaregiverHandler(orderCaregiverSvc)
+	orderCaregiverFulfilSvc := orderapp.NewCaregiverFulfillment(
+		orderCaregiverSvc, orderRepo, orderRepo, orderRepo, orderTx, orderIncidentSvc, &orderAuditAdapter{svc: auditSvc},
+	)
+	orderCaregiverHandler := orderhttp.NewCaregiverHandler(orderCaregiverSvc, orderCaregiverFulfilSvc)
 	healthHandler := &healthhttp.Handler{
 		DB: db, RDB: rdb,
 		RustFS: healthhttp.RustFSConfig{
@@ -203,6 +206,7 @@ func buildEngine(
 	caregiver.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
 	caregiverHandler.RegisterCaregiverSelf(caregiver)
 	orderCaregiverHandler.RegisterProtected(caregiver)
+	orderCaregiverHandler.RegisterFulfillment(caregiver)
 
 	admin := v1.Group("/admin")
 	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))

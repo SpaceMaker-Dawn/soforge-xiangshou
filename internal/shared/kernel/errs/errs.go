@@ -38,6 +38,7 @@ const (
 	CodeOrderQuoteExpired    = 42003
 	CodeCaregiverNotEligible = 43001
 	CodeDispatchOfferExpired = 43002
+	CodeCheckinOutOfGeofence = 43010
 )
 
 type AppError struct {

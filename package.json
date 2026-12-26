@@ -17,7 +17,11 @@
     "dev:admin": "npm run dev -w @guard-care/admin-web",
     "dev:website": "npm run dev -w @guard-care/website",
     "test:rules": "npm run test -w @guard-care/domain-rules",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate:status": "go run ./cmd/migrate status",
+    "db:migrate:up": "go run ./cmd/migrate up",
+    "db:migrate:down": "go run ./cmd/migrate down 1",
+    "db:migrate:baseline": "go run ./cmd/migrate baseline"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -105,13 +105,13 @@
 | GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区；`/app/me` 需 Bearer access（`aud=app`、Casbin `role:customer`），当前返回 `{ id, name, phoneMasked, emailMasked, relationLabel, cityLine, countyId, countyName, defaultHospitalName, avatarText }` | P1 |
 | GET | `/api/v1/caregiver/me/eligibility` | 是否可接单、缺哪些资质、保险是否有效 | P1 |
 
-**客户端已调用/已定义但后端尚未实现（2026-12-26 登记，待补全；现状与排期见《接口覆盖与补全计划.md》）**
+**客户端已调用/已定义但后端尚未实现（2026-12-26 登记，待补全；现状与排期见《接口覆盖与补全计划.md》。2026-12-26 接单端 A/B 段后，下表三行 `caregiver/auth/{sms/send,sms/verify,refresh}` 已落码、状态列已按现盘改写，其余行仍未实现或路径待定稿）**
 
 | 方法 | 路径 | 说明 | 后端状态 |
 |---|---|---|---|
-| POST | `/api/v1/caregiver/auth/sms/send` | 接单端发送短信验证码（`CaregiverApi.sendSmsCode` 已调用） | 未实现 |
-| POST | `/api/v1/caregiver/auth/sms/verify` | 接单端短信验证码登录（`CaregiverApi.verifySms` 已调用） | 未实现 |
-| POST | `/api/v1/caregiver/auth/refresh` | 接单端刷新 token（`CaregiverApi.refresh` 已调用；`aud=caregiver` 口径待定稿） | 未实现 |
+| POST | `/api/v1/caregiver/auth/sms/send` | 接单端发送短信验证码（`CaregiverApi.sendSmsCode` 已调用） | **已实现**（2026-12-26 接单端 A 段落码，口径见 §2.6） |
+| POST | `/api/v1/caregiver/auth/sms/verify` | 接单端短信验证码登录（`CaregiverApi.verifySms` 已调用） | **已实现**（同上；无接单档案走 `20001`/401） |
+| POST | `/api/v1/caregiver/auth/refresh` | 接单端刷新 token（`CaregiverApi.refresh` 已调用；本端会话口径已随 A 段落码定为陪护员主体，见 §2.6「A 段已落码端点」） | **已实现**（2026-12-26 接单端 A 段落码） |
 | POST | `/api/v1/caregiver/auth/password/login`（拟用路径，待定稿） | 接单端密码登录（远程当前返回 `50100`） | 未实现 |
 | POST | `/api/v1/caregiver/auth/activate`（拟用路径，待定稿） | 接单端激活账号（远程当前返回 `50100`） | 未实现 |
 | POST | `/api/v1/caregiver/auth/password/reset`（拟用路径，待定稿） | 接单端找回密码（远程当前返回 `50100`） | 未实现 |
@@ -166,7 +166,7 @@
 }
 ```
 
-- 报价口径（`POST /api/v1/app/quotes` 与 `/mini/quotes` 共用）：SKU code trim 后大写归一；`quantity` 默认 1、范围 1–10；`scheduledStartAt` 必填 >0；价目未发布 `40400`。`lines` 构成：`BASE`（`{SkuName} × {quantity}{unit}`，单位缺省「次」，金额 = 单价 × 数量）、`HOLIDAY`（`isHoliday=true`，基础价 +30%，按 `(base*bps+5000)/10000` 分位取整，如 12800→3840）、`NIGHT_EMERGENCY`（`isNightEmergency=true`，基础价 +50%，暂定费率，与 HOLIDAY 可叠加）、`TRANSPORT`（`transportFeeCents>0`，标签「车费代收」，原额计入）；`quoteId` 为无状态 ULID，`expiresAt = 报价时刻 + 15 分钟`；响应含 `countyId`、`skuCode`、`lines`、`totalCents`、`quoteId`、`expiresAt`。已实现（2026-12-26）。
+- 报价口径（`POST /api/v1/app/quotes` 与 `/mini/quotes` 共用）：SKU code trim 后大写归一；`quantity` 默认 1、范围 1–10；`scheduledStartAt` 必填 >0；价目未发布 `40400`。`lines` 构成：`BASE`（`{SkuName} × {quantity}{unit}`，单位缺省「次」，金额 = 单价 × 数量）、`HOLIDAY`（`isHoliday=true`，基础价 +30%，按 `(base*bps+5000)/10000` 分位取整，如 12800→3840）、`NIGHT_EMERGENCY`（`isNightEmergency=true`，基础价 +50%，费率已由用户于 2026-12-26 认可为正式口径，与 HOLIDAY 可叠加）、`TRANSPORT`（`transportFeeCents>0`，标签「车费代收」，原额计入）；`quoteId` 为无状态 ULID，`expiresAt = 报价时刻 + 15 分钟`；响应含 `countyId`、`skuCode`、`lines`、`totalCents`、`quoteId`、`expiresAt`。已实现（2026-12-26）。
 
 ### 2.3 患者与同意（小程序 / App）
 
@@ -315,11 +315,11 @@
 | POST | `/api/v1/caregiver/offers/:id/reject` | 拒单（`reason`） |
 | GET | `/api/v1/caregiver/orders?status=` | 我的任务（进行中/历史） |
 | GET | `/api/v1/caregiver/orders/:id` | 任务详情（接单后才返回完整地址/联系人） |
-| POST | `/api/v1/caregiver/orders/:id/checkin` | 到达签到（`lat`, `lng`, `accuracyM`, `photoFileId?`）；服务端校验 500m 围栏 + 状态 |
-| POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | 更新任务清单项（完成/备注/照片） |
-| POST | `/api/v1/caregiver/orders/:id/records` | 提交服务记录与交接单（`Idempotency-Key`） |
-| POST | `/api/v1/caregiver/orders/:id/incidents` | 异常上报/SOS（类型、描述、照片） |
-| POST | `/api/v1/caregiver/orders/:id/locations` | 批量位置点（`points:[{lat,lng,atMs,accuracyM}]`；仅 `IN_SERVICE` 等允许状态） |
+| POST | `/api/v1/caregiver/orders/:id/checkin` | 到达签到（`lat`, `lng`, `accuracyM`, `photoFileId?`）；服务端校验 500m 围栏 + 状态（**已实现**，2026-12-26 B 段，口径见下方「B 段已落码端点」） |
+| POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | 更新任务清单项（完成/备注/照片）（**已实现**，2026-12-26 B 段；服务备注并入本端点，照片待 C 段 `files`） |
+| POST | `/api/v1/caregiver/orders/:id/records` | 提交服务记录与交接单（**已实现**，2026-12-26 B 段；`Idempotency-Key` 必填，复用委托人端同一幂等实现） |
+| POST | `/api/v1/caregiver/orders/:id/incidents` | 异常上报/SOS（类型、描述、照片）（**已实现**，2026-12-26 B 段；复用后台 `ORDER_INCIDENT` 同一生产者，照片待 C 段） |
+| POST | `/api/v1/caregiver/orders/:id/locations` | 批量位置点（`points:[{lat,lng,atMs,accuracyM}]`）（**已实现**，2026-12-26 B 段；采集窗口与保留期由服务端硬校验） |
 | POST | `/api/v1/caregiver/files/presign` | 申请 RustFS 预签名上传（`purpose`, `contentType`, `sizeBytes`）→ `uploadUrl`, `fileId`, `objectKey` |
 | POST | `/api/v1/caregiver/files/complete` | 确认上传完成（`fileId`, `sizeBytes`） |
 | GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED） |
@@ -328,7 +328,7 @@
 
 **A 段已落码端点（2026-12-26 实施：认证 + 资格 + 邀约 + 任务读取，共 9 个）**
 
-> 范围＝下表 9 行，与 `packages/android/data/src/main/kotlin/com/guardcare/data/remote/RemoteApis.kt:147-204` 的 `CaregiverApi` 声明逐一对应；`checkin` / `tasks/:taskId` / `records` / `incidents` / `locations` / `earnings` / `credentials` / `files/*` 仍为待实施（B 段），其表结构与字段口径未定稿，见《接口覆盖与补全计划.md》§5.0 PRE-5/PRE-6。
+> 范围＝下表 9 行，与 `packages/android/data/src/main/kotlin/com/guardcare/data/remote/RemoteApis.kt:147-204` 的 `CaregiverApi` 声明逐一对应。履约写面 5 个端点（`checkin` / `tasks/:taskId` / `records` / `incidents` / `locations`）已于同日 B 段落码，口径见下方「B 段已落码端点」；`earnings` / `credentials` / `files/*`（presign/complete）仍为待实施（C 段），见《接口覆盖与补全计划.md》§5.0 PRE-5。
 
 | 方法 | 路径 | 请求 | 成功响应 `body` | 失败码（HTTP） |
 |---|---|---|---|---|
@@ -378,8 +378,8 @@
 **`Offer` / `CaregiverTask` 字段口径**
 
 - `Offer.id` ＝ `order_assignments.id`（邀约 ID，非订单 ID）；`expiresAtMs` ＝ `order_assignments.expires_at`（后台派单写入，TTL 90 秒）；`orderPaidCents` ＝ `orders.paid_cents`。
-- `payCents` ＝ 服务金额快照（`order_items.amount_cents` 合计，无明细行时回退 `orders.total_cents`）。**平台分成比例无权威源**（`config/config.yaml` 无对应键，「平台抽成 10%–50%」仅见《竞品与市场格局.md:30》），故 A 段 `platformFeeCents` 恒为 `0`、`payNote` 固定「以结算单为准」；陪护员到手金额属结算模块口径，待结算切片定稿（列为待裁决项，不在 A 段自行取比例）。
-- `distanceKm` ＝ `0`、`CaregiverTask.distanceM` ＝ `0`：`hospitals`/坐标与距离计算尚未落库。约定 **0＝服务端未计算**，客户端须按 0 隐藏距离文案（不得渲染成「0.0km／就在附近」）。
+- `payCents` ＝ 服务金额快照（`order_items.amount_cents` 合计，无明细行时回退 `orders.total_cents`）。**平台分成比例无权威源**（`config/config.yaml` 无对应键，「平台抽成 10%–50%」仅见《竞品与市场格局.md:30》），故 `platformFeeCents` **长期恒为 `0`**（2026-12-26 用户裁决）、`payNote` 固定「以结算单为准」：接单端不声称到手金额，到手口径属结算模块，待结算切片定稿后一并改写本节，不在派单/履约切片自行取比例。
+- `distanceKm` ＝ `0`（邀约列表仍无距离数据源）；`CaregiverTask.distanceM` 自 B 段起为签到时服务端算得的米数，**围栏不可校验时返回 `0`**。约定 **0＝服务端未计算**，客户端须按 0 隐藏距离文案（不得渲染成「0.0km／就在附近」）。`hospitals.lat/lng` 已随 000008 建列，但录入面（后台/迁移脚本）未建，现网坐标为空。
 - `categoryFilter` ＝ `orders.category` 原值（供客户端筛选）；`categoryLabel`/`timeLabel`/`statusLabel` 为服务端中文文案，复用委托人端同一格式化实现（东八区）。
 - `durationHours` ＝ `(scheduled_end_at - scheduled_start_at)` 换算小时（不足 1 小时向上取整）；`requiresCareAide` ＝ `service_skus.requires_care_aide`。
 - `CaregiverTask.timeline` ＝ 该订单 `order_status_logs`（与 `/app` 详情同源）；`tasks[]`/`photos[]`/`handoverNote`/`signedAtLabel`/`handoverSubmitted`/`checkinAt` 属履约面（B 段），A 段返回空值与 `false`；`settlementStatus` 返回 `""`（结算表未建，客户端默认 `"ACCRUED"` 属占位）；`notifyWay` 返回 `""`（客户端默认「已电话汇报」属占位，服务端不代为断言）。
@@ -388,6 +388,52 @@
 - `Offer.tags` 恒为 `[]`（空数组而非 null）；`urgentTag` 无数据源即不返回该键（`orders` 无加急/标签列，仓内无标签体系，不为其建第二套）。客户端 `Offer` 模型默认值已是 `emptyList()` / `null`（`packages/android/data/src/main/kotlin/com/guardcare/data/model/Models.kt:338-339`），故不返回即为「无标签」，不存在假报。
 - `CaregiverTask.history` ＝ 订单已进入终态的只读归档标记，取值口径复用委托人端同一判定 `isTerminalStatus`（`COMPLETED`/`CANCELLED`/`REFUNDED`，`internal/modules/order/application/customer_service.go`），接单端不另立词表。
 - 「可执行邀约」的过滤只有一处生效点：`Repo.ListOffers` 的 SQL WHERE（`oa.caregiver_id = :me AND oa.status = 'OFFERED' AND oa.expires_at > now AND o.status = 'ASSIGNED'`，见 `internal/modules/order/infrastructure/repo.go`）；服务层不再重复判断状态/过期，避免同一谓词出现第二份、且第二份不可测。
+
+**B 段已落码端点（2026-12-26 实施：履约写面，共 5 个）**
+
+> 落点：路由注册 `internal/modules/order/interfaces/caregiver_handler.go:116-120`（`RegisterFulfillment`），挂载点 `internal/bootstrap/app.go:209`（与 A 段同一 `/api/v1/caregiver` 分组、同一 `Auth(aud=caregiver) → Casbin` 链）；服务层 `internal/modules/order/application/caregiver_fulfillment.go`；存储层 `internal/modules/order/infrastructure/{repo,tx}.go`；表结构见《数据库设计》§3.6（迁移 `000007_caregiver_fulfillment`、`000008_hospital_service_locations`）。五个端点都先过同一归属校验（`mustOwnOrder`：`GetCaregiverOrder` 读面 + `order_assignments.status='ACCEPTED'`），不通过一律 `40400`(404)。
+
+| 方法 | 路径 | 请求 | 成功响应 `body` | 失败码（HTTP） |
+|---|---|---|---|---|
+| POST | `/api/v1/caregiver/orders/:id/checkin` | `{lat, lng, accuracyM?, distanceM?, photoFileId?}`（`distanceM` 只登记不判定） | 签到后的 `CaregiverTask`（含服务端写入的 `tasks[]` 快照） | `42200`(422) 无坐标/坐标非法（`0/0` 视为无坐标）；`40400`(404) 订单不属于你；`42001`(422) 状态不允许签到或已签到；`43010`(422) 超出 500m 围栏 |
+| POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | `{done, note?, photoFileId?}` | 刷新后的 `CaregiverTask` | `42200`(422) `taskId` 不存在／备注超 500 字／带照片；`40400`(404)；`42001`(422) 未签到或已离开 `IN_SERVICE` |
+| POST | `/api/v1/caregiver/orders/:id/records` | `{note, notifyWay?}` + 必填 `Idempotency-Key` | 交接后的 `CaregiverTask`（`handoverSubmitted=true`） | `42200`(422) 缺幂等键／备注少于 5 字／汇报方式超 32 字；`40400`(404)；`40900`(409) 同键不同内容或请求处理中；`42001`(422) 未签到／订单不在 `IN_SERVICE`／交接单已提交 |
+| POST | `/api/v1/caregiver/orders/:id/incidents` | `{type, level, description, sos?}` | `IncidentTicket`（`{id, orderId, orderNo, type, level, description, frozenCents, createdAt}`） | `42200`(422) 类型/级别必填、描述 5–1000 字（同后台 `incidents` 校验）；`40400`(404) 订单不属于你 |
+| POST | `/api/v1/caregiver/orders/:id/locations` | `{points:[{lat, lng, atMs, accuracyM?}]}`（1–200 点） | `{message:"已记录 N 个定位点"}` | `42200`(422) 空批次／超 200 点／坐标非法／点位不在采集窗口；`40400`(404)；`42001`(422) 尚未签到（无窗口） |
+
+**签到围栏（服务端计算，不信客户端上报值）**
+
+- 圆心＝`hospitals` 中 `county_id` 与订单 `hospital_name` 同县同名、`status='ACTIVE' AND deleted_at=0` 的那条记录的坐标；无匹配行或坐标为 `0/0`（未录入）时判为「围栏不可校验」。
+- 距离＝haversine 大圆距离（`internal/shared/kernel/geo/geo.go`，取 IUGG 平均半径 `MeanEarthRadiusMeters = 6371008.8`，四舍五入到整米）。`distanceM > 500` 即 `43010`，边界 500m 内算通过；阈值是文档常量 `domain.CheckinRadiusMeters`，不新增配置键。
+- `CheckinInput.distanceM` 只写入审计的 `clientDistanceM` 用于事后发现设备偏差，绝不参与判定；`service_records.checkin_distance_m` 存服务端算得的值。
+- 围栏不可校验时签到照常成功，但 `fence_checked=false`、`checkin_distance_m=0`，时间线原因写「服务地点坐标未录入，围栏未校验」——`0` 恒表示「服务端未计算」，不得渲染成「0 米／就在附近」。医院坐标的录入面尚未建设（《接口覆盖与补全计划.md》PRE-16），因此现网签到多数落在该分支。
+- 状态路径：`ACCEPTED → EN_ROUTE → IN_SERVICE` 在同一事务内走完（接单端无独立「出发」端点，`design/caregiver/index.html:648` 允许从「已接单」直接签到），每跳写一条 `order_status_logs`（`operator_type=CAREGIVER`、`channel=caregiver`）；`EN_ROUTE` 状态签到只写一跳。迁移只走《守伴-项目架构文档》§5.2 既有白名单边，状态机本身未加宽。
+- 拒绝路径不落任何写：`43010`/`42001`/`40400` 之外不产生 `service_records`、不写时间线、不写审计。审计 `ORDER_CHECKIN` 记 `distanceM`、`clientDistanceM`、`limitM`、`fenceChecked`、`fenceCentre`、`accuracyM`，**不记经纬度**。
+
+**任务清单与服务备注（PRE-4 定稿）**
+
+- `service_records.tasks` 是 JSONB 数组，元素 `{id,title,hint,done,doneAt}`；`id` 由服务端按模板顺序生成为 `t1..tN`，签到时从 `service_skus.task_template` 实例化（兼容字符串数组与 `{title,hint}` 对象数组两种既有目录形制）。
+- `doneAt` 只由服务端写（`shared/kernel/clock`），重复勾选保留首次时间，取消勾选清空；未知 `taskId` 返回 `42200` 且不写快照。仅 `IN_SERVICE` 可写，交接单提交后即只读。
+- 「任务备注」不再有独立端点：`note` 并入本端点（客户端 `TaskItemUpdateRequest` 只有 `done/note/photoFileId` 三字段），非空 `note` 覆盖服务备注，缺省不覆盖。
+- `photoFileId` 非空一律 `42200`（文案「照片上传将在文件切片开放」）：`files` 表与 presign 属 C 段，静默丢弃会让客户端以为已上传。
+
+**交接单幂等（复用同一实现）**
+
+- 服务端把原始请求体 SHA-256 作为 `requestHash`，与委托人端共用同一个 `withIdempotency`（`internal/modules/order/application/customer_service.go`）与同一张 `idempotency_keys` 表，键空间＝`(actor_type='CAREGIVER', actor_id=caregivers.id, route, idem_key)`，不建第二套语义。
+- 同键同内容 → 重放首次落库的响应体（HTTP 200、字段集与取值一致）；**不保证逐字节同序**：`idempotency_keys.response_body` 是 JSONB，PostgreSQL 会归一化键序，2026-12-26 真实链路实测两次读数字段集相同而键序不同（原句「实测逐字节相等」是本轮落码前写下的断言，按实测更正）；客户端须按字段解析，不得比对原文。同键不同内容 → `40900`；首次请求仍在处理中 → `40900`「请求正在处理中，请稍后重试」；业务失败 → 删除占位行以便重试。
+- 交接单提交把 `service_records` 冻结（`status='SUBMITTED'`、`submitted_at`）并把订单 `IN_SERVICE → PENDING_CONFIRM`，与委托人端 `POST /api/v1/app/orders/:id/confirm` 首尾相接；重复提交（新键）被 `status='CHECKED_IN' AND submitted_at=0` 条件更新收敛为一次成功，其余 `42001`。
+
+**异常上报与定位采集**
+
+- `incidents` 不新建实现：接单端只补归属校验，其余走后台 `POST /admin/orders/:id/incidents` 同一生产者（`IncidentService.report`），因此同一校验、同一 `incidents` 行、同一 `ORDER_INCIDENT` 审计、同一 `frozenCents = totalCents*3/4` 暂估口径；`actor_type=CAREGIVER`、`channel=caregiver` 是唯一差异。`sos` 写 `incidents.sos` 列并进审计 detail（000007 新增列）。按 PRE-7 只落「记录 + 冻结标记」，不触碰结算表（结算未建）。上报不改变订单状态。
+- 定位窗口由服务端从履约记录推导：下界＝签到时刻（含 2 分钟设备时钟容差）与「现在 − 90 天」取较大者，上界＝交接单提交时刻，未提交则为「现在 + 2 分钟」。窗口外的点位整批拒绝（`42200`，字段名形如 `points[1].recordedAt`）且**不入库**；`recorded_at` 存客户端采样时刻，`received_at` 由服务端盖。
+- 90 天保留期与《数据库设计》§5 一致：入口即拒早于 `now-90d` 的采样点，避免清理任务再解释边界。单批上限 200 点（`domain.MaxLocationBatch`）。
+
+**`CaregiverTask` 履约字段（B 段起生效）**
+
+- `tasks[]`、`note`、`handoverNote`、`notifyWay`、`handoverSubmitted`、`checkinAt`、`checkinDistanceM`、`distanceM` 自签到起由 `service_records` 真实供给；未签到时保持 A 段空值口径（`tasks=[]`、`handoverSubmitted=false`）。
+- `tasks[].doneAtLabel` 是服务端东八区 `HH:mm` 文案（客户端无格式化器），与 `timeline` 同源。
+- `platformFeeCents` 仍恒为 `0`（裁决①）：仓内无平台抽成权威源，接单端不声称到手金额，定稿归结算切片。
 
 **签到失败示例（超围栏）**
 
@@ -399,7 +445,7 @@
 }
 ```
 
-> `43010`（`CHECKIN_OUT_OF_GEOFENCE`）已登记在《工程规范与约定》§3.3 与 `@guard-care/contracts`。
+> `43010`（`CHECKIN_OUT_OF_GEOFENCE`）登记面已闭合：《工程规范与约定》§3.3:168、`@guard-care/contracts`（`ERROR_CODES.CHECKIN_OUT_OF_GEOFENCE` 与 `ERROR_MESSAGES` 文案）、Android `packages/android/core/.../ErrorCodes.kt:21,41`，服务端常量 `errs.CodeCheckinOutOfGeofence`（`internal/shared/kernel/errs/errs.go:41`）与拒绝逻辑于 2026-12-26 B 段落码（原句在落码前只有前半句成立，见台账 PRE-14）。
 
 ### 2.7 运营后台：陪护员、合作方、合规、结算
 

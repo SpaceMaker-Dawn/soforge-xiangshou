@@ -109,6 +109,8 @@ type IncidentInput struct {
 	Type        string `json:"type"`
 	Level       string `json:"level"`
 	Description string `json:"description"`
+	// Sos marks the one-tap emergency report from the caregiver app (Android IncidentRequest.sos).
+	Sos bool `json:"sos"`
 }
 
 type IncidentTicket struct {

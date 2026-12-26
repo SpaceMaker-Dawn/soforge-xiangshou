@@ -189,8 +189,11 @@ func normalizeReviewInput(in ReviewInput) (ReviewInput, error) {
 }
 
 // withIdempotency reserves a key, runs fn once and replays the stored response for identical retries.
-func (s *CustomerService) withIdempotency(
-	ctx context.Context, actorID, route, key, reqHash string,
+// withIdempotency is the single Idempotency-Key implementation for every write surface (docs/API契约
+// 与接口清单.md §3): reserve, run once, replay the stored JSON body, 40900 on a different hash.
+// actorType keeps the customer and caregiver namespaces apart in idempotency_keys (CHECK allows both).
+func withIdempotency(
+	ctx context.Context, store IdempotencyStore, actorType, actorID, route, key, reqHash string,
 	fn func() (any, error),
 ) (json.RawMessage, error) {
 	key = strings.TrimSpace(key)
@@ -201,7 +204,7 @@ func (s *CustomerService) withIdempotency(
 		return nil, validationField("Idempotency-Key 过长", "Idempotency-Key", "too long")
 	}
 	now := clock.NowMillis()
-	existing, err := s.store.FindIdempotency(ctx, string(actor.TypeCustomer), actorID, route, key)
+	existing, err := store.FindIdempotency(ctx, actorType, actorID, route, key)
 	if err != nil {
 		return nil, err
 	}
@@ -209,15 +212,15 @@ func (s *CustomerService) withIdempotency(
 		return replayIdempotency(existing, reqHash)
 	}
 	if existing != nil {
-		_ = s.store.DeleteIdempotency(ctx, existing.ID)
+		_ = store.DeleteIdempotency(ctx, existing.ID)
 	}
 	rec := &IdempotencyRecord{
-		ID: id.New(), ActorType: string(actor.TypeCustomer), ActorID: actorID, Route: route,
+		ID: id.New(), ActorType: actorType, ActorID: actorID, Route: route,
 		IdemKey: key, RequestHash: reqHash, ResponseStatus: 0, ResponseBody: []byte("{}"),
 		CreatedAt: now, ExpiresAt: now + idempotencyTTLMs,
 	}
-	if err := s.store.InsertIdempotency(ctx, rec); err != nil {
-		cur, ferr := s.store.FindIdempotency(ctx, string(actor.TypeCustomer), actorID, route, key)
+	if err := store.InsertIdempotency(ctx, rec); err != nil {
+		cur, ferr := store.FindIdempotency(ctx, actorType, actorID, route, key)
 		if ferr == nil && cur != nil {
 			return replayIdempotency(cur, reqHash)
 		}
@@ -225,15 +228,15 @@ func (s *CustomerService) withIdempotency(
 	}
 	payload, err := fn()
 	if err != nil {
-		_ = s.store.DeleteIdempotency(ctx, rec.ID)
+		_ = store.DeleteIdempotency(ctx, rec.ID)
 		return nil, err
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
-		_ = s.store.DeleteIdempotency(ctx, rec.ID)
+		_ = store.DeleteIdempotency(ctx, rec.ID)
 		return nil, err
 	}
-	if err := s.store.UpdateIdempotencyResponse(ctx, rec.ID, http.StatusOK, data); err != nil {
+	if err := store.UpdateIdempotencyResponse(ctx, rec.ID, http.StatusOK, data); err != nil {
 		return nil, err
 	}
 	return json.RawMessage(data), nil
@@ -275,7 +278,7 @@ func (s *CustomerService) CreateOrder(
 	in CreateCustomerOrderInput, meta RequestMeta,
 ) (json.RawMessage, error) {
 	route := "POST /api/v1/app/orders"
-	return s.withIdempotency(ctx, p.UserID, route, idemKey, reqHash, func() (any, error) {
+	return withIdempotency(ctx, s.store, string(actor.TypeCustomer), p.UserID, route, idemKey, reqHash, func() (any, error) {
 		norm, err := normalizeCreateOrderInput(in, s.consentVersion, s.contractVersion)
 		if err != nil {
 			return nil, err
@@ -454,7 +457,7 @@ func (s *CustomerService) ConfirmOrder(
 ) (json.RawMessage, error) {
 	orderID = strings.TrimSpace(orderID)
 	route := "POST /api/v1/app/orders/" + orderID + "/confirm"
-	return s.withIdempotency(ctx, p.UserID, route, idemKey, reqHash, func() (any, error) {
+	return withIdempotency(ctx, s.store, string(actor.TypeCustomer), p.UserID, route, idemKey, reqHash, func() (any, error) {
 		customer, err := s.findCustomer(ctx, p.UserID)
 		if err != nil {
 			return nil, err

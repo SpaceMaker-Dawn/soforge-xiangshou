@@ -208,6 +208,8 @@ dependencies {
 - 位置：**仓库根**（`go.mod` 的 module 为 `guard-care`）；`go.mod`/`go.sum`、`cmd/`、`internal/`、`migrations/`、`Dockerfile` 均在仓库根，不设 `services/server/` 中间层（如后续上远端仓库再统一替换 module 路径）。
 - **配置从 `config/` 读**：`GC_CONFIG_DIR`（本地从仓库根启动用 `GC_CONFIG_DIR=config`，与默认值一致；容器 `/app/config`），读 `config.yaml`，按需合并 `config.local.yaml`，环境变量 `GC_*` 最高优先；Casbin 的 `modelPath`/`policyPath` 相对于 `config/`（`casbin/model.conf`、`casbin/policy.csv`）。密钥不写 yaml，用 `GC_JWT_SECRET`、`GC_RUSTFS_SECRET_KEY` 等环境变量。
 - 本地依赖：`docker compose up -d postgres redis rustfs`（使用仓库根 `docker-compose.yml`）。
+- 数据库迁移（唯一入口，仓库根）：`npm run db:migrate:status` / `db:migrate:up [target]` / `db:migrate:down`（固定回退最近 1 份）/ `npm run db:migrate:baseline -- <target>`，四条都是 `go run ./cmd/migrate` 的包装；`resolve <version> <applied|absent>` 只走 `go run ./cmd/migrate resolve ...`（未加根脚本）。
+- 执行器在 `internal/shared/migrate`（2026-12-26 接单端 B 段落码）：首跑自建版本表 `schema_migrations`（含 `mode` = `applied|baseline` 与 `dirty` 标记），按数字序读 `migrations/NNNNNN_*.up/.down.sql`（必须成对），单版本单事务执行、失败即回滚并标脏，`pg_advisory_lock` 串行化并发调用；`status` 打印每份状态与「库落后 N 份」，脏版本或落后时以非零码退出。接手一个手工建过表的既有库：先 `npm run db:migrate:baseline -- 6` 认领已到版本（只写版本记录、不执行任何 SQL，输出会点名这一点），再正常 `up`。行为口径见《数据库设计》§6。
 - 启动（仓库根）：`GC_CONFIG_DIR=config go run ./cmd/api`。
 - 初始化（所有环境，迁移后执行，幂等）：`GC_CONFIG_DIR=config go run ./cmd/bootstrap`；读取 `GC_BOOTSTRAP_ADMIN_USERNAME`（默认 `admin`）与 `GC_BOOTSTRAP_ADMIN_PASSWORD`（仅首次创建超管必填，只走环境变量），写入 `system_actors` 全部系统岗位与首个超管（`is_builtin=true`）并绑定 `role:platform_admin`；已存在则跳过，不重置密码。
 - 测试/构建：`go vet ./...`、`go test ./...`、`go build ./...`。
@@ -270,6 +272,10 @@ npm run dev:miniapp      # 或微信开发者工具打开 apps/miniapp
 
 # 后端（仓库根）
 go vet ./... && go test ./... && go build ./...
+npm run db:migrate:status                # 迁移状态：落后几份 / 有无脏版本（非零退出＝有阻塞）
+npm run db:migrate:up                    # 按数字序补跑到最新（单版本单事务）
+npm run db:migrate:down                    # 回退最近 1 份由本工具执行过的脚本
+npm run db:migrate:baseline -- 6           # 既有库认领 <= 000006（只写版本记录，不执行 SQL）
 GC_CONFIG_DIR=config go run ./cmd/bootstrap     # 初始化：system_actors + 首个超管 + Casbin 绑定（幂等）
 GC_CONFIG_DIR=config go run ./cmd/api
 

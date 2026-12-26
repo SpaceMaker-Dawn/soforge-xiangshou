@@ -129,7 +129,9 @@ type AssignmentRow struct {
 }
 
 type IncidentRow struct {
-	ID          string
+	ID string
+	// Sos is persisted to incidents.sos (migration 000007); it is orthogonal to Type/Severity.
+	Sos         bool
 	OrderID     string
 	ReporterID  string
 	Type        string
@@ -352,4 +354,63 @@ type CaregiverStore interface {
 	ListCaregiverOrders(ctx context.Context, caregiverID string, statuses []string, cursor string, limit int) ([]CustomerOrderRow, string, bool, error)
 	GetCaregiverOrder(ctx context.Context, orderID, caregiverID string) (*CustomerOrderRow, error)
 	StatusLogs(ctx context.Context, orderID string) ([]StatusLogRow, error)
+	// ServiceRecord is the order's fulfilment record (nil when the caregiver has not checked in).
+	// It is order-keyed on purpose: ownership is established by the caller's CaregiverOrder read, so
+	// this method stays a plain lookup and cannot be widened by arguments.
+	ServiceRecord(ctx context.Context, orderID string) (*ServiceRecordRow, error)
+}
+
+// FulfillmentStore is the extra read surface the fulfilment writes need (fence centre + task template).
+// Kept apart from CaregiverStore so offer/task reads never see fulfilment plumbing; both interfaces are
+// satisfied by the same order repository.
+type FulfillmentStore interface {
+	// FenceCentre resolves the check-in geofence centre from hospital master data by
+	// (county, hospital name). nil means "no coordinate on record": the caller records the check-in
+	// with fence_checked=false instead of inventing a distance.
+	FenceCentre(ctx context.Context, countyID, hospitalName string) (*FenceCentreRow, error)
+	// TaskTemplate returns the raw service_skus.task_template JSON for a SKU.
+	TaskTemplate(ctx context.Context, skuCode string) (string, error)
+	// CaregiverOnOrder reports whether the caregiver holds the live ACCEPTED assignment on the order.
+	// The task read surface also accepts OFFERED invitations, so fulfilment writes gate on this instead.
+	CaregiverOnOrder(ctx context.Context, orderID, caregiverID string) (bool, error)
+}
+
+// IdempotencyStore is the idempotency_keys surface shared by the customer and caregiver write paths:
+// one implementation (the order infrastructure Repo) and one replay semantic (see withIdempotency).
+type IdempotencyStore interface {
+	FindIdempotency(ctx context.Context, actorType, actorID, route, key string) (*IdempotencyRecord, error)
+	InsertIdempotency(ctx context.Context, rec *IdempotencyRecord) error
+	UpdateIdempotencyResponse(ctx context.Context, id string, status int, body []byte) error
+	DeleteIdempotency(ctx context.Context, id string) error
+}
+
+// FulfillmentTx is the transactional write surface of the fulfilment endpoints. It is a second view of
+// the same txStore as TxStore (interface segregation) so the order state-machine use cases and the
+// fulfilment use cases do not carry each other's methods into every fake.
+type FulfillmentTx interface {
+	// CheckinAdvance walks the documented edges into IN_SERVICE (ACCEPTED -> EN_ROUTE -> IN_SERVICE) and
+	// writes actual_checkin_at / checkin_distance_m. It returns every status entered so the caller writes
+	// one order_status_logs row per hop; ok=false means the version/status guard did not match.
+	LockOrder(ctx context.Context, orderID string) (*domain.Order, error)
+	InsertStatusLog(ctx context.Context, l *StatusLogRow) error
+	CheckinAdvance(ctx context.Context, orderID string, expectedVersion int, distanceM int, nowMs int64) ([]domain.Status, bool, error)
+	// CaregiverAssignmentOwned is the in-transaction re-check after 改派: it must run under the order
+	// lock, because the read-side check can race with an ops reassign.
+	CaregiverAssignmentOwned(ctx context.Context, orderID, caregiverID string) (bool, error)
+	// AdvanceOrderStatus moves status from -> to under the optimistic version guard.
+	AdvanceOrderStatus(ctx context.Context, orderID string, expectedVersion int, from, to domain.Status, nowMs int64) (bool, error)
+	// LockServiceRecord reads the record under the order lock (nil when absent).
+	LockServiceRecord(ctx context.Context, orderID string) (*ServiceRecordRow, error)
+	InsertServiceRecord(ctx context.Context, row *ServiceRecordRow) error
+	// UpdateServiceRecordTasks replaces the tasks snapshot and note of one record.
+	UpdateServiceRecordTasks(ctx context.Context, recordID string, tasksJSON []byte, note string, nowMs int64) error
+	// MarkRecordSubmitted freezes the handover: it applies only while the record is still CHECKED_IN and
+	// unsubmitted, so a racing second submission reports the already-submitted state instead of twice.
+	MarkRecordSubmitted(ctx context.Context, recordID, handoverNote, notifyWay string, nowMs int64) (bool, error)
+	InsertLocations(ctx context.Context, rows []LocationInsertRow) error
+}
+
+// FulfillmentTxRunner opens the same transactions as TxRunner, handing out the fulfilment view.
+type FulfillmentTxRunner interface {
+	WithinFulfillmentTx(ctx context.Context, fn func(FulfillmentTx) error) error
 }

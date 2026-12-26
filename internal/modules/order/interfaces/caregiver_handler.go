@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,11 +16,12 @@ import (
 // CaregiverHandler mounts the CAREGIVER (/api/v1/caregiver) offer and task endpoints.
 // The route group must already carry Auth(aud=caregiver) + Casbin(role:caregiver).
 type CaregiverHandler struct {
-	svc *orderapp.CaregiverService
+	svc    *orderapp.CaregiverService
+	fulfil *orderapp.CaregiverFulfillmentService
 }
 
-func NewCaregiverHandler(svc *orderapp.CaregiverService) *CaregiverHandler {
-	return &CaregiverHandler{svc: svc}
+func NewCaregiverHandler(svc *orderapp.CaregiverService, fulfil *orderapp.CaregiverFulfillmentService) *CaregiverHandler {
+	return &CaregiverHandler{svc: svc, fulfil: fulfil}
 }
 
 // RegisterProtected mounts the offer/task routes under /api/v1/caregiver.
@@ -100,6 +102,114 @@ func (h *CaregiverHandler) taskDetail(c *gin.Context) {
 		return
 	}
 	res, err := h.svc.TaskDetail(c.Request.Context(), p, c.Param("id"))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+// --- 履约写面（B 段：签到 / 任务项 / 交接单 / 异常 / 定位）---
+
+// RegisterFulfillment mounts the write endpoints under the same /api/v1/caregiver group.
+func (h *CaregiverHandler) RegisterFulfillment(g *gin.RouterGroup) {
+	g.POST("/orders/:id/checkin", h.checkin)
+	g.POST("/orders/:id/tasks/:taskId", h.updateTaskItem)
+	g.POST("/orders/:id/records", h.submitHandover)
+	g.POST("/orders/:id/incidents", h.reportIncident)
+	g.POST("/orders/:id/locations", h.submitLocations)
+}
+
+func (h *CaregiverHandler) checkin(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.CheckinInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.Checkin(c.Request.Context(), p, c.Param("id"), in, h.meta(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CaregiverHandler) updateTaskItem(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.TaskItemInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.UpdateTaskItem(c.Request.Context(), p, c.Param("id"), c.Param("taskId"), in, h.meta(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+// submitHandover is idempotent: the replayed body is the stored CaregiverTask JSON, byte for byte.
+func (h *CaregiverHandler) submitHandover(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	raw, err := c.GetRawData()
+	if err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	var in orderapp.HandoverInput
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.SubmitHandover(c.Request.Context(), p, c.Param("id"),
+		c.GetHeader("Idempotency-Key"), requestHash(raw), in, h.meta(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CaregiverHandler) reportIncident(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.IncidentInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.ReportIncident(c.Request.Context(), p, c.Param("id"), in, h.meta(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CaregiverHandler) submitLocations(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.LocationBatchInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.SubmitLocations(c.Request.Context(), p, c.Param("id"), in, h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"guard-care/internal/shared/kernel/actor"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
@@ -71,40 +72,61 @@ func incidentFrozenCents(totalCents int64) int64 {
 	return totalCents * 3 / 4
 }
 
+// incidentTarget is the order-scoped data the incident producer needs. Both the ops path (OrderRow)
+// and the caregiver path (CustomerOrderRow) can supply it, which keeps one write/audit shape (§2.4).
+type incidentTarget struct {
+	OrderID    string
+	OrderNo    string
+	CountyID   string
+	TotalCents int64
+}
+
 // Create opens an incident ticket for a visible order and freezes the provisional caregiver earning.
 func (s *IncidentService) Create(ctx context.Context, p httptransport.Principal, orderID string, in IncidentInput, meta RequestMeta) (*IncidentTicket, error) {
 	order, err := s.query.mustVisibleOrder(ctx, p, orderID)
 	if err != nil {
 		return nil, err
 	}
+	return s.report(ctx, incidentTarget{
+		OrderID: order.ID, OrderNo: order.OrderNo, CountyID: order.CountyID, TotalCents: order.TotalCents,
+	}, staffActor(p), in, meta)
+}
+
+// report is the only incident writer in the codebase: validation, the incidents row, the provisional
+// freeze amount and the ORDER_INCIDENT audit shape. The caregiver endpoint reaches it through its own
+// ownership check with a CAREGIVER actor, so no second implementation of the incident surface exists.
+// Per PRE-7 it writes the record + freeze marker only: no settlement table is touched (unbuilt).
+func (s *IncidentService) report(
+	ctx context.Context, target incidentTarget, who actor.Actor, in IncidentInput, meta RequestMeta,
+) (*IncidentTicket, error) {
 	typ, level, desc, err := validateIncidentInput(in)
 	if err != nil {
 		return nil, err
 	}
 	now := clock.NowMillis()
 	row := &IncidentRow{
-		ID: id.New(), OrderID: order.ID, ReporterID: p.UserID,
+		ID: id.New(), OrderID: target.OrderID, ReporterID: who.ID,
 		Type: typ, Severity: level, Description: desc, Status: "OPEN",
-		CreatedAt: now, UpdatedAt: now,
+		Sos: in.Sos, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.store.InsertIncident(ctx, row); err != nil {
 		return nil, err
 	}
-	frozen := incidentFrozenCents(order.TotalCents)
+	frozen := incidentFrozenCents(target.TotalCents)
 	if s.audit != nil {
 		if err := s.audit.Record(ctx, AuditEntry{
-			Actor: staffActor(p), Action: incidentAuditAction, Resource: "order", ResourceID: order.ID,
-			CountyID: order.CountyID, RequestID: meta.RequestID, IP: meta.IP,
+			Actor: who, Action: incidentAuditAction, Resource: "order", ResourceID: target.OrderID,
+			CountyID: target.CountyID, RequestID: meta.RequestID, IP: meta.IP,
 			Detail: map[string]any{
-				"orderNo": order.OrderNo, "incidentId": row.ID, "type": typ, "level": level,
-				"frozenCents": frozen,
+				"orderNo": target.OrderNo, "incidentId": row.ID, "type": typ, "level": level,
+				"sos": in.Sos, "frozenCents": frozen,
 			},
 		}); err != nil {
 			log.Printf("[audit] record %s failed: %v", incidentAuditAction, err)
 		}
 	}
 	return &IncidentTicket{
-		ID: row.ID, OrderID: order.ID, OrderNo: order.OrderNo,
+		ID: row.ID, OrderID: target.OrderID, OrderNo: target.OrderNo,
 		Type: typ, Level: level, Description: desc,
 		FrozenCents: frozen, CreatedAt: now,
 	}, nil
