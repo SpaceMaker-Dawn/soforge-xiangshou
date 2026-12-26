@@ -99,10 +99,11 @@ func (r *Repo) Get(ctx context.Context, id string) (*orderapp.OrderRow, error) {
 func (r *Repo) InsertIncident(ctx context.Context, row *orderapp.IncidentRow) error {
 	return r.DB.WithContext(ctx).Exec(
 		`INSERT INTO incidents
-		 (id, order_id, reporter_id, type, severity, description, sos, status, resolution, closed_at, created_at, updated_at, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, 0)`,
+		 (id, order_id, reporter_id, type, severity, description, sos, status, resolution, closed_at, frozen_cents,
+		  reporter_type, closed_by, close_result, deduct_cents, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, 'STAFF', '', '', 0, ?, ?, 0)`,
 		row.ID, row.OrderID, row.ReporterID, row.Type, row.Severity, row.Description, row.Sos, row.Status,
-		row.CreatedAt, row.UpdatedAt).Error
+		row.FrozenCents, row.CreatedAt, row.UpdatedAt).Error
 }
 
 func (r *Repo) Items(ctx context.Context, orderID string) ([]orderapp.ItemRow, error) {

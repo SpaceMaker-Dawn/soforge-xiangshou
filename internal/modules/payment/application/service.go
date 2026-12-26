@@ -1,0 +1,964 @@
+package application
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"guard-care/internal/shared/kernel/actor"
+	"guard-care/internal/shared/kernel/clock"
+	"guard-care/internal/shared/kernel/errs"
+	"guard-care/internal/shared/kernel/id"
+	httptransport "guard-care/internal/shared/transport/http"
+)
+
+type RequestMeta struct {
+	IP        string
+	RequestID string
+}
+
+type AuditEntry struct {
+	Actor      actor.Actor
+	Action     string
+	Resource   string
+	ResourceID string
+	CountyID   string
+	RequestID  string
+	IP         string
+	Detail     map[string]any
+}
+
+type AuditRecorder interface {
+	Record(ctx context.Context, entry AuditEntry) error
+}
+
+type SettlementRecorder interface {
+	RecordPayment(ctx context.Context, orderID, paymentOrderID string, totalCents, serviceCents int64) error
+	RecordRefund(ctx context.Context, orderID, refundID string, refundCents, orderTotalCents, serviceCents int64) error
+}
+
+type ChannelRecord struct {
+	ID                string
+	Channel           string
+	Env               string
+	Enabled           bool
+	MerchantID        string
+	AppID             string
+	TradeTypes        []string
+	CertSerialNo      string
+	SecretsEnc        map[string]string
+	NotifyURL         string
+	LastValidatedAt   int64
+	LastValidateOk    bool
+	SandboxVerifiedAt int64
+	Version           int
+	UpdatedBy         string
+	UpdatedByName     string
+	UpdatedAt         int64
+}
+
+type ChannelView struct {
+	Channel           string   `json:"channel"`
+	Env               string   `json:"env"`
+	Enabled           bool     `json:"enabled"`
+	MerchantID        string   `json:"merchantId"`
+	AppID             string   `json:"appId"`
+	TradeTypes        []string `json:"tradeTypes"`
+	CertSerialNo      string   `json:"certSerialNo"`
+	NotifyURL         string   `json:"notifyUrl"`
+	SecretsConfigured []string `json:"secretsConfigured"`
+	LastValidatedAt   int64    `json:"lastValidatedAt"`
+	LastValidateOk    bool     `json:"lastValidateOk"`
+	SandboxVerifiedAt int64    `json:"sandboxVerifiedAt"`
+	Version           int      `json:"version"`
+	UpdatedBy         string   `json:"updatedByName"`
+	UpdatedAt         int64    `json:"updatedAt"`
+}
+
+type ChannelDetailView struct {
+	ChannelView
+	Secrets map[string]SecretState `json:"secrets"`
+}
+
+type SecretState struct {
+	Configured bool   `json:"configured"`
+	Mask       string `json:"mask,omitempty"`
+}
+
+type ChannelUpdateInput struct {
+	Env          string            `json:"env"`
+	Enabled      *bool             `json:"enabled"`
+	MerchantID   string            `json:"merchantId"`
+	AppID        string            `json:"appId"`
+	CertSerialNo string            `json:"certSerialNo"`
+	NotifyURL    string            `json:"notifyUrl"`
+	TradeTypes   []string          `json:"tradeTypes"`
+	Secrets      map[string]string `json:"secrets"`
+	ClearSecrets bool              `json:"clearSecrets"`
+}
+
+type CheckItem struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+type OrderPayFacts struct {
+	OrderID       string
+	CustomerID    string
+	OrderNo       string
+	Status        string
+	PaymentStatus string
+	TotalCents    int64
+	PaidCents     int64
+	RefundedCents int64
+	ServiceCents  int64
+}
+
+type PaymentOrder struct {
+	ID            string
+	OrderID       string
+	OutTradeNo    string
+	Channel       string
+	TradeType     string
+	Env           string
+	AmountCents   int64
+	Status        string
+	PayParams     string
+	TransactionID string
+	PaidAt        int64
+}
+
+type PaymentResult struct {
+	PaymentOrderID string         `json:"paymentOrderId"`
+	OutTradeNo     string         `json:"outTradeNo"`
+	Channel        string         `json:"channel"`
+	TradeType      string         `json:"tradeType"`
+	Env            string         `json:"env"`
+	AmountCents    int64          `json:"amountCents"`
+	PaymentParams  map[string]any `json:"paymentParams"`
+}
+
+type RefundItem struct {
+	ID          string `json:"id"`
+	RefundNo    string `json:"refundNo"`
+	OrderID     string `json:"orderId"`
+	OrderNo     string `json:"orderNo"`
+	Channel     string `json:"channel"`
+	AmountCents int64  `json:"amountCents"`
+	Reason      string `json:"reason"`
+	Status      string `json:"status"`
+	RefundID    string `json:"refundId"`
+	RefundedAt  int64  `json:"refundedAt"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
+type RefundInput struct {
+	AmountCents int64  `json:"amountCents"`
+	Reason      string `json:"reason"`
+}
+
+type RefundList struct {
+	Items      []RefundItem `json:"items"`
+	NextCursor string       `json:"nextCursor"`
+	HasMore    bool         `json:"hasMore"`
+}
+
+type ReconItem struct {
+	ID                     string         `json:"id"`
+	Channel                string         `json:"channel"`
+	Env                    string         `json:"env"`
+	BillDate               string         `json:"billDate"`
+	Status                 string         `json:"status"`
+	ChannelTotalCents      int64          `json:"channelTotalCents"`
+	PlatformReceivedCents  int64          `json:"platformReceivedCents"`
+	RefundInTransitCents   int64          `json:"refundInTransitCents"`
+	DiffCents              int64          `json:"diffCents"`
+	DiffCount              int            `json:"diffCount"`
+	Summary                map[string]any `json:"summary"`
+	CreatedAt              int64          `json:"createdAt"`
+}
+
+type ReconList struct {
+	Items []ReconItem `json:"items"`
+}
+
+type WebhookPayload struct {
+	Channel       string `json:"channel"`
+	OutTradeNo    string `json:"out_trade_no"`
+	TransactionID string `json:"transaction_id"`
+	AmountCents   int64  `json:"amount_cents"`
+	TradeState    string `json:"trade_state"`
+	EventKey      string `json:"event_key"`
+}
+
+type Repo interface {
+	ChannelList(ctx context.Context) ([]ChannelRecord, error)
+	ChannelGet(ctx context.Context, channel, env string) (*ChannelRecord, error)
+	ChannelUpsert(ctx context.Context, rec *ChannelRecord) error
+	ChannelSaveValidation(ctx context.Context, channel, env string, ok bool, sandboxPassed bool, now int64) error
+	OrderPayFacts(ctx context.Context, orderID string) (*OrderPayFacts, error)
+	CustomerIDByUser(ctx context.Context, userID string) (string, error)
+	HasActivePayment(ctx context.Context, orderID string) (bool, error)
+	CreatePaymentOrder(ctx context.Context, po *PaymentOrder) error
+	FindPaymentOrder(ctx context.Context, outTradeNo string) (*PaymentOrder, error)
+	FindLatestPaidPaymentOrder(ctx context.Context, orderID string) (*PaymentOrder, error)
+	InsertWebhook(ctx context.Context, channel, eventType, eventKey, payload string, now int64) (bool, error)
+	MarkWebhookProcessed(ctx context.Context, eventKey string, now int64) error
+	MarkPaymentSuccess(ctx context.Context, paymentOrderID, transactionID string, amountCents int64, now int64) (orderID string, totalCents, serviceCents int64, err error)
+	CreateRefund(ctx context.Context, r *RefundItem, paymentOrderID string) error
+	CompleteRefund(ctx context.Context, refundID, channelRefundID string, now int64) (orderID string, amountCents, totalCents, serviceCents int64, err error)
+	FailRefund(ctx context.Context, refundID string, now int64) error
+	ListRefunds(ctx context.Context, status, orderID, cursor string, limit int) ([]RefundItem, string, bool, error)
+	GetRefund(ctx context.Context, id string) (*RefundItem, error)
+	UpsertRecon(ctx context.Context, item *ReconItem) error
+	ListRecon(ctx context.Context, channel, date string, from, to int64, limit int) ([]ReconItem, error)
+	GetRecon(ctx context.Context, id string) (*ReconItem, error)
+	ReconFacts(ctx context.Context, channel string, dayStart, dayEnd int64) (paidCents int64, paidCount int, refundInTransitCents int64, refundCount int, err error)
+}
+
+type Service struct {
+	repo      Repo
+	audit     AuditRecorder
+	ledger    SettlementRecorder
+	key       []byte
+	webhookKey []byte
+	now       func() int64
+}
+
+func NewService(repo Repo, audit AuditRecorder, ledger SettlementRecorder, encKey, webhookKey string) *Service {
+	k := sha256.Sum256([]byte(encKey))
+	w := sha256.Sum256([]byte(webhookKey))
+	return &Service{repo: repo, audit: audit, ledger: ledger, key: k[:], webhookKey: w[:], now: clock.NowMillis}
+}
+
+var channelSecrets = map[string][]string{
+	"WECHAT": {"apiV3Key", "merchantPrivateKey", "platformCertificate"},
+	"ALIPAY": {"appPrivateKey", "alipayPublicKey"},
+}
+
+var channelTradeTypes = map[string]map[string]bool{
+	"WECHAT": {"APP": true, "JSAPI": true, "MINI": true},
+	"ALIPAY": {"APP": true, "WAP": true, "PAGE": true},
+}
+
+var channelNotifyPath = map[string]string{
+	"WECHAT": "/api/v1/webhooks/wechat-pay",
+	"ALIPAY": "/api/v1/webhooks/alipay",
+}
+
+func (s *Service) encrypt(plain string) (string, error) {
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	out := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	return base64.StdEncoding.EncodeToString(out), nil
+}
+
+func (s *Service) decrypt(enc string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(enc)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(s.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return "", errors.New("ciphertext too short")
+	}
+	nonce, data := raw[:gcm.NonceSize()], raw[gcm.NonceSize():]
+	plain, err := gcm.Open(nil, nonce, data, nil)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
+func (s *Service) toView(rec *ChannelRecord) ChannelView {
+	configured := make([]string, 0, len(rec.SecretsEnc))
+	for _, k := range channelSecrets[rec.Channel] {
+		if rec.SecretsEnc[k] != "" {
+			configured = append(configured, k)
+		}
+	}
+	tt := rec.TradeTypes
+	if tt == nil {
+		tt = []string{}
+	}
+	return ChannelView{
+		Channel: rec.Channel, Env: rec.Env, Enabled: rec.Enabled, MerchantID: rec.MerchantID, AppID: rec.AppID,
+		TradeTypes: tt, CertSerialNo: rec.CertSerialNo, NotifyURL: rec.NotifyURL,
+		SecretsConfigured: configured, LastValidatedAt: rec.LastValidatedAt, LastValidateOk: rec.LastValidateOk,
+		SandboxVerifiedAt: rec.SandboxVerifiedAt, Version: rec.Version, UpdatedBy: rec.UpdatedByName, UpdatedAt: rec.UpdatedAt,
+	}
+}
+
+func (s *Service) toDetail(rec *ChannelRecord) ChannelDetailView {
+	d := ChannelDetailView{ChannelView: s.toView(rec), Secrets: map[string]SecretState{}}
+	for _, k := range channelSecrets[rec.Channel] {
+		enc := rec.SecretsEnc[k]
+		st := SecretState{Configured: enc != ""}
+		if enc != "" {
+			if plain, err := s.decrypt(enc); err == nil && len(plain) >= 4 {
+				st.Mask = "****" + plain[len(plain)-4:]
+			} else if enc != "" {
+				st.Mask = "****"
+			}
+		}
+		d.Secrets[k] = st
+	}
+	return d
+}
+
+func (s *Service) ListChannels(ctx context.Context, p httptransport.Principal) ([]ChannelView, error) {
+	recs, err := s.repo.ChannelList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChannelView, 0, len(recs))
+	for i := range recs {
+		out = append(out, s.toView(&recs[i]))
+	}
+	return out, nil
+}
+
+func (s *Service) GetChannel(ctx context.Context, channel, env string) (*ChannelDetailView, error) {
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	env = strings.ToUpper(strings.TrimSpace(env))
+	if env == "" {
+		env = "PRODUCTION"
+	}
+	rec, err := s.repo.ChannelGet(ctx, ch, env)
+	if err != nil {
+		return nil, err
+	}
+	if rec == nil {
+		rec = &ChannelRecord{Channel: ch, Env: env, TradeTypes: []string{}, SecretsEnc: map[string]string{}}
+	}
+	d := s.toDetail(rec)
+	return &d, nil
+}
+
+func payValidation(message, field, reason string) error {
+	return errs.New(errs.CodeValidation, http.StatusUnprocessableEntity, message, map[string]any{
+		"fields": []map[string]string{{"field": field, "reason": reason}},
+	})
+}
+
+func merchantValid(channel, merchantID string) bool {
+	if channel == "WECHAT" {
+		if len(merchantID) < 8 || len(merchantID) > 12 {
+			return false
+		}
+		for _, c := range merchantID {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	if len(merchantID) != 16 || !strings.HasPrefix(merchantID, "2088") {
+		return false
+	}
+	for _, c := range merchantID {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func notifyURLValid(channel, url string) bool {
+	if !strings.HasPrefix(url, "https://") || strings.Contains(url, "localhost") || strings.Contains(url, "127.0.0.1") {
+		return false
+	}
+	return strings.HasSuffix(url, channelNotifyPath[channel])
+}
+
+func secretFormatValid(key, val string) bool {
+	switch key {
+	case "apiV3Key":
+		return len(val) == 32
+	case "merchantPrivateKey", "appPrivateKey":
+		return strings.Contains(val, "PRIVATE KEY")
+	case "platformCertificate":
+		return strings.Contains(val, "CERTIFICATE")
+	case "alipayPublicKey":
+		return strings.Contains(val, "PUBLIC KEY")
+	}
+	return true
+}
+
+func (s *Service) SaveChannel(ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput, meta RequestMeta) (*ChannelDetailView, error) {
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	if _, ok := channelSecrets[ch]; !ok {
+		return nil, payValidation("不支持的支付渠道", "channel", "invalid")
+	}
+	env := strings.ToUpper(strings.TrimSpace(in.Env))
+	if env != "SANDBOX" && env != "PRODUCTION" {
+		return nil, payValidation("环境不合法（SANDBOX / PRODUCTION）", "env", "invalid")
+	}
+	cur, err := s.repo.ChannelGet(ctx, ch, env)
+	if err != nil {
+		return nil, err
+	}
+	if cur == nil {
+		cur = &ChannelRecord{Channel: ch, Env: env, SecretsEnc: map[string]string{}}
+	}
+	merchantID := strings.TrimSpace(in.MerchantID)
+	appID := strings.TrimSpace(in.AppID)
+	notifyURL := strings.TrimSpace(in.NotifyURL)
+	tradeTypes := []string{}
+	seen := map[string]bool{}
+	for _, t := range in.TradeTypes {
+		t = strings.ToUpper(strings.TrimSpace(t))
+		if t == "" || seen[t] {
+			continue
+		}
+		if !channelTradeTypes[ch][t] {
+			return nil, payValidation("不支持的产品形态："+t, "tradeTypes", "invalid")
+		}
+		seen[t] = true
+		tradeTypes = append(tradeTypes, t)
+	}
+	if merchantID != "" && !merchantValid(ch, merchantID) {
+		return nil, payValidation("商户号格式不正确", "merchantId", "invalid format")
+	}
+	if notifyURL != "" && !notifyURLValid(ch, notifyURL) {
+		return nil, payValidation("回调地址必须为 HTTPS 公网可达地址，且路径以 "+channelNotifyPath[ch]+" 结尾", "notifyUrl", "invalid")
+	}
+	secrets := map[string]string{}
+	for k, v := range cur.SecretsEnc {
+		secrets[k] = v
+	}
+	if in.ClearSecrets {
+		secrets = map[string]string{}
+	}
+	changedFields := []string{}
+	if in.Enabled != nil && *in.Enabled != cur.Enabled {
+		changedFields = append(changedFields, "enabled")
+	}
+	if merchantID != cur.MerchantID {
+		changedFields = append(changedFields, "merchantId")
+	}
+	if appID != cur.AppID {
+		changedFields = append(changedFields, "appId")
+	}
+	if strings.TrimSpace(in.CertSerialNo) != cur.CertSerialNo {
+		changedFields = append(changedFields, "certSerialNo")
+	}
+	if notifyURL != cur.NotifyURL {
+		changedFields = append(changedFields, "notifyUrl")
+	}
+	if strings.Join(tradeTypes, ",") != strings.Join(cur.TradeTypes, ",") {
+		changedFields = append(changedFields, "tradeTypes")
+	}
+	for k, v := range in.Secrets {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if !secretFormatValid(k, v) {
+			return nil, payValidation("密钥/证书格式不正确："+k, "secrets."+k, "invalid format")
+		}
+		enc, err := s.encrypt(v)
+		if err != nil {
+			return nil, errs.Internal("密钥加密失败")
+		}
+		secrets[k] = enc
+		changedFields = append(changedFields, k)
+	}
+	if in.ClearSecrets && len(cur.SecretsEnc) > 0 {
+		changedFields = append(changedFields, "clearSecrets")
+	}
+	enabled := cur.Enabled
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	// Merge validation-relevant fields before checking enable preconditions.
+	next := &ChannelRecord{
+		Channel: ch, Env: env, Enabled: enabled, MerchantID: merchantID, AppID: appID, TradeTypes: tradeTypes,
+		CertSerialNo: strings.TrimSpace(in.CertSerialNo), SecretsEnc: secrets, NotifyURL: notifyURL,
+		LastValidatedAt: cur.LastValidatedAt, LastValidateOk: cur.LastValidateOk, SandboxVerifiedAt: cur.SandboxVerifiedAt,
+		Version: cur.Version, UpdatedBy: p.UserID, UpdatedByName: p.Name, UpdatedAt: s.now(),
+	}
+	if enabled {
+		missing := []string{}
+		if merchantID == "" {
+			missing = append(missing, "merchantId")
+		}
+		if appID == "" {
+			missing = append(missing, "appId")
+		}
+		if notifyURL == "" {
+			missing = append(missing, "notifyUrl")
+		}
+		if len(tradeTypes) == 0 {
+			missing = append(missing, "tradeTypes")
+		}
+		for _, k := range channelSecrets[ch] {
+			if secrets[k] == "" {
+				missing = append(missing, "secrets."+k)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, errs.New(errs.CodeValidation, http.StatusUnprocessableEntity, "启用前请补全必填项", map[string]any{"fields": missing})
+		}
+		if !next.LastValidateOk {
+			return nil, payValidation("启用前请先通过配置自检", "enabled", "validate required")
+		}
+		if env == "PRODUCTION" {
+			sb, err := s.repo.ChannelGet(ctx, ch, "SANDBOX")
+			if err != nil {
+				return nil, err
+			}
+			if sb == nil || sb.SandboxVerifiedAt == 0 {
+				return nil, payValidation("生产启用前需先完成沙箱联调（沙箱配置自检全部通过）", "enabled", "sandbox verify required")
+			}
+		}
+	}
+	if len(changedFields) > 0 {
+		next.Version = cur.Version + 1
+		// Any config change invalidates prior validation.
+		nonEnabledChange := false
+		for _, f := range changedFields {
+			if f != "enabled" {
+				nonEnabledChange = true
+			}
+		}
+		if nonEnabledChange {
+			next.LastValidatedAt = 0
+			next.LastValidateOk = false
+			if env == "SANDBOX" {
+				next.SandboxVerifiedAt = 0
+			}
+		}
+	}
+	if err := s.repo.ChannelUpsert(ctx, next); err != nil {
+		return nil, err
+	}
+	if len(changedFields) > 0 {
+		s.record(ctx, p, "PAYMENT_CHANNEL_UPDATE", ch+":"+env, map[string]any{
+			"channel": ch, "env": env, "changedFields": changedFields,
+		}, meta)
+	}
+	return s.GetChannel(ctx, ch, env)
+}
+
+func (s *Service) ValidateChannel(ctx context.Context, p httptransport.Principal, channel, env string, meta RequestMeta) ([]CheckItem, error) {
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	env = strings.ToUpper(strings.TrimSpace(env))
+	if env == "" {
+		env = "PRODUCTION"
+	}
+	if _, ok := channelSecrets[ch]; !ok {
+		return nil, payValidation("不支持的支付渠道", "channel", "invalid")
+	}
+	rec, err := s.repo.ChannelGet(ctx, ch, env)
+	if err != nil {
+		return nil, err
+	}
+	if rec == nil {
+		rec = &ChannelRecord{Channel: ch, Env: env, SecretsEnc: map[string]string{}}
+	}
+	checks := []CheckItem{}
+	mOK := rec.MerchantID != "" && merchantValid(ch, rec.MerchantID)
+	checks = append(checks, CheckItem{Key: "merchantId", Label: "商户号格式", OK: mOK, Message: map[bool]string{true: "格式校验通过", false: "未填写或格式不正确"}[mOK]})
+	aOK := strings.TrimSpace(rec.AppID) != ""
+	checks = append(checks, CheckItem{Key: "appId", Label: "AppID", OK: aOK, Message: map[bool]string{true: "已填写", false: "未填写"}[aOK]})
+	uOK := rec.NotifyURL != "" && notifyURLValid(ch, rec.NotifyURL)
+	checks = append(checks, CheckItem{Key: "notifyUrl", Label: "回调地址与域名", OK: uOK, Message: map[bool]string{true: "HTTPS 且路径匹配", false: "需 HTTPS 公网可达且路径以 " + channelNotifyPath[ch] + " 结尾"}[uOK]})
+	tOK := len(rec.TradeTypes) > 0
+	checks = append(checks, CheckItem{Key: "tradeTypes", Label: "产品形态", OK: tOK, Message: map[bool]string{true: "已启用 " + strings.Join(rec.TradeTypes, " / "), false: "至少启用 1 种"}[tOK]})
+	secretsOK := true
+	missing := []string{}
+	for _, k := range channelSecrets[ch] {
+		if rec.SecretsEnc[k] == "" {
+			secretsOK = false
+			missing = append(missing, k)
+		}
+	}
+	checks = append(checks, CheckItem{Key: "secrets", Label: "密钥与证书", OK: secretsOK, Message: map[bool]string{true: "全部已配置", false: "缺少：" + strings.Join(missing, "、")}[secretsOK]})
+	enableOK := rec.MerchantID != "" && rec.AppID != "" && rec.NotifyURL != "" && len(rec.TradeTypes) > 0 && secretsOK
+	checks = append(checks, CheckItem{Key: "enable", Label: "启用前置条件", OK: enableOK, Message: map[bool]string{true: "基础字段与密钥齐全", false: "基础字段或密钥不完整，不能启用"}[enableOK]})
+	allOK := true
+	failedKeys := []string{}
+	for _, c := range checks {
+		if !c.OK {
+			allOK = false
+			failedKeys = append(failedKeys, c.Key)
+		}
+	}
+	now := s.now()
+	sandboxPassed := env == "SANDBOX" && allOK
+	if err := s.repo.ChannelSaveValidation(ctx, ch, env, allOK, sandboxPassed, now); err != nil {
+		return nil, err
+	}
+	s.record(ctx, p, "PAYMENT_CHANNEL_VALIDATE", ch+":"+env, map[string]any{
+		"channel": ch, "env": env, "ok": allOK, "failedKeys": failedKeys,
+	}, meta)
+	return checks, nil
+}
+
+// CreateAppPayment starts a payment for a customer's order.
+func (s *Service) CreateAppPayment(ctx context.Context, p httptransport.Principal, orderID, channel, tradeType string) (*PaymentResult, error) {
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	tradeType = strings.ToUpper(strings.TrimSpace(tradeType))
+	if tradeType == "" {
+		tradeType = "APP"
+	}
+	if _, ok := channelSecrets[ch]; !ok {
+		return nil, payValidation("不支持的支付渠道", "channel", "invalid")
+	}
+	if !channelTradeTypes[ch][tradeType] {
+		return nil, payValidation("不支持的支付类型", "tradeType", "invalid")
+	}
+	facts, err := s.repo.OrderPayFacts(ctx, strings.TrimSpace(orderID))
+	if err != nil {
+		return nil, err
+	}
+	if facts == nil {
+		return nil, errs.NotFound("订单不存在")
+	}
+	if p.ActorType == actor.TypeCustomer {
+		cid, cerr := s.repo.CustomerIDByUser(ctx, p.UserID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if cid == "" || cid != facts.CustomerID {
+			return nil, errs.NotFound("订单不存在")
+		}
+	}
+	if facts.Status == "PAID" || facts.PaymentStatus == "PAID" || facts.PaidCents > 0 {
+		return nil, errs.New(errs.CodePaymentAlreadyPaid, http.StatusConflict, "订单已支付，请勿重复支付", nil)
+	}
+	if facts.Status != "PENDING_PAY" && facts.Status != "DRAFT" {
+		return nil, errs.New(errs.CodeOrderNotPayable, http.StatusUnprocessableEntity, "订单当前状态不可支付", nil)
+	}
+	env := "PRODUCTION"
+	cfg, err := s.repo.ChannelGet(ctx, ch, env)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil || !cfg.Enabled {
+		// Fall back to sandbox when production is not configured/enabled.
+		cfg, err = s.repo.ChannelGet(ctx, ch, "SANDBOX")
+		if err != nil {
+			return nil, err
+		}
+		env = "SANDBOX"
+	}
+	if cfg == nil || !cfg.Enabled {
+		return nil, errs.New(errs.CodePaymentChannelDisabled, http.StatusUnprocessableEntity, "支付渠道未启用或未配置", nil)
+	}
+	active, err := s.repo.HasActivePayment(ctx, facts.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	if active {
+		return nil, errs.New(errs.CodePaymentAlreadyPaid, http.StatusConflict, "订单存在进行中或已完成的支付单", nil)
+	}
+	now := s.now()
+	po := &PaymentOrder{
+		ID: id.New(), OrderID: facts.OrderID, OutTradeNo: "PO" + time.UnixMilli(now).UTC().Format("060102150405") + id.New()[22:],
+		Channel: ch, TradeType: tradeType, Env: env, AmountCents: facts.TotalCents, Status: "PENDING",
+		PayParams: "{}",
+	}
+	// Sandbox/mock provider: returns client-side pull-up params without contacting a real gateway.
+	params := map[string]any{
+		"provider": "sandbox-mock", "channel": ch, "tradeType": tradeType, "outTradeNo": po.OutTradeNo,
+		"amountCents": po.AmountCents, "merchantId": cfg.MerchantID, "appId": cfg.AppID,
+		"notifyUrl": cfg.NotifyURL, "sandbox": env == "SANDBOX",
+	}
+	pb, _ := json.Marshal(params)
+	po.PayParams = string(pb)
+	if err := s.repo.CreatePaymentOrder(ctx, po); err != nil {
+		if errs.IsUniqueViolation(err) {
+			return nil, errs.Conflict("支付单创建冲突，请重试")
+		}
+		return nil, err
+	}
+	return &PaymentResult{
+		PaymentOrderID: po.ID, OutTradeNo: po.OutTradeNo, Channel: ch, TradeType: tradeType,
+		Env: env, AmountCents: po.AmountCents, PaymentParams: params,
+	}, nil
+}
+
+func (s *Service) verifySignature(body []byte, signature string) bool {
+	signature = strings.TrimSpace(strings.ToLower(signature))
+	if signature == "" {
+		return false
+	}
+	mac := hmac.New(sha256.New, s.webhookKey)
+	mac.Write(body)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(expected), []byte(signature))
+}
+
+// HandleWebhook processes a verified payment callback. It returns nil on idempotent replays.
+func (s *Service) HandleWebhook(ctx context.Context, channel string, body []byte, signature string) error {
+	if !s.verifySignature(body, signature) {
+		return errs.New(errs.CodePaymentSignatureInvalid, http.StatusBadRequest, "回调验签失败", nil)
+	}
+	var payload WebhookPayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return errs.New(errs.CodeBadRequest, http.StatusBadRequest, "回调报文格式错误", nil)
+	}
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	if payload.Channel != "" {
+		ch = strings.ToUpper(strings.TrimSpace(payload.Channel))
+	}
+	now := s.now()
+	eventKey := strings.TrimSpace(payload.EventKey)
+	if eventKey == "" {
+		eventKey = ch + ":" + payload.TransactionID
+	}
+	if payload.TransactionID == "" || payload.OutTradeNo == "" {
+		return errs.New(errs.CodeBadRequest, http.StatusBadRequest, "回调报文缺少交易号", nil)
+	}
+	fresh, err := s.repo.InsertWebhook(ctx, ch, "PAYMENT_RESULT", eventKey, string(body), now)
+	if err != nil {
+		return err
+	}
+	if !fresh {
+		return nil
+	}
+	po, err := s.repo.FindPaymentOrder(ctx, payload.OutTradeNo)
+	if err != nil {
+		return err
+	}
+	if po == nil {
+		return errs.New(errs.CodePaymentNotFound, http.StatusNotFound, "支付单不存在", nil)
+	}
+	if payload.AmountCents != po.AmountCents {
+		// Record the mismatch without mutating the order.
+		_ = s.repo.MarkWebhookProcessed(ctx, eventKey, now)
+		return errs.New(errs.CodePaymentAmountMismatch, http.StatusConflict, "支付金额与订单应付不一致", nil)
+	}
+	if strings.ToUpper(payload.TradeState) == "SUCCESS" && po.Status == "PENDING" {
+		orderID, total, service, err := s.repo.MarkPaymentSuccess(ctx, po.ID, payload.TransactionID, payload.AmountCents, now)
+		if err != nil {
+			return err
+		}
+		if s.ledger != nil && orderID != "" {
+			if err := s.ledger.RecordPayment(ctx, orderID, po.ID, total, service); err != nil {
+				return err
+			}
+		}
+	}
+	_ = s.repo.MarkWebhookProcessed(ctx, eventKey, now)
+	return nil
+}
+
+func (s *Service) Refund(ctx context.Context, p httptransport.Principal, orderID string, in RefundInput, meta RequestMeta) (*RefundItem, error) {
+	if in.AmountCents <= 0 {
+		return nil, payValidation("退款金额必须大于 0", "amountCents", "required")
+	}
+	facts, err := s.repo.OrderPayFacts(ctx, strings.TrimSpace(orderID))
+	if err != nil {
+		return nil, err
+	}
+	if facts == nil {
+		return nil, errs.NotFound("订单不存在")
+	}
+	if facts.Status == "COMPLETED" || facts.Status == "AFTER_SALES" {
+		return nil, errs.New(errs.CodeOrderStateInvalid, http.StatusConflict, "已完成订单的退款请走事故扣减或售后流程", nil)
+	}
+	if facts.PaidCents <= 0 {
+		return nil, errs.New(errs.CodeOrderNotPayable, http.StatusUnprocessableEntity, "订单未支付，不能退款", nil)
+	}
+	refundable := facts.PaidCents - facts.RefundedCents
+	if in.AmountCents > refundable {
+		return nil, errs.New(errs.CodeRefundExceedsPaid, http.StatusUnprocessableEntity, "退款金额超过可退金额", nil)
+	}
+	po, err := s.repo.FindLatestPaidPaymentOrder(ctx, facts.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	if po == nil {
+		return nil, errs.New(errs.CodePaymentNotFound, http.StatusNotFound, "未找到已支付的支付单", nil)
+	}
+	now := s.now()
+	r := &RefundItem{
+		ID: id.New(), RefundNo: "RF" + time.UnixMilli(now).UTC().Format("060102150405") + id.New()[22:],
+		OrderID: facts.OrderID, Channel: po.Channel, AmountCents: in.AmountCents, Reason: strings.TrimSpace(in.Reason),
+		Status: "PENDING", CreatedAt: now,
+	}
+	if err := s.repo.CreateRefund(ctx, r, po.ID); err != nil {
+		return nil, err
+	}
+	// Sandbox/mock provider: approve refund synchronously.
+	orderID2, amount, total, service, err := s.repo.CompleteRefund(ctx, r.ID, "MOCK-"+r.RefundNo, now)
+	if err != nil {
+		_ = s.repo.FailRefund(ctx, r.ID, now)
+		return nil, err
+	}
+	r.Status = "SUCCESS"
+	r.RefundID = "MOCK-" + r.RefundNo
+	r.RefundedAt = now
+	if s.ledger != nil && orderID2 != "" {
+		_ = s.ledger.RecordRefund(ctx, orderID2, r.ID, amount, total, service)
+	}
+	s.record(ctx, p, "REFUND_APPROVE", r.ID, map[string]any{
+		"orderId": facts.OrderID, "refundId": r.ID, "amountCents": in.AmountCents, "reasonRunes": len([]rune(r.Reason)),
+	}, meta)
+	return r, nil
+}
+
+func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, status, orderID, cursor string, limit int) (*RefundList, error) {
+	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	rows, next, more, err := s.repo.ListRefunds(ctx, strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(orderID), cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []RefundItem{}
+	}
+	return &RefundList{Items: rows, NextCursor: next, HasMore: more}, nil
+}
+
+func (s *Service) GetRefund(ctx context.Context, p httptransport.Principal, id string) (*RefundItem, error) {
+	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+		return nil, err
+	}
+	row, err := s.repo.GetRefund(ctx, strings.TrimSpace(id))
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, errs.NotFound("退款单不存在")
+	}
+	return row, nil
+}
+
+func (s *Service) ListRecon(ctx context.Context, p httptransport.Principal, channel, date string, from, to int64, limit int) (*ReconList, error) {
+	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+	rows, err := s.repo.ListRecon(ctx, strings.ToUpper(strings.TrimSpace(channel)), strings.TrimSpace(date), from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []ReconItem{}
+	}
+	return &ReconList{Items: rows}, nil
+}
+
+func (s *Service) GetRecon(ctx context.Context, p httptransport.Principal, id string) (*ReconItem, error) {
+	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+		return nil, err
+	}
+	row, err := s.repo.GetRecon(ctx, strings.TrimSpace(id))
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, errs.NotFound("对账记录不存在")
+	}
+	return row, nil
+}
+
+func (s *Service) RunRecon(ctx context.Context, p httptransport.Principal, billDate, channel string, meta RequestMeta) (*ReconItem, error) {
+	billDate = strings.TrimSpace(billDate)
+	if billDate == "" {
+		return nil, payValidation("请填写对账日期（YYYY-MM-DD）", "billDate", "required")
+	}
+	t, err := time.ParseInLocation("2006-01-02", billDate, time.FixedZone("CST", 8*3600))
+	if err != nil {
+		return nil, payValidation("对账日期格式应为 YYYY-MM-DD", "billDate", "invalid format")
+	}
+	dayStart := t.UnixMilli()
+	dayEnd := dayStart + 24*3600*1000
+	ch := strings.ToUpper(strings.TrimSpace(channel))
+	channels := []string{"WECHAT", "ALIPAY"}
+	if ch != "" {
+		if _, ok := channelSecrets[ch]; !ok {
+			return nil, payValidation("不支持的支付渠道", "channel", "invalid")
+		}
+		channels = []string{ch}
+	}
+	now := s.now()
+	var last *ReconItem
+	for _, c := range channels {
+		paid, paidCount, refundTransit, refundCount, err := s.repo.ReconFacts(ctx, c, dayStart, dayEnd)
+		if err != nil {
+			return nil, err
+		}
+		status := "BALANCED"
+		diff := int64(0)
+		diffCount := 0
+		if refundTransit > 0 {
+			status = "REFUND_IN_TRANSIT"
+		}
+		item := &ReconItem{
+			ID: id.New(), Channel: c, Env: "PRODUCTION", BillDate: billDate, Status: status,
+			ChannelTotalCents: paid, PlatformReceivedCents: paid, RefundInTransitCents: refundTransit,
+			DiffCents: diff, DiffCount: diffCount, CreatedAt: now,
+			Summary: map[string]any{
+				"paidCount": paidCount, "refundCount": refundCount, "paidCents": paid,
+				"refundInTransitCents": refundTransit, "diffCents": diff,
+				"diffs": []map[string]any{},
+				"provider": "sandbox-mock（渠道账单与本地流水同源）",
+			},
+		}
+		if err := s.repo.UpsertRecon(ctx, item); err != nil {
+			return nil, err
+		}
+		last = item
+	}
+	if last != nil {
+		s.record(ctx, p, "RECONCILIATION_RUN", last.ID, map[string]any{
+			"billDate": billDate, "channel": ch, "diffCount": last.DiffCount, "diffCents": last.DiffCents,
+		}, meta)
+	}
+	return last, nil
+}
+
+func (s *Service) record(ctx context.Context, p httptransport.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
+	if s.audit == nil {
+		return
+	}
+	_ = s.audit.Record(ctx, AuditEntry{
+		Actor: actor.Actor{Type: actor.TypeStaff, ID: p.UserID, Name: p.Name, RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "admin"},
+		Action: action, Resource: "payment_channel_config", ResourceID: resourceID,
+		CountyID: p.CountyID, RequestID: meta.RequestID, IP: meta.IP, Detail: detail,
+	})
+}

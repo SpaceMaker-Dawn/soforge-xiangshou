@@ -33,6 +33,18 @@ import (
 	orderapp "guard-care/internal/modules/order/application"
 	orderinfra "guard-care/internal/modules/order/infrastructure"
 	orderhttp "guard-care/internal/modules/order/interfaces"
+	partnerapp "guard-care/internal/modules/partner/application"
+	partnerinfra "guard-care/internal/modules/partner/infrastructure"
+	partnerhttp "guard-care/internal/modules/partner/interfaces"
+	complianceapp "guard-care/internal/modules/compliance/application"
+	complianceinfra "guard-care/internal/modules/compliance/infrastructure"
+	compliancehttp "guard-care/internal/modules/compliance/interfaces"
+	paymentapp "guard-care/internal/modules/payment/application"
+	paymentinfra "guard-care/internal/modules/payment/infrastructure"
+	paymenthttp "guard-care/internal/modules/payment/interfaces"
+	settlementapp "guard-care/internal/modules/settlement/application"
+	settlementinfra "guard-care/internal/modules/settlement/infrastructure"
+	settlementhttp "guard-care/internal/modules/settlement/interfaces"
 	platformapp "guard-care/internal/modules/platform/application"
 	platforminfra "guard-care/internal/modules/platform/infrastructure"
 	platformhttp "guard-care/internal/modules/platform/interfaces"
@@ -99,6 +111,13 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	auditSvc := auditapp.NewService(auditRepo)
 	iamAudit := &iamAuditAdapter{svc: auditSvc}
 
+	settlementSvc := settlementapp.NewService(
+		settlementinfra.NewRepo(db), &settlementAuditAdapter{svc: auditSvc},
+		cfg.Settlement.PlatformFeeBps, cfg.Settlement.HoldDays,
+	)
+	settlementOrder := &settlementOrderAdapter{svc: settlementSvc}
+	settlementHandler := settlementhttp.NewHandler(settlementSvc)
+
 	captchaSvc := iaminfra.NewCaptchaService(rdb, cfg.App.Env)
 	smsSvc := iaminfra.NewSMSService(rdb, cfg.App.Env)
 	guardStore := iaminfra.NewAuthGuardStore(rdb, cfg.App.Env)
@@ -134,7 +153,11 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		&caregiverCheckerAdapter{svc: eligibilitySvc}, &orderAuditAdapter{svc: auditSvc},
 	)
 	orderIncidentSvc := orderapp.NewIncidentService(orderQuerySvc, orderRepo, &orderAuditAdapter{svc: auditSvc})
+	orderIncidentSvc.SetFreezer(settlementOrder)
+	orderDispatchSvc.SetCompletionHook(settlementOrder)
+	adminIncidentSvc := orderapp.NewAdminIncidentService(&adminIncidentRepoAdapter{repo: orderRepo}, &orderAuditAdapter{svc: auditSvc}, settlementOrder)
 	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc, orderIncidentSvc)
+	orderHandler.SetAdminIncident(adminIncidentSvc)
 	caregiverHandler := caregiverhttp.NewHandler(eligibilitySvc)
 
 	// 文件域（PRE-5）：RustFS 预签名 + files 登记表。对象存储不可用时不阻断进程启动，
@@ -161,6 +184,48 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		caregiverinfra.NewCredentialRepo(db), &credentialFileAdapter{svc: fileSvc})
 	credentialHandler := caregiverhttp.NewCredentialHandler(credentialSvc)
 
+	// 医院主数据（PRE-16）：hospitals 是签到围栏中心点的唯一来源（order repo FenceCentre），
+	// 此前只能手工改库；审计复用后台既有 audit 通道，经 partnerAuditAdapter 转换。
+	hospitalSvc := partnerapp.NewHospitalService(
+		partnerinfra.NewHospitalRepo(db), &partnerAuditAdapter{svc: auditSvc})
+	partnerHandler := partnerhttp.NewHandler(hospitalSvc)
+
+	// 陪护员后台（PRE-20）：档案详情 + 证照补录 + 资质人审。人审身份取会话主体，
+	// 手机号/证件编号只以掩码出接口，故直接复用 iam Security 作加解密端口（同 order 模块的 PhoneDecryptor）。
+	adminCaregiverSvc := caregiverapp.NewAdminCaregiverService(
+		caregiverinfra.NewAdminCaregiverRepo(db), &caregiverAuditAdapter{svc: auditSvc}, security)
+	adminCaregiverHandler := caregiverhttp.NewAdminCredentialHandler(adminCaregiverSvc)
+	caregiverAdminSvc := caregiverapp.NewCaregiverAdminService(
+		caregiverinfra.NewCaregiverAdminRepo(db), &caregiverAuditAdapter{svc: auditSvc}, security)
+	caregiverAdminHandler := caregiverhttp.NewCaregiverAdminHandler(
+		caregiverAdminSvc, caregiverinfra.NewExpiringService(caregiverinfra.NewExpiringRepo(db)))
+
+	partnerSvc := partnerapp.NewPartnerService(
+		partnerinfra.NewPartnerRepo(db), &partnerAuditAdapter{svc: auditSvc}, security)
+	partnerAdminHandler := partnerhttp.NewPartnerHandler(partnerSvc)
+
+	complianceSvc := complianceapp.NewService(complianceinfra.NewRepo(db), &complianceAuditAdapter{svc: auditSvc})
+	complianceHandler := compliancehttp.NewHandler(complianceSvc)
+
+	priceBookSvc := catalogapp.NewPriceBookService(cataloginfra.NewRepo(db), &catalogAuditAdapter{svc: auditSvc})
+	priceBookHandler := cataloghttp.NewPriceBookHandler(priceBookSvc)
+
+	payEncKey := os.Getenv("GC_PAYMENT_ENC_KEY")
+	if payEncKey == "" {
+		payEncKey = cfg.Auth.JWTSecret + "|payment-enc"
+	}
+	payWebhookKey := os.Getenv("GC_PAYMENT_WEBHOOK_SECRET")
+	if payWebhookKey == "" {
+		payWebhookKey = cfg.Auth.JWTSecret + "|payment-webhook"
+	}
+	paymentSvc := paymentapp.NewService(
+		paymentinfra.NewRepo(db), &paymentAuditAdapter{svc: auditSvc},
+		&paymentSettlementAdapter{svc: settlementSvc}, payEncKey, payWebhookKey,
+	)
+	paymentAdminHandler := paymenthttp.NewAdminHandler(paymentSvc)
+	paymentAppHandler := paymenthttp.NewAppHandler(paymentSvc)
+	paymentWebhookHandler := paymenthttp.NewWebhookHandler(paymentSvc)
+
 	orderEarningSvc := orderapp.NewCaregiverEarningService(orderRepo)
 	orderEarningHandler := orderhttp.NewCaregiverEarningHandler(orderEarningSvc)
 
@@ -176,6 +241,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		orderRepo, orderTx, &priceProviderAdapter{svc: catalogRepo}, security,
 		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion,
 	)
+	orderCustomerSvc.SetCompletionHook(settlementOrder)
 	orderCustomerHandler := orderhttp.NewCustomerHandler(orderCustomerSvc)
 	orderCaregiverSvc := orderapp.NewCaregiverService(orderRepo, orderTx, &caregiverCheckerAdapter{svc: eligibilitySvc}, security)
 	orderCaregiverFulfilSvc := orderapp.NewCaregiverFulfillment(
@@ -193,7 +259,9 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	session := &sessionResolver{staff: staffRepo, customers: customerRepo, caregivers: caregiverAccountRepo, roles: enforcer}
 	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, caregiverAuthHandler,
 		auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler,
-		orderCustomerHandler, orderCaregiverHandler, fileHandler, credentialHandler, orderEarningHandler)
+		orderCustomerHandler, orderCaregiverHandler, fileHandler, credentialHandler, orderEarningHandler,
+		partnerHandler, adminCaregiverHandler, caregiverAdminHandler, partnerAdminHandler, complianceHandler,
+		priceBookHandler, settlementHandler, paymentAdminHandler, paymentAppHandler, paymentWebhookHandler)
 }
 
 func buildEngine(
@@ -207,6 +275,11 @@ func buildEngine(
 	quoteHandler *cataloghttp.QuoteHandler, orderCustomerHandler *orderhttp.CustomerHandler,
 	orderCaregiverHandler *orderhttp.CaregiverHandler, fileHandler *platformhttp.FileHandler,
 	credentialHandler *caregiverhttp.CredentialHandler, orderEarningHandler *orderhttp.CaregiverEarningHandler,
+	partnerHandler *partnerhttp.Handler, adminCaregiverHandler *caregiverhttp.AdminCredentialHandler,
+	caregiverAdminHandler *caregiverhttp.CaregiverAdminHandler, partnerAdminHandler *partnerhttp.PartnerHandler,
+	complianceHandler *compliancehttp.Handler, priceBookHandler *cataloghttp.PriceBookHandler,
+	settlementHandler *settlementhttp.Handler, paymentAdminHandler *paymenthttp.AdminHandler,
+	paymentAppHandler *paymenthttp.AppHandler, paymentWebhookHandler *paymenthttp.WebhookHandler,
 ) (*App, error) {
 	if cfg.IsDev() {
 		gin.SetMode(gin.DebugMode)
@@ -226,12 +299,14 @@ func buildEngine(
 	iamHandler.RegisterPublic(v1.Group("/admin/auth"))
 	customerHandler.RegisterPublic(v1.Group("/app/auth"))
 	caregiverAuthHandler.RegisterPublic(v1.Group("/caregiver/auth"))
+	paymentWebhookHandler.RegisterPublic(v1.Group("/webhooks"))
 
 	app := v1.Group("/app")
 	app.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
 	customerHandler.RegisterProtected(app)
 	quoteHandler.RegisterProtected(app)
 	orderCustomerHandler.RegisterProtected(app)
+	paymentAppHandler.RegisterProtected(app)
 
 	// 接单端：Auth(aud=caregiver) → Casbin(role:caregiver)。数据隔离在 SQL 内按 caregivers.id 完成，
 	// 不挂 DataScope（该中间件只服务后台县区维度，对非 STAFF 一律 403）。
@@ -251,6 +326,14 @@ func buildEngine(
 	analyticsHandler.RegisterProtected(admin)
 	orderHandler.RegisterProtected(admin)
 	caregiverHandler.RegisterProtected(admin)
+	adminCaregiverHandler.RegisterProtected(admin)
+	caregiverAdminHandler.RegisterProtected(admin)
+	partnerHandler.RegisterProtected(admin)
+	partnerAdminHandler.RegisterProtected(admin)
+	complianceHandler.RegisterProtected(admin)
+	priceBookHandler.RegisterProtected(admin)
+	settlementHandler.RegisterProtected(admin)
+	paymentAdminHandler.RegisterProtected(admin)
 
 	return &App{Cfg: cfg, DB: db, SQLDB: sqlDB, RDB: rdb, Engine: engine}, nil
 }

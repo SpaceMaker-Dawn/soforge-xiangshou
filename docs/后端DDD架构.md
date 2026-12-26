@@ -431,6 +431,7 @@ type StatusLogRepository interface {
 ```yaml
 app: { name: guard-care, env: dev, displayName: 守伴 }
 compliance: { consentVersion: "consent-2026-12", contractVersion: "contract-2026-12" }   # 当前生效的告知同意书/服务合同版本；/meta/config 公开返回，下单须与之相等
+settlement: { platformFeeBps: 2000, holdDays: 7 }   # 结算计提口径：平台服务费率（基点，2000=20%）与 T+N 可结算天数（2026-12-26 方案定稿，待实施；见 API 契约 §2.7.5）
 server: { httpAddr: ":8080", readTimeout: 10s, writeTimeout: 15s, shutdownTimeout: 10s }
 database:
   dsn: "postgres://guard_care:guard_care@localhost:5432/guard_care?sslmode=disable"

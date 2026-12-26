@@ -13,14 +13,17 @@ import (
 )
 
 type Handler struct {
-	query    *orderapp.QueryService
-	dispatch *orderapp.DispatchService
-	incident *orderapp.IncidentService
+	query         *orderapp.QueryService
+	dispatch      *orderapp.DispatchService
+	incident      *orderapp.IncidentService
+	adminIncident *orderapp.AdminIncidentService
 }
 
 func NewHandler(query *orderapp.QueryService, dispatch *orderapp.DispatchService, incident *orderapp.IncidentService) *Handler {
 	return &Handler{query: query, dispatch: dispatch, incident: incident}
 }
+
+func (h *Handler) SetAdminIncident(svc *orderapp.AdminIncidentService) { h.adminIncident = svc }
 
 func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.GET("/orders", h.list)
@@ -30,6 +33,77 @@ func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/orders/:id/reassign", h.reassign)
 	g.POST("/orders/:id/force-complete", h.forceComplete)
 	g.POST("/orders/:id/incidents", h.reportIncident)
+	if h.adminIncident != nil {
+		g.GET("/incidents", h.listIncidents)
+		g.GET("/incidents/:id", h.incidentDetail)
+		g.POST("/incidents/:id/investigate", h.investigateIncident)
+		g.POST("/incidents/:id/close", h.closeIncident)
+	}
+}
+
+func (h *Handler) listIncidents(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	res, err := h.adminIncident.List(c.Request.Context(), p, orderapp.IncidentAdminFilter{
+		CountyID: c.Query("countyId"), Status: c.Query("status"), Severity: c.Query("severity"),
+		OrderID: c.Query("orderId"), Cursor: c.Query("cursor"), Limit: limit,
+	})
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *Handler) incidentDetail(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	res, err := h.adminIncident.Detail(c.Request.Context(), p, c.Param("id"))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *Handler) investigateIncident(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Note string `json:"note"`
+	}
+	_ = c.ShouldBindJSON(&in)
+	res, err := h.adminIncident.Investigate(c.Request.Context(), p, c.Param("id"), in.Note, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *Handler) closeIncident(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.IncidentCloseInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.adminIncident.Close(c.Request.Context(), p, c.Param("id"), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
 }
 
 func metaOf(c *gin.Context) orderapp.RequestMeta {

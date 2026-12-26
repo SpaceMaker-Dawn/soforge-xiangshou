@@ -36,6 +36,7 @@ type CustomerService struct {
 	phones          PhoneDecryptor
 	consentVersion  string
 	contractVersion string
+	completionHook  CompletionHook
 }
 
 func NewCustomerService(
@@ -497,6 +498,7 @@ func (s *CustomerService) ConfirmOrder(
 		if err != nil {
 			return nil, err
 		}
+		runCompletionHook(ctx, s.completionHook, orderID)
 		return s.customerOrderPayload(ctx, orderID)
 	})
 }

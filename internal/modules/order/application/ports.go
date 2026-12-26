@@ -138,6 +138,7 @@ type IncidentRow struct {
 	Severity    string
 	Description string
 	Status      string
+	FrozenCents int64
 	CreatedAt   int64
 	UpdatedAt   int64
 }

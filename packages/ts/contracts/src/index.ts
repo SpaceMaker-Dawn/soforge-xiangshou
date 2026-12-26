@@ -38,6 +38,21 @@ export const ERROR_CODES = {
   DISPATCH_OFFER_EXPIRED: 43002,
   CHECKIN_OUT_OF_GEOFENCE: 43010,
   CHECKIN_GEOFENCE_UNAVAILABLE: 43011,
+  CAREGIVER_CREDENTIAL_INCOMPLETE: 43003,
+  PARTNER_LICENSE_INCOMPLETE: 43004,
+  PAYMENT_CHANNEL_DISABLED: 45001,
+  PAYMENT_AMOUNT_MISMATCH: 45002,
+  PAYMENT_ALREADY_PAID: 45003,
+  PAYMENT_NOT_FOUND: 45004,
+  REFUND_EXCEEDS_PAID: 45005,
+  PAYMENT_PROVIDER_ERROR: 45006,
+  PAYMENT_SIGNATURE_INVALID: 45007,
+  PRICE_BOOK_STATE_INVALID: 46001,
+  CONTRACT_TEMPLATE_STATE_INVALID: 46002,
+  CONTRACT_TEMPLATE_CONTENT_INVALID: 46003,
+  INCIDENT_STATE_INVALID: 47001,
+  SETTLEMENT_BATCH_STATE_INVALID: 47002,
+  EARNING_NOT_SETTLEABLE: 47003,
 } as const;
 
 export const ERROR_FALLBACK_MESSAGES: Record<number, string> = {
@@ -68,6 +83,21 @@ export const ERROR_FALLBACK_MESSAGES: Record<number, string> = {
   [ERROR_CODES.DISPATCH_OFFER_EXPIRED]: "派单邀约已过期",
   [ERROR_CODES.CHECKIN_OUT_OF_GEOFENCE]: "签到位置距离服务地点超过 500 米，请到院后重试或联系运营",
   [ERROR_CODES.CHECKIN_GEOFENCE_UNAVAILABLE]: "该服务地点尚未录入定位基准，暂时无法核验到院位置，请联系运营",
+  [ERROR_CODES.CAREGIVER_CREDENTIAL_INCOMPLETE]: "陪护员必填证照未齐或已过期",
+  [ERROR_CODES.PARTNER_LICENSE_INCOMPLETE]: "合作方必填证照未齐、未核验或已过期",
+  [ERROR_CODES.PAYMENT_CHANNEL_DISABLED]: "支付渠道未启用或未配置",
+  [ERROR_CODES.PAYMENT_AMOUNT_MISMATCH]: "支付金额与订单应付不一致",
+  [ERROR_CODES.PAYMENT_ALREADY_PAID]: "订单已支付，请勿重复支付",
+  [ERROR_CODES.PAYMENT_NOT_FOUND]: "支付单不存在",
+  [ERROR_CODES.REFUND_EXCEEDS_PAID]: "退款金额超过可退金额",
+  [ERROR_CODES.PAYMENT_PROVIDER_ERROR]: "支付渠道调用失败，请稍后重试",
+  [ERROR_CODES.PAYMENT_SIGNATURE_INVALID]: "回调验签失败",
+  [ERROR_CODES.PRICE_BOOK_STATE_INVALID]: "价目表状态不允许该操作",
+  [ERROR_CODES.CONTRACT_TEMPLATE_STATE_INVALID]: "合同模板状态不允许该操作",
+  [ERROR_CODES.CONTRACT_TEMPLATE_CONTENT_INVALID]: "合同模板内容不合法",
+  [ERROR_CODES.INCIDENT_STATE_INVALID]: "事故工单状态不允许该操作",
+  [ERROR_CODES.SETTLEMENT_BATCH_STATE_INVALID]: "结算批次状态不允许该操作",
+  [ERROR_CODES.EARNING_NOT_SETTLEABLE]: "当前没有可结算的应得记录",
 };
 
 export interface StaffRoleOption {
@@ -362,6 +392,43 @@ export interface CaregiverListResult {
   nextCursor: string;
   hasMore: boolean;
 }
+
+/** 医院主数据（后台围栏中心点唯一录入面：/api/v1/admin/hospitals*，2026-12-26 后台批）。 */
+export type HospitalStatus = "ACTIVE" | "SUSPENDED";
+
+export interface HospitalItem {
+  id: string;
+  countyId: string;
+  name: string;
+  level: string;
+  address: string;
+  locationLat: number;
+  locationLng: number;
+  accessAgreementId: string;
+  status: HospitalStatus | string;
+  /** 服务端派生：坐标能否通过 geo.ValidCoordinates，等价于「该院签到围栏是否真实生效」。 */
+  fenceReady: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface HospitalListResult {
+  items: HospitalItem[];
+  nextCursor: string;
+  hasMore: boolean;
+}
+
+export interface HospitalUpsertInput {
+  countyId: string;
+  name: string;
+  level?: string;
+  address?: string;
+  /** 新建必填；编辑时两者同时省略＝沿用既有中心点（只给其一服务端返回 42200）。 */
+  locationLat?: number;
+  locationLng?: number;
+  status?: HospitalStatus | string;
+}
+
 
 export interface AssignOrderInput {
   caregiverId: string;

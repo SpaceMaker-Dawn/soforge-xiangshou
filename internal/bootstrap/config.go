@@ -100,6 +100,11 @@ type WebConfig struct {
 	Website        WebSiteConfig `yaml:"website"`
 }
 
+type SettlementConfig struct {
+	PlatformFeeBps int `yaml:"platformFeeBps"`
+	HoldDays       int `yaml:"holdDays"`
+}
+
 type Config struct {
 	ConfigDir  string
 	App        AppConfig        `yaml:"app"`
@@ -114,6 +119,7 @@ type Config struct {
 	Log        LogConfig        `yaml:"log"`
 	Web        WebConfig        `yaml:"web"`
 	Compliance ComplianceConfig `yaml:"compliance"`
+	Settlement SettlementConfig `yaml:"settlement"`
 }
 
 // SMTPConfigured 表示是否具备发信所需的最小配置（host / username / from）。
@@ -260,6 +266,12 @@ func applyDefaults(c *Config) {
 	}
 	if c.Compliance.ContractVersion == "" {
 		c.Compliance.ContractVersion = "contract-2026-12"
+	}
+	if c.Settlement.PlatformFeeBps <= 0 || c.Settlement.PlatformFeeBps >= 10000 {
+		c.Settlement.PlatformFeeBps = 2000
+	}
+	if c.Settlement.HoldDays <= 0 {
+		c.Settlement.HoldDays = 7
 	}
 	if c.Server.HTTPAddr == "" {
 		c.Server.HTTPAddr = ":8080"

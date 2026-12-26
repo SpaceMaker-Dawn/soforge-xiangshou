@@ -21,15 +21,24 @@ const (
 	incidentAuditAction   = "ORDER_INCIDENT"
 )
 
+// EarningFreezer freezes the real caregiver earning of an order when an incident opens. Wired in
+// bootstrap to the settlement service; nil falls back to the legacy estimate (unit tests / legacy).
+type EarningFreezer interface {
+	FreezeForIncident(ctx context.Context, orderID string) (int64, error)
+}
+
 type IncidentService struct {
-	query *QueryService
-	store IncidentStore
-	audit AuditRecorder
+	query   *QueryService
+	store   IncidentStore
+	audit   AuditRecorder
+	freezer EarningFreezer
 }
 
 func NewIncidentService(query *QueryService, store IncidentStore, audit AuditRecorder) *IncidentService {
 	return &IncidentService{query: query, store: store, audit: audit}
 }
+
+func (s *IncidentService) SetFreezer(f EarningFreezer) { s.freezer = f }
 
 func validationField(message, field, reason string) error {
 	return errs.Validation(message, map[string]any{
@@ -104,15 +113,23 @@ func (s *IncidentService) report(
 		return nil, err
 	}
 	now := clock.NowMillis()
+	frozen := incidentFrozenCents(target.TotalCents)
+	if s.freezer != nil {
+		if amt, ferr := s.freezer.FreezeForIncident(ctx, target.OrderID); ferr == nil {
+			frozen = amt
+		} else {
+			log.Printf("[incident] freeze earning failed order=%s: %v", target.OrderID, ferr)
+			frozen = 0
+		}
+	}
 	row := &IncidentRow{
 		ID: id.New(), OrderID: target.OrderID, ReporterID: who.ID,
 		Type: typ, Severity: level, Description: desc, Status: "OPEN",
-		Sos: in.Sos, CreatedAt: now, UpdatedAt: now,
+		Sos: in.Sos, FrozenCents: frozen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.store.InsertIncident(ctx, row); err != nil {
 		return nil, err
 	}
-	frozen := incidentFrozenCents(target.TotalCents)
 	if s.audit != nil {
 		if err := s.audit.Record(ctx, AuditEntry{
 			Actor: who, Action: incidentAuditAction, Resource: "order", ResourceID: target.OrderID,

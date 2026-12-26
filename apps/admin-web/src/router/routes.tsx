@@ -9,6 +9,14 @@ import { OrdersPage } from "../pages/orders/OrdersPage";
 import { DispatchPage } from "../pages/dispatch/DispatchPage";
 import { AccountsPage } from "../pages/iam/AccountsPage";
 import { OverviewPage } from "../pages/overview/OverviewPage";
+import { PaymentChannelsPage } from "../pages/console/PaymentChannelsPage";
+import { CaregiversPage } from "../pages/console/CaregiversPage";
+import { PartnersPage } from "../pages/console/PartnersPage";
+import { HospitalsPage } from "../pages/console/HospitalsPage";
+import { SettlementsPage } from "../pages/console/SettlementsPage";
+import { IncidentsPage } from "../pages/console/IncidentsPage";
+import { PricebookPage } from "../pages/console/PricebookPage";
+import { ContractsPage } from "../pages/console/ContractsPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { PlaceholderPage } from "../pages/placeholder/PlaceholderPage";
 import { HomeRedirect, RequireAuth } from "./RequireAuth";
@@ -39,6 +47,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { to: "/caregivers", label: "陪护员与资质", meta: { title: "陪护员与资质", description: "入驻审核、证照与排班", requiresAuth: true, menuGroup: "供给与准入", menuLabel: "陪护员与资质" } },
       { to: "/partners", label: "合作方与准入", meta: { title: "合作方与准入", description: "医院 / 车队 / 餐饮合作方与证照", requiresAuth: true, menuGroup: "供给与准入", menuLabel: "合作方与准入" } },
+      { to: "/hospitals", label: "医院主数据", meta: { title: "医院主数据", description: "签到围栏中心点（坐标）与营业状态维护", requiresAuth: true, menuGroup: "供给与准入", menuLabel: "医院主数据" } },
     ],
   },
   {
@@ -46,6 +55,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { to: "/settlements", label: "结算对账", meta: { title: "结算对账", description: "T+7 应得、周结算批次与打款回单", requiresAuth: true, menuGroup: "交易与合规", menuLabel: "结算对账" } },
       { to: "/incidents", label: "事故工单", meta: { title: "事故工单", description: "事故上报、冻结结算与结案解冻", requiresAuth: true, menuGroup: "交易与合规", menuLabel: "事故工单" } },
+      { to: "/payment-channels", label: "支付渠道", meta: { title: "支付渠道", description: "微信支付 / 支付宝商户号、证书与密钥配置（仅平台管理员）", requiresAuth: true, menuGroup: "交易与合规", menuLabel: "支付渠道", roles: ["platform_admin"] } },
       { to: "/pricebook", label: "价目表", meta: { title: "价目表", description: "县区价目表版本、发布与加价规则", requiresAuth: true, menuGroup: "交易与合规", menuLabel: "价目表" } },
       { to: "/contracts", label: "合同与模板", meta: { title: "合同与模板", description: "合同 / 同意书模板与版本", requiresAuth: true, menuGroup: "交易与合规", menuLabel: "合同与模板" } },
     ],
@@ -124,12 +134,18 @@ export const appRoutes: RouteObject[] = [
             element: <DispatchPage />,
             handle: { meta: metaOf("/dispatch") },
           },
-          placeholderRoute("/caregivers", "陪护员审核与资质到期属于 caregiver 模块，本迭代仅完成认证闭环与后台壳，将在陪护员模块落码时接入真实数据。"),
-          placeholderRoute("/partners", "合作方与证照准入属于 partner 模块，本迭代仅完成认证闭环与后台壳，将在合作方模块落码时接入真实数据。"),
-          placeholderRoute("/settlements", "结算对账属于 settlement 模块，本迭代仅完成认证闭环与后台壳，将在结算模块落码时接入真实数据。"),
-          placeholderRoute("/incidents", "事故工单属于 compliance / fulfillment 模块，本迭代仅完成认证闭环与后台壳，将在事故模块落码时接入真实数据。"),
-          placeholderRoute("/pricebook", "价目表属于 catalog 模块，本迭代仅完成认证闭环与后台壳，将在目录模块落码时接入真实数据。"),
-          placeholderRoute("/contracts", "合同与模板属于 compliance 模块，本迭代仅完成认证闭环与后台壳，将在合规模块落码时接入真实数据。"),
+          { path: "/caregivers", element: <CaregiversPage />, handle: { meta: metaOf("/caregivers") } },
+          { path: "/partners", element: <PartnersPage />, handle: { meta: metaOf("/partners") } },
+          { path: "/hospitals", element: <HospitalsPage />, handle: { meta: metaOf("/hospitals") } },
+          { path: "/settlements", element: <SettlementsPage />, handle: { meta: metaOf("/settlements") } },
+          { path: "/incidents", element: <IncidentsPage />, handle: { meta: metaOf("/incidents") } },
+          {
+            path: "/payment-channels",
+            element: <PaymentChannelsPage />,
+            handle: { meta: metaOf("/payment-channels") },
+          },
+          { path: "/pricebook", element: <PricebookPage />, handle: { meta: metaOf("/pricebook") } },
+          { path: "/contracts", element: <ContractsPage />, handle: { meta: metaOf("/contracts") } },
           {
             path: "/iam",
             element: <AccountsPage />,

@@ -44,6 +44,24 @@ const (
 	// one says "we could not check" (compliance: never tell a caregiver they are not at the hospital
 	// when the master data is simply missing). Registered in 《工程规范与约定》§3.3 and contracts.
 	CodeCheckinGeofenceUnavailable = 43011
+	CodeCaregiverCredentialIncomplete = 43003
+	CodePartnerLicenseIncomplete     = 43004
+
+	CodePaymentChannelDisabled  = 45001
+	CodePaymentAmountMismatch   = 45002
+	CodePaymentAlreadyPaid      = 45003
+	CodePaymentNotFound         = 45004
+	CodeRefundExceedsPaid       = 45005
+	CodePaymentProviderError    = 45006
+	CodePaymentSignatureInvalid = 45007
+
+	CodePriceBookStateInvalid      = 46001
+	CodeContractTemplateState      = 46002
+	CodeContractTemplateContent    = 46003
+
+	CodeIncidentStateInvalid    = 47001
+	CodeSettlementBatchState    = 47002
+	CodeEarningNotSettleable    = 47003
 )
 
 type AppError struct {

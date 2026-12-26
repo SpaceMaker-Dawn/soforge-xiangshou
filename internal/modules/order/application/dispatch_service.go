@@ -19,11 +19,12 @@ const (
 )
 
 type DispatchService struct {
-	query      *QueryService
-	store      QueryStore
-	tx         TxRunner
-	caregivers CaregiverChecker
-	audit      AuditRecorder
+	query          *QueryService
+	store          QueryStore
+	tx             TxRunner
+	caregivers     CaregiverChecker
+	audit          AuditRecorder
+	completionHook CompletionHook
 }
 
 func NewDispatchService(query *QueryService, store QueryStore, tx TxRunner, caregivers CaregiverChecker, audit AuditRecorder) *DispatchService {
@@ -312,5 +313,6 @@ func (s *DispatchService) ForceComplete(ctx context.Context, p httptransport.Pri
 	s.recordAudit(ctx, p, orderRef{id: order.ID, orderNo: order.OrderNo, countyID: order.CountyID}, "ORDER_FORCE_COMPLETE", meta, map[string]any{
 		"orderNo": order.OrderNo, "reason": reason, "fromStatus": order.Status,
 	})
+	runCompletionHook(ctx, s.completionHook, order.ID)
 	return s.query.Detail(ctx, p, order.ID)
 }

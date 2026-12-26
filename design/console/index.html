@@ -25,10 +25,38 @@
   .adm-nav svg{width:15px;height:15px;flex:none}
   .adm-nav .cnt{margin-left:auto;font-family:var(--font-num);font-size:10.5px;background:var(--red);color:#fff;border-radius:999px;padding:0 6px;line-height:16px}
   .adm-nav .cnt.amber{background:var(--amber);color:#2B1D05}
-  .adm-user{margin-top:auto;border-top:1px solid rgb(255 255 255 / .1);padding:11px 4px 0;display:flex;align-items:center;gap:9px}
-  .adm-user b{font-size:12px;display:block;line-height:1.35}
-  .adm-user small{font-size:10.5px;color:#9FB8AF;display:block}
-  .adm-user .avatar{width:30px;height:30px;font-size:12px;background:var(--amber-soft);color:var(--amber-ink)}
+  .avatar{width:34px;height:34px;border-radius:50%;background:var(--teal-50);color:var(--teal-800);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none;overflow:hidden;background-size:cover;background-position:center;line-height:1}
+  .avatar.has-img{color:transparent}
+  .avatar.sm{width:30px;height:30px;font-size:12px}
+  .avatar.lg{width:44px;height:44px;font-size:15px}
+
+  /* 顶部账号：头像 + 下拉菜单（参照哔哩哔哩头像位置与菜单形制） */
+  .adm-account{position:relative;flex:none}
+  .adm-account-btn{display:flex;align-items:center;gap:7px;border:1px solid transparent;background:none;padding:3px 7px 3px 4px;border-radius:999px;transition:background .15s,border-color .15s}
+  .adm-account-btn:hover,.adm-account-btn[aria-expanded="true"]{background:var(--surface-2);border-color:var(--line)}
+  .adm-account-btn .avatar.sm{box-shadow:0 0 0 2px #fff,0 0 0 3px var(--line-strong);transition:box-shadow .15s}
+  .adm-account-btn:hover .avatar.sm,.adm-account-btn[aria-expanded="true"] .avatar.sm{box-shadow:0 0 0 2px #fff,0 0 0 3px var(--teal)}
+  .adm-account-name{font-size:12.5px;font-weight:700;color:var(--ink);max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+  .adm-account-btn .chev{width:13px;height:13px;color:var(--muted);transition:transform .18s}
+  .adm-account-btn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .account-menu{position:absolute;right:0;top:calc(100% + 10px);width:272px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-float);padding:8px;z-index:18;animation:popIn .16s cubic-bezier(.2,.75,.25,1)}
+  .account-menu::before{content:"";position:absolute;top:-6px;right:24px;width:11px;height:11px;background:#fff;border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg);border-radius:2px 0 0 0}
+  .am-head{display:flex;align-items:center;gap:10px;padding:9px 9px 8px}
+  .am-head .avatar.lg{box-shadow:0 0 0 2px #fff,0 0 0 3px var(--teal-100)}
+  .am-head b{font-size:14px;font-weight:800;display:block;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .am-head small{font-size:11px;color:var(--muted);display:block;line-height:1.5;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .am-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 9px 9px;font-size:10.5px;color:var(--muted)}
+  .am-meta .num{font-family:var(--font-num);letter-spacing:.03em}
+  .am-sep{height:1px;background:var(--line);margin:0 4px 6px}
+  .am-item{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;text-align:left;padding:8px 9px;border-radius:9px;color:var(--ink);font-size:12.5px;font-weight:700;transition:background .12s,color .12s}
+  .am-item:hover{background:var(--surface-2)}
+  .am-item>.ico{width:16px;height:16px;color:var(--muted);flex:none}
+  .am-item .grow small{display:block;font-size:10.5px;font-weight:500;color:var(--muted);line-height:1.45;margin-top:1px}
+  .am-item .chev-r{width:13px;height:13px;color:var(--faint);flex:none}
+  .am-item.danger{color:var(--red)}
+  .am-item.danger>.ico{color:var(--red)}
+  .am-item.danger:hover{background:var(--red-soft)}
+  .am-item.danger .grow small{color:var(--red);opacity:.75}
 
   .adm-main{flex:1;min-width:0;display:flex;flex-direction:column;background:#F4F6F3}
   .adm-top{height:54px;flex:none;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 20px}
@@ -184,7 +212,161 @@
   .rule-row:last-child{border-bottom:0}
   .rule-row b{font-weight:700}
   .rule-row .num{font-family:var(--font-num);font-weight:600;font-size:13px}
+  .alert{display:flex;gap:9px;align-items:flex-start;background:var(--amber-soft);border:1px solid #EED9AC;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.6;color:var(--amber-ink)}
+  .alert.teal{background:var(--teal-50);border-color:var(--teal-100);color:var(--teal-800)}
+  .alert.red{background:var(--red-soft);border-color:var(--red-line);color:var(--red)}
+  .alert.blue{background:var(--blue-soft);border-color:#C9DBEB;color:var(--blue)}
+  .alert svg{width:15px;height:15px;flex:none;margin-top:2px}
+  .alert b{font-weight:700}
   .alert.sm{padding:8px 10px;font-size:11.5px;border-radius:9px}
+
+  /* 支付渠道配置 */
+  .pay-layout{display:grid;grid-template-columns:252px minmax(0,1fr);gap:12px;align-items:start}
+  .pay-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .pay-main{min-width:0}
+  .pay-chan{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:11px;padding:11px 11px 9px;margin-top:8px;transition:border-color .15s,box-shadow .15s,background .15s}
+  .pay-chan:first-child{margin-top:0}
+  .pay-chan:hover{border-color:var(--line-strong)}
+  .pay-chan[aria-pressed="true"]{border-color:var(--teal);background:linear-gradient(180deg,#F1F8F5,#fff);box-shadow:0 0 0 1px var(--teal) inset}
+  .pay-chan-top{display:flex;align-items:center;gap:9px}
+  .pay-mark{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;line-height:1}
+  .pay-mark.wechat{background:#E3F4E9;color:#157A3B}
+  .pay-mark.alipay{background:#E7F0FF;color:#165DFF}
+  .pay-chan b{font-size:13px;font-weight:800;display:block;line-height:1.35}
+  .pay-chan .pay-proto{font-size:10.5px;color:var(--muted);font-family:var(--font-num);letter-spacing:.02em;display:block;margin-top:1px}
+  .pay-chan .chk{margin-left:auto;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-strong);display:grid;place-items:center;flex:none;background:#fff}
+  .pay-chan[aria-pressed="true"] .chk{border-color:var(--teal);background:var(--teal)}
+  .pay-chan[aria-pressed="true"] .chk::after{content:"";width:8px;height:4.5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+  .pay-envline{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:11.5px;min-height:26px}
+  .pay-envline .envname{font-weight:700;color:var(--ink);flex:none}
+  .pay-envline .pay-envmeta{margin-left:auto;font-family:var(--font-num);font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .pay-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .pay-head .pay-mark{width:36px;height:36px;font-size:16px}
+  .pay-head h3{font-size:14.5px;font-weight:800;line-height:1.35}
+  .pay-head .sub{font-size:10.5px;color:var(--muted);font-family:var(--font-num);letter-spacing:.02em;margin-top:1px}
+  .pay-head .tags{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .pay-head .seg{margin-left:auto}
+  .pay-body{padding:14px}
+  .pay-meta{display:grid;grid-template-columns:1fr .82fr 1.28fr;gap:8px;margin-bottom:14px}
+  .pay-meta>div{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
+  .pay-meta .k{font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:.03em}
+  .pay-meta .v{font-size:11px;font-weight:700;margin-top:2px;line-height:1.45;word-break:break-word}
+  .pay-sec{margin-top:16px}
+  .pay-sec:first-of-type{margin-top:0}
+  .pay-sec>h4{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--muted);margin-bottom:9px;display:flex;align-items:center;gap:6px}
+  .pay-sec>h4::before{content:"";width:3px;height:11px;border-radius:1px;background:var(--amber);flex:none}
+  .pay-sec>h4 .extra{font-weight:600;letter-spacing:0;color:var(--faint);margin-left:auto;font-size:10.5px}
+  .pay-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .pay-grid .full{grid-column:1/-1}
+  .pay-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .pay-field .lab{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:700;color:var(--muted)}
+  .pay-field .lab .code{font-family:var(--font-num);font-weight:600;font-size:10px;color:var(--faint);letter-spacing:.02em}
+  .pay-field .hint{font-size:10.5px;color:var(--faint);line-height:1.5}
+  .pay-input{width:100%;height:34px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;padding:0 10px;font-size:12.5px;outline:none;transition:border-color .15s,box-shadow .15s;min-width:0}
+  .pay-input.num{font-family:var(--font-num);letter-spacing:.02em}
+  .pay-input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgb(14 107 92 / .12)}
+  .pay-input::placeholder{color:var(--faint);font-family:var(--font-ui);letter-spacing:0}
+  .pay-input.secret{font-family:var(--font-num);letter-spacing:.06em;font-size:12px}
+  .pay-input.secret::placeholder{letter-spacing:0;font-size:11.5px}
+  .pay-switchrow{display:flex;align-items:center;gap:11px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .pay-switch{width:38px;height:22px;border-radius:999px;border:0;background:var(--line-strong);position:relative;flex:none;transition:background .15s;padding:0}
+  .pay-switch::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgb(18 33 29 / .2)}
+  .pay-switch[aria-checked="true"]{background:var(--teal)}
+  .pay-switch[aria-checked="true"]::after{transform:translateX(16px)}
+  .pay-switchrow b{font-size:12.5px;font-weight:700;display:block;line-height:1.4}
+  .pay-switchrow small{font-size:11px;color:var(--muted);display:block;line-height:1.5;margin-top:1px}
+  .pay-chips{display:flex;gap:7px;flex-wrap:wrap}
+  .pay-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:#fff;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.3}
+  .pay-chip i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--line-strong);display:grid;place-items:center;flex:none;background:#fff}
+  .pay-chip small{font-family:var(--font-num);font-weight:600;font-size:10px;opacity:.72}
+  .pay-chip[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-50);color:var(--teal-800)}
+  .pay-chip[aria-pressed="true"] i{background:var(--teal);border-color:var(--teal)}
+  .pay-chip[aria-pressed="true"] i::after{content:"";width:7px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+  .pay-secret{display:grid;grid-template-columns:minmax(0,1fr) 236px auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
+  .pay-secret:last-of-type{border-bottom:0;padding-bottom:2px}
+  .pay-secret .name{font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.4}
+  .pay-secret .hint{font-size:10.5px;color:var(--faint);line-height:1.5;margin-top:2px}
+  .pay-secret .clear{border:0;background:none;color:var(--red);font-size:11.5px;font-weight:700;padding:0 2px;white-space:nowrap}
+  .pay-secret .clear:hover{text-decoration:underline}
+  .pay-secret .clear[disabled]{color:var(--faint);pointer-events:none;opacity:.55}
+  .pay-check{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);padding:10px 12px}
+  .pay-check-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;flex-wrap:wrap}
+  .pay-check-head .more{margin-left:auto;font-size:10.5px;font-weight:500;color:var(--muted);font-family:var(--font-num)}
+  .pay-check-row{display:flex;align-items:flex-start;gap:8px;padding:7px 0 0;font-size:11.5px;line-height:1.5}
+  .pay-check-row .st{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;flex:none;margin-top:1px;font-size:10px;font-weight:800;font-family:var(--font-num)}
+  .pay-check-row.pass .st{background:var(--teal-50);color:var(--teal)}
+  .pay-check-row.fail .st{background:var(--red-soft);color:var(--red)}
+  .pay-check-row.skip .st{background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+  .pay-check-row b{font-weight:700}
+  .pay-check-row .d{color:var(--muted);margin-left:4px}
+  .pay-check-row.fail .d{color:var(--red)}
+  .pay-foot{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line);background:#fff;flex-wrap:wrap}
+  .pay-foot .tip{font-size:11px;color:var(--muted);line-height:1.55;flex:1;min-width:220px}
+  .pay-foot .acts{display:flex;gap:8px;flex:none;margin-left:auto}
+  .pay-audit{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;align-items:flex-start;padding:9px 14px;border-bottom:1px solid var(--line);font-size:11.5px}
+  .pay-audit:last-child{border-bottom:0}
+  .pay-audit .t{font-family:var(--font-num);color:var(--muted);white-space:nowrap;font-size:11px;padding-top:1px}
+  .pay-audit b{font-weight:700;font-size:12px}
+  .pay-audit .meta{color:var(--muted)}
+  .pay-audit .flds{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+  .pay-audit .fld{font-family:var(--font-num);font-size:10.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--muted);line-height:1.6}
+  .pay-sum{display:flex;gap:10px;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin-top:12px}
+  .pay-sum .pay-mark{width:30px;height:30px;font-size:13px}
+  .pay-sum b{font-size:12.5px;display:block;line-height:1.4}
+  .pay-sum small{font-size:11px;color:var(--muted);display:block;line-height:1.5;margin-top:1px}
+  .pay-changes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .pay-changes .fld{font-size:11.5px;font-weight:700;background:var(--teal-50);border:1px solid var(--teal-100);color:var(--teal-800);border-radius:7px;padding:2px 8px;line-height:1.6}
+  .pay-ack{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;border:0;background:none;padding:0;margin-top:12px;font-size:11.5px;line-height:1.55;color:var(--muted)}
+  .pay-ack i{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line-strong);display:grid;place-items:center;flex:none;margin-top:1px;background:#fff}
+  .pay-ack[aria-pressed="true"] i{background:var(--teal);border-color:var(--teal)}
+  .pay-ack[aria-pressed="true"] i::after{content:"";width:8px;height:4.5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+  .pay-ack b{color:var(--ink);font-weight:600}
+
+  /* 个人中心 */
+  .profile-layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:12px;align-items:start}
+  .profile-card{overflow:hidden}
+  .profile-cover{height:88px;background:var(--ink);position:relative;overflow:hidden}
+  .profile-cover::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgb(255 255 255 / .05) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255 / .05) 1px,transparent 1px);background-size:22px 22px}
+  .profile-cover::after{content:"";position:absolute;right:-34px;top:-46px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .32),transparent 68%)}
+  .profile-cover .plate{position:absolute;left:13px;top:13px;z-index:1;font-size:10.5px;padding:4px 9px 4px 7px;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .14)}
+  .profile-cover .cover-en{position:absolute;right:13px;top:16px;z-index:1;font-family:var(--font-num);font-size:9px;letter-spacing:.12em;color:#9FB8AF}
+  .profile-card-body{padding:0 16px 16px;text-align:center;position:relative}
+  .profile-avatar-wrap{width:80px;height:80px;margin:-40px auto 0;position:relative}
+  .profile-avatar{width:80px;height:80px;font-size:28px;border:4px solid #fff;box-shadow:0 6px 16px rgb(18 33 29 / .16)}
+  .profile-avatar-edit{position:absolute;right:-3px;bottom:-3px;width:27px;height:27px;border-radius:50%;border:2px solid #fff;background:var(--ink);color:#fff;display:grid;place-items:center;padding:0}
+  .profile-avatar-edit svg{width:13px;height:13px}
+  .profile-card-body h3{font-size:17px;font-weight:800;line-height:1.35;margin-top:9px}
+  .profile-uid{font-family:var(--font-num);font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-top:2px}
+  .profile-real{font-size:12px;color:var(--muted);margin-top:7px;display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
+  .profile-real b{color:var(--ink);font-weight:700}
+  .profile-tags{display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:8px}
+  .profile-meta{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:13px;text-align:left}
+  .profile-meta>div{background:var(--surface-2);padding:8px 10px;min-width:0}
+  .profile-meta span{display:block;font-size:10.5px;color:var(--muted);font-weight:600}
+  .profile-meta b{display:block;font-size:12px;font-weight:700;margin-top:1px;line-height:1.4}
+  .profile-card-body .btn{width:100%;justify-content:center;margin-top:12px}
+  .profile-rows{display:flex;flex-direction:column}
+  .prow{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+  .prow:last-child{border-bottom:0}
+  .prow>.k{font-size:11.5px;font-weight:700;color:var(--muted)}
+  .prow .val{font-size:12.5px;font-weight:600;line-height:1.5;min-width:0}
+  .prow .val .sm{font-size:11px;color:var(--muted);font-weight:500;margin-top:2px;line-height:1.55}
+  .prow .val .row{flex-wrap:wrap;gap:7px}
+  .prow .act{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+  .prow .avatar{width:38px;height:38px;font-size:14px}
+  .nick-edit{display:flex;align-items:center;gap:8px;max-width:300px}
+  .nick-input{height:34px;font-size:12.5px;border-radius:8px;padding:0 10px}
+  .nick-count{font-size:10.5px;color:var(--faint);white-space:nowrap;font-family:var(--font-num)}
+  .nick-err{display:none;font-size:11px;color:var(--red);margin-top:4px;font-weight:600}
+  .nick-err.show{display:block}
+  .avatar-edit{display:flex;gap:14px;align-items:center;margin-top:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:13px}
+  .avatar-preview{width:76px;height:76px;font-size:27px;box-shadow:0 0 0 3px #fff,0 0 0 4px var(--line-strong)}
+  .avatar-presets{display:flex;gap:8px;margin-bottom:10px}
+  .avatar-preset{width:36px;height:36px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;font-weight:800;font-size:13px;box-shadow:0 0 0 1px rgb(18 33 29 / .12) inset}
+  .avatar-preset[aria-pressed="true"]{outline:2px solid var(--teal);outline-offset:2px}
+  .avatar-upload{display:inline-flex;width:max-content}
+  .avatar-edit .hint{font-size:10.5px;color:var(--muted);margin-top:7px;line-height:1.5}
+  .modal-hint{font-size:11px;color:var(--muted);line-height:1.6;margin-top:9px}
 
   .two-col{display:grid;grid-template-columns:1.45fr 1fr;gap:12px}
   .perm-yes{color:var(--teal);font-weight:800}
@@ -248,6 +430,53 @@
   .auth-logout{border:0;background:none;color:#9FB8AF;font-size:11px;font-weight:700;margin-left:auto;padding:2px 4px}
   .auth-logout:hover{color:#fff}
   .bar-scroll-note{display:none}
+
+  /* ---------- 登录页 3D 场景静态示意（真实 three.js 实现见 apps/admin-web） ---------- */
+  .auth-brand .ab-scene{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .auth-brand .ab-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(8 18 15 / .66) 0%,rgb(8 18 15 / .14) 24%,rgb(8 18 15 / 0) 46%,rgb(8 18 15 / .46) 76%,rgb(8 18 15 / .88) 100%)}
+  .auth-brand .ab-scene svg{position:absolute;left:50%;bottom:-12px;width:min(430px,112%);transform:translateX(-50%);opacity:.95}
+  .auth-brand>.ab-logo,.auth-brand>h2,.auth-brand>p,.auth-brand>.auth-points{position:relative;z-index:1}
+  .ab-lamp-halo{animation:abLamp 2.8s ease-in-out infinite;transform-origin:240px 190px}
+  .ab-lamp-core{animation:abLamp 2.8s ease-in-out infinite;transform-origin:240px 190px}
+  .ab-orbit{stroke-dasharray:5 9;animation:abDash 3.2s linear infinite}
+  @keyframes abLamp{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:.95;transform:scale(1.08)}}
+  @keyframes abDash{to{stroke-dashoffset:-56}}
+
+  /* ---------- 守夜屏保（闲置休眠，类似 Windows 锁屏屏保） ---------- */
+  .gcss{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;overflow:hidden;color:#EEF5F1;user-select:none;outline:none;background:radial-gradient(120% 90% at 50% -12%,#16453C 0%,#0D221D 46%,#07110E 100%);animation:gcssIn .5s ease both}
+  .gcss[hidden]{display:none}
+  @keyframes gcssIn{from{opacity:0}to{opacity:1}}
+  .gcss::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 44%,rgb(231 165 60 / .16),transparent 46%)}
+  .gcss-aurora{position:absolute;inset:-20%;pointer-events:none;background:radial-gradient(38% 34% at 22% 28%,rgb(28 143 122 / .34),transparent 70%),radial-gradient(34% 30% at 78% 70%,rgb(231 165 60 / .16),transparent 70%),radial-gradient(30% 26% at 62% 18%,rgb(47 95 137 / .2),transparent 72%);filter:blur(10px);animation:gcssAurora 20s ease-in-out infinite alternate}
+  @keyframes gcssAurora{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.08)}}
+  .gcss-stars{position:absolute;inset:0;pointer-events:none}
+  .gcss-star{position:absolute;border-radius:50%;background:#CFE9DF;animation:gcssTwinkle 4s ease-in-out infinite alternate}
+  .gcss-star.amber{background:#F2B65A;box-shadow:0 0 8px rgb(242 182 90 / .75)}
+  @keyframes gcssTwinkle{from{opacity:.1;transform:translateY(0) scale(.8)}to{opacity:.78;transform:translateY(-9px) scale(1.15)}}
+  .gcss-main{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;padding:36px 24px 10px;min-height:0}
+  .gcss-lamp{position:relative;display:grid;place-items:center;width:104px;height:104px;margin-bottom:2px}
+  .gcss-lamp i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .42),rgb(231 165 60 / 0) 68%);animation:abLamp 3.4s ease-in-out infinite}
+  .gcss-lamp svg{position:relative;z-index:1;width:70px;height:70px;filter:drop-shadow(0 12px 26px rgb(0 0 0 / .45));animation:gcssBreathe 3.4s ease-in-out infinite}
+  @keyframes gcssBreathe{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.055) translateY(-2px)}}
+  .gcss-clock{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:clamp(72px,13vw,140px);font-weight:600;line-height:.95;letter-spacing:.02em;text-shadow:0 0 46px rgb(231 165 60 / .2)}
+  .gcss-date{font-size:clamp(13px,1.5vw,15px);letter-spacing:.22em;color:#B9D1C8}
+  .gcss-rule{width:44px;height:3px;margin:4px 0 2px;border-radius:99px;background:var(--amber);box-shadow:0 0 14px rgb(231 165 60 / .65)}
+  .gcss-tag{font-size:13px;letter-spacing:.2em;color:#8FB0A5}
+  .gcss-wake{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:8px 16px;border-radius:99px;border:1px solid rgb(255 255 255 / .14);background:rgb(255 255 255 / .045);font-size:12.5px;color:#CFE3DC;animation:gcssWake 2.8s ease-in-out infinite}
+  @keyframes gcssWake{0%,100%{opacity:.58}50%{opacity:1}}
+  .gcss-foot{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;padding:0 34px 24px}
+  .gcss-user{display:flex;align-items:center;gap:12px}
+  .gcss-avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#2B1D05;background:linear-gradient(140deg,#F2C477,#E7A53C);box-shadow:0 0 0 2px rgb(255 255 255 / .16)}
+  .gcss-user b{display:block;font-size:13.5px}
+  .gcss-user small{display:block;margin-top:2px;font-size:11.5px;color:#93B0A7}
+  .gcss-cd{min-width:216px}
+  .gcss-cd-row{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:#A9C4BA}
+  .gcss-cd-row b{color:#F2C477;font-weight:600}
+  .gcss-cd-bar{margin-top:7px;height:3px;border-radius:99px;background:rgb(255 255 255 / .12);overflow:hidden}
+  .gcss-cd-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#2FA890,var(--amber));transition:width 1s linear}
+  .gcss-brand{font-size:11px;letter-spacing:.16em;color:#6F8C83;white-space:nowrap}
+  @media (max-width:640px){.gcss-foot{padding:0 18px 18px}.gcss-brand{display:none}.gcss-cd{min-width:0;width:100%}}
+  @media (prefers-reduced-motion:reduce){.gcss-aurora,.gcss-star,.gcss-lamp i,.gcss-lamp svg,.gcss-wake,.ab-lamp-halo,.ab-lamp-core,.ab-orbit{animation:none!important}}
 </style>
 </head>
 <body>
@@ -266,6 +495,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="3.8"/><path d="m10.8 12.7 8.2-8.2M15.5 8l2.6 2.6M13 10.5l2.4 2.4"/></symbol>
   <symbol id="i-refund" viewBox="0 0 24 24"><path d="M4.5 9.5a8 8 0 1 1 1.2 8.3"/><path d="M4 4.5v5h5"/></symbol>
   <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4"/><path d="M5 19h14"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -274,6 +504,11 @@
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-3.6 3.6-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></symbol>
   <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10"/><path d="M9.5 12h10M15.5 8l4 4-4 4"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.5 8.5h3l1.4-2h6.2l1.4 2h3v10h-15Z"/><circle cx="12" cy="13.2" r="3.2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><path d="m4.5 7.5 7.5 6 7.5-6"/></symbol>
 </svg>
 
 <div class="webproto">
@@ -293,7 +528,7 @@
         <span class="meta-plate"><b>admin-web</b></span>
         <span class="meta-plate">React 19 + Vite + TS + soforge-design</span>
         <span class="meta-plate">1280 × 780</span>
-        <span class="meta-plate">13 个视图 · 可点击</span>
+        <span class="meta-plate">16 个视图 · 可点击</span>
       </div>
     </div>
   </header>
@@ -307,6 +542,8 @@
         <button type="button" class="web-tab" role="tab" data-view="caregivers">陪护员与资质 <span class="n">04</span></button>
         <button type="button" class="web-tab" role="tab" data-view="settlements">结算对账 <span class="n">05</span></button>
         <button type="button" class="web-tab" role="tab" data-view="incidents">事故工单 <span class="n">06</span></button>
+        <button type="button" class="web-tab" role="tab" data-view="payment">支付渠道 <span class="n">07</span></button>
+        <button type="button" class="web-tab" role="tab" data-view="hospitals">医院主数据 <span class="n">08</span></button>
         <button type="button" class="web-tab" role="tab" data-view="partners">合作方 <span class="n">09</span></button>
         <button type="button" class="web-tab" role="tab" data-view="pricebook">价目表 <span class="n">10</span></button>
         <button type="button" class="web-tab" role="tab" data-view="contracts">合同模板 <span class="n">11</span></button>
@@ -315,6 +552,7 @@
         <span aria-hidden="true" style="width:1px;background:var(--line-strong);margin:2px 3px"></span>
         <button type="button" class="web-tab" role="tab" data-view="login">登录</button>
         <button type="button" class="web-tab" role="tab" data-view="forgot">找回密码</button>
+        <button type="button" class="web-tab" role="tab" data-view="profile">个人中心</button>
         <a class="web-tab" href="ops.html" style="text-decoration:none">运营客服端 App（ops-android）→</a>
       </div>
       <a class="btn btn-ghost btn-sm" href="../index.html" style="text-decoration:none">← 返回五端总览</a>
@@ -332,7 +570,7 @@
             <!-- 侧栏 -->
             <aside class="adm-side" aria-label="运营后台导航">
               <div class="adm-brand">
-                <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gcBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient><radialGradient id="gcGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="15" fill="url(#gcBg)"/><circle cx="32" cy="32" r="15" fill="url(#gcGlow)"/><ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/><circle cx="32" cy="32" r="6.4" fill="#E7A53C"/><circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/></svg>
                 <span>守伴运营后台<small>GUARDCARE OPS</small></span>
               </div>
               <div class="county-plate">
@@ -350,6 +588,8 @@
               <nav class="adm-nav">
                 <button type="button" data-view="settlements"><svg class="ico"><use href="#i-wallet"/></svg>结算对账</button>
                 <button type="button" data-view="incidents"><svg class="ico"><use href="#i-alert"/></svg>事故工单<span class="cnt">1</span></button>
+                <button type="button" data-view="payment"><svg class="ico"><use href="#i-key"/></svg>支付渠道</button>
+                <button type="button" data-view="hospitals"><svg class="ico"><use href="#i-pin"/></svg>医院主数据<span class="cnt amber">1</span></button>
                 <button type="button" data-view="partners"><svg class="ico"><use href="#i-people"/></svg>合作方与准入<span class="cnt amber">2</span></button>
               </nav>
               <div class="nav-label">配置与审计</div>
@@ -359,11 +599,6 @@
                 <button type="button" data-view="iam"><svg class="ico"><use href="#i-shield"/></svg>账号与权限</button>
                 <button type="button" data-view="audit"><svg class="ico"><use href="#i-log"/></svg>审计日志</button>
               </nav>
-              <div class="adm-user">
-                <span class="avatar">岚</span>
-                <div class="grow"><b>林岚</b><small>运营调度 · dispatcher</small></div>
-                <button type="button" class="auth-logout" data-view="login">退出</button>
-              </div>
             </aside>
 
             <!-- 主区 -->
@@ -373,7 +608,25 @@
                 <span class="sub" id="crumbSub">青禾县 · 全部订单 · 数据截至 09:42</span>
                 <label class="adm-search"><svg class="ico" style="width:14px;height:14px"><use href="#i-search"/></svg><input type="search" placeholder="搜单号 / 患者 / 手机号后四位" aria-label="搜索订单"></label>
                 <button type="button" class="iconbtn sm" aria-label="消息" data-toast="2 条新消息：1 单超时未指派、1 张证照 7 天内到期"><svg class="ico" style="width:16px;height:16px"><use href="#i-bell"/></svg></button>
-                <span class="avatar sm" style="background:var(--ink);color:#fff">岚</span>
+                <div class="adm-account" id="admAccount">
+                  <button type="button" class="adm-account-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu" aria-label="账号菜单">
+                    <span class="avatar sm js-avatar" id="hdrAvatar">岚</span>
+                    <span class="adm-account-name" id="hdrName">林岚</span>
+                    <svg class="ico chev"><use href="#i-chev-d"/></svg>
+                  </button>
+                  <div class="account-menu" id="accountMenu" role="menu" aria-label="个人菜单" hidden>
+                    <div class="am-head">
+                      <span class="avatar lg js-avatar" id="menuAvatar">岚</span>
+                      <div class="grow"><b id="menuName">林岚</b><small id="menuSub">实名：林岚 · 运营调度 · dispatcher</small></div>
+                    </div>
+                    <div class="am-meta"><span id="menuCounty">青禾县站</span><span class="num" id="menuUid">UID GC-QH-0027</span></div>
+                    <div class="am-sep"></div>
+                    <button type="button" class="am-item" role="menuitem" data-go="profile" id="menuProfile"><svg class="ico"><use href="#i-user"/></svg><span class="grow">个人中心<small>头像、昵称、实名信息与账号安全</small></span><svg class="ico chev-r"><use href="#i-chev-r"/></svg></button>
+                    <button type="button" class="am-item" role="menuitem" id="menuLock"><svg class="ico"><use href="#i-shield"/></svg><span class="grow">锁定屏保<small>立即进入守夜屏保，遮蔽工作台内容</small></span></button>
+                    <div class="am-sep"></div>
+                    <button type="button" class="am-item danger" role="menuitem" id="menuLogout"><svg class="ico"><use href="#i-logout"/></svg><span class="grow">退出登录<small>清除本机会话，下次需重新验证 MFA</small></span></button>
+                  </div>
+                </div>
               </header>
 
               <div class="adm-content" id="admContent">
@@ -381,7 +634,7 @@
                 <!-- 01 总览 -->
                 <section class="adm-view" data-view="overview" aria-label="经营总览">
                   <div class="page-head">
-                    <div><h2>早上好，林岚。</h2><p>2026-12-25 周五 · 青禾县站 · 今天有 3 单在等派单，其中 1 单已超时。</p></div>
+                    <div><h2>早上好，<span id="overviewGreet">林岚</span>。</h2><p>2026-12-25 周五 · 青禾县站 · 今天有 3 单在等派单，其中 1 单已超时。</p></div>
                     <div class="acts"><button type="button" class="btn btn-ghost btn-sm" data-toast="已复制今日值班交接摘要（演示）">值班交接</button><button type="button" class="btn btn-primary btn-sm" data-toast="已打开代客建单（演示）：需先核对家属授权与同意书"><svg class="ico"><use href="#i-plus"/></svg>代客建单</button></div>
                   </div>
                   <div class="kpi-grid">
@@ -866,7 +1119,7 @@
                       <div class="panel">
                         <div class="panel-head"><h3>加价规则</h3><span class="more">v2026.12</span></div>
                         <div class="rule-row"><div><b>法定节假日</b><div class="sm" style="font-size:11px;color:var(--muted)">按服务开始日判断</div></div><span class="num">+30%</span></div>
-                        <div class="rule-row"><div><b>夜间急单</b><div class="sm" style="font-size:11px;color:var(--muted)">20:00–06:00 下单并当日服务</div></div><span class="num">+20%</span></div>
+                        <div class="rule-row"><div><b>夜间急单</b><div class="sm" style="font-size:11px;color:var(--muted)">20:00–06:00 下单并当日服务</div></div><span class="num">+50%</span></div>
                         <div class="rule-row"><div><b>超时等候</b><div class="sm" style="font-size:11px;color:var(--muted)">超过约定开始时间 30 分钟后</div></div><span class="num">¥20/小时</span></div>
                         <div class="rule-row"><div><b>跨县服务</b><div class="sm" style="font-size:11px;color:var(--muted)">首版未开通，规则预留</div></div><span class="num">—</span></div>
                       </div>
@@ -880,6 +1133,108 @@
                   </div>
                 </section>
 
+                <!-- 07 支付渠道 -->
+                <section class="adm-view" data-view="payment" aria-label="支付渠道">
+                  <div class="page-head">
+                    <div><h2>支付渠道</h2><p>微信支付（APIv3）与支付宝开放平台（RSA2）的商户号、证书与密钥由运营端可视化配置：加密落库、读取只返回掩码、变更写审计。</p></div>
+                    <div class="acts">
+                      <button type="button" class="btn btn-ghost btn-sm" data-go="audit"><svg class="ico"><use href="#i-log"/></svg>变更审计</button>
+                    </div>
+                  </div>
+                  <div class="pay-layout">
+                    <div class="pay-side">
+                      <div class="panel">
+                        <div class="panel-head"><h3>渠道</h3><span class="more">2 个渠道 · 沙箱 / 生产</span></div>
+                        <div class="panel-body" id="payChanList"></div>
+                      </div>
+                      <div class="panel">
+                        <div class="panel-head"><h3>密钥安全基线</h3><span class="more">服务端硬校验</span></div>
+                        <div class="rule-row"><div><b>加密落库</b><div style="font-size:11px;color:var(--muted)">AES-256-GCM · secrets_enc</div></div><span class="tag teal sm">强制</span></div>
+                        <div class="rule-row"><div><b>加密主密钥</b><div style="font-size:11px;color:var(--muted)">仅来自 GC_PAYMENT_ENC_KEY</div></div><span class="tag teal sm">不入 yaml</span></div>
+                        <div class="rule-row"><div><b>读取响应</b><div style="font-size:11px;color:var(--muted)">仅 configured + 掩码</div></div><span class="tag teal sm">不回显</span></div>
+                        <div class="rule-row"><div><b>审计 detail</b><div style="font-size:11px;color:var(--muted)">只记变更字段名，不记值</div></div><span class="tag teal sm">留痕</span></div>
+                      </div>
+                    </div>
+                    <div class="pay-main">
+                      <div class="alert sm" style="margin-bottom:10px"><svg class="ico"><use href="#i-shield"/></svg><div><b>权限（已定稿）：</b>支付渠道配置、自检与清除密钥仅 <b>platform_admin</b> 可写；<b>finance</b> 只读（可查看渠道配置与变更记录，不可保存/自检/清除）；dispatcher 等其余角色不可见。当前演示账号为运营调度（dispatcher），原型将模拟通过，真实环境由后端 Casbin 拒绝。商户参数、回调域名、产品形态与沙箱联调均在下方「上线就绪清单」中闭环配置与跟踪。</div></div>
+                      <div class="panel" id="payEditorPanel">
+                        <div id="payEditor"></div>
+                      </div>
+                      <div class="panel" style="margin-top:12px">
+                        <div class="panel-head"><h3>变更记录</h3><span class="more">audit_logs · PAYMENT_CHANNEL_UPDATE / PAYMENT_CHANNEL_VALIDATE · 只记字段名</span></div>
+                        <div id="payAuditList"></div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- 08 医院主数据 -->
+                <section class="adm-view" data-view="hospitals" aria-label="医院主数据">
+                  <div class="page-head">
+                    <div><h2>医院主数据</h2><p>到院签到的围栏中心点只来自这里 · 坐标经服务端 geo.ValidCoordinates 校验 · 新建与修改写入审计 HOSPITAL_UPSERT</p></div>
+                    <div class="acts">
+                      <button type="button" class="btn btn-ghost btn-sm" data-toast="已重新拉取 GET /admin/hospitals（演示）">刷新</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-modal-open="hospital"><svg class="ico"><use href="#i-plus"/></svg>新建医院</button>
+                    </div>
+                  </div>
+                  <div class="panel" style="margin-bottom:12px">
+                    <div style="display:flex;align-items:center;gap:11px;padding:11px 14px;background:var(--amber-soft);border-bottom:1px solid #EED9AC;color:var(--amber-ink)">
+                      <svg class="ico" style="width:16px;height:16px"><use href="#i-alert"/></svg>
+                      <div class="grow" style="font-size:12px;line-height:1.55"><b>1 家医院缺少可用坐标：</b>青禾县康复医院的中心点仍是历史脏值 0,0，该院的到院签到会直接返回 <b>43011</b>，请编辑并补录十进制经纬度。</div>
+                      <button type="button" class="btn btn-ghost xs" data-modal-open="hospital">补录坐标</button>
+                    </div>
+                  </div>
+                  <div class="panel">
+                    <div class="toolbar">
+                      <div class="seg sm" role="tablist" aria-label="医院筛选" id="hospitalSeg">
+                        <button type="button" role="tab" aria-selected="true" data-hfilter="all">全部 3</button>
+                        <button type="button" role="tab" aria-selected="false" data-hfilter="ok">围栏生效 2</button>
+                        <button type="button" role="tab" aria-selected="false" data-hfilter="gap">缺坐标 1</button>
+                        <button type="button" role="tab" aria-selected="false" data-hfilter="suspended">已暂停 1</button>
+                      </div>
+                      <span class="spacer"></span>
+                      <select class="select sm" aria-label="每页条数"><option>每页 20 条</option><option selected>每页 50 条</option><option>每页 100 条</option></select>
+                    </div>
+                    <table class="tbl" id="hospitalTable">
+                      <thead><tr><th>医院</th><th>等级 / 地址</th><th>围栏中心点</th><th>签到围栏</th><th>状态</th><th>更新时间</th><th class="r">操作</th></tr></thead>
+                      <tbody>
+                        <tr data-hgroup="ok">
+                          <td><div class="main">青禾县人民医院</div><div class="sm">01MAS…K3F7 · 青禾县</div></td>
+                          <td><div class="main">二级甲等</div><div class="sm">解放北路 88 号</div></td>
+                          <td class="no">30.123456, 120.123456</td>
+                          <td><span class="tag teal sm">生效中</span></td>
+                          <td><span class="tag teal sm">营业中</span></td>
+                          <td class="sm num">2026-12-25 10:12</td>
+                          <td><div class="acts"><button type="button" class="link-sm" data-modal-open="hospital">编辑</button></div></td>
+                        </tr>
+                        <tr data-hgroup="ok">
+                          <td><div class="main">青禾县中医院</div><div class="sm">01MAS…M9Q2 · 青禾县</div></td>
+                          <td><div class="main">二级甲等</div><div class="sm">解放南路 12 号</div></td>
+                          <td class="no">30.201145, 120.098873</td>
+                          <td><span class="tag teal sm">生效中</span></td>
+                          <td><span class="tag teal sm">营业中</span></td>
+                          <td class="sm num">2026-12-23 16:40</td>
+                          <td><div class="acts"><button type="button" class="link-sm" data-modal-open="hospital">编辑</button></div></td>
+                        </tr>
+                        <tr data-hgroup="gap suspended" style="background:#FFFAF2">
+                          <td><div class="main">青禾县康复医院</div><div class="sm">01MAS…R4T8 · 青禾县</div></td>
+                          <td><div class="main">一级</div><div class="sm">环城北街 5 号</div></td>
+                          <td class="no">0.000000, 0.000000</td>
+                          <td><span class="tag red sm">不可用 · 43011</span></td>
+                          <td><span class="tag amber sm">已暂停</span></td>
+                          <td class="sm num">2026-12-19 09:05</td>
+                          <td><div class="acts"><button type="button" class="link-sm" data-modal-open="hospital">补录坐标</button></div></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div style="display:flex;align-items:center;gap:9px;padding:10px 14px;border-top:1px solid var(--line)">
+                      <span class="sm">游标分页 · 已加载 3 条，仍有更多（nextCursor 由服务端返回）</span>
+                      <span style="flex:1"></span>
+                      <button type="button" class="btn btn-ghost xs" data-toast="已按 nextCursor 取下一页（演示）">加载更多</button>
+                    </div>
+                  </div>
+                  <p style="font-size:11.5px;color:var(--muted);margin-top:10px">口径：经纬度必须成对提交，缺任一、0/0 或超出 −90~90 / −180~180 返回 <b style="color:var(--ink)">42200</b>；同县区同名返回 <b style="color:var(--ink)">40900</b>；所属县区新建后不可迁移，跨县与软删行返回 <b style="color:var(--ink)">404</b>；编辑时两项同时留空表示沿用既有中心点。审计只记 <b style="color:var(--ink)">hasLocation</b>，不落坐标数值。</p>
+                </section>
                 <!-- 09 合作方与准入 -->
                 <section class="adm-view" data-view="partners" aria-label="合作方与准入">
                   <div class="page-head">
@@ -1055,6 +1410,7 @@
                           <tr><td>指派 / 改派陪护员</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
                           <tr><td>建事故工单 / 冻结结算</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td></tr>
                           <tr><td>发起退款 / 登记打款回单</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
+                          <tr><td>配置支付渠道 / 写入密钥</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
                           <tr><td>审核 / 暂停陪护员</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
                           <tr><td>发布价目表 / 合同模板</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
                           <tr><td>导出患者信息（需审批）</td><td class="c perm-yes">允许</td><td class="c perm-yes">允许</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td><td class="c perm-no">—</td></tr>
@@ -1062,7 +1418,7 @@
                       </table>
                     </div>
                     <div style="padding:11px 14px;border-top:1px solid var(--line)">
-                      <div class="alert sm"><svg class="ico"><use href="#i-shield"/></svg><div>两层校验：Casbin 判「这个角色能否调用该路由」，应用层再判「这条数据是否属于本县 / 本人订单」（DataScope + 归属）。调整角色绑定需二次确认并写入审计日志。系统身份（系统初始化 / 系统审核 / 系统验证 / 系统通知 / 系统超时 / 系统到期 / 系统结算 / 系统支付）由初始化写入 system_actors，不占员工席位、不登录、不进 Casbin，日志显示为「系统 · 岗位名」。</div></div>
+                      <div class="alert sm"><svg class="ico"><use href="#i-shield"/></svg><div>两层校验：Casbin 判「这个角色能否调用该路由」，应用层再判「这条数据是否属于本县 / 本人订单」（DataScope + 归属）。调整角色绑定需二次确认并写入审计日志。支付渠道配置与密钥写入仅 platform_admin（财务只读为待确认口径，定稿前不开放）。系统身份（系统初始化 / 系统审核 / 系统验证 / 系统通知 / 系统超时 / 系统到期 / 系统结算 / 系统支付）由初始化写入 system_actors，不占员工席位、不登录、不进 Casbin，日志显示为「系统 · 岗位名」。</div></div>
                     </div>
                   </div>
                 </section>
@@ -1077,6 +1433,7 @@
                     <table class="tbl">
                       <thead><tr><th>时间</th><th>操作人</th><th>角色</th><th>动作</th><th>对象</th><th>来源 IP</th><th>requestId</th><th>结果</th></tr></thead>
                       <tbody>
+                        <tr><td class="num">12-24 16:20:08</td><td class="main">平台管理员</td><td>platform_admin</td><td>PAYMENT_CHANNEL_UPDATE</td><td class="no">WECHAT · PRODUCTION · 字段 notifyUrl、apiV3Key</td><td class="num">10.16.3.9</td><td class="no">01J9YV2K…</td><td><span class="tag teal sm">成功</span></td></tr>
                         <tr><td class="num">12-25 09:36:18</td><td class="main">林岚</td><td>dispatcher</td><td>ORDER_ASSIGN_OFFER</td><td class="no">GC2612250138 → 周春梅</td><td class="num">10.16.3.24</td><td class="no">01J9ZA7K…</td><td><span class="tag teal sm">成功</span></td></tr>
                         <tr><td class="num">12-25 09:30:02</td><td class="main">林岚</td><td>dispatcher</td><td>VIEW_PATIENT_SENSITIVE</td><td class="no">GC2612250142 · 用药备注</td><td class="num">10.16.3.24</td><td class="no">01J9ZA3D…</td><td><span class="tag teal sm">成功</span></td></tr>
                         <tr><td class="num">12-25 09:28:15</td><td class="main">系统 · 系统审核</td><td>SYSTEM</td><td>AUTO_REVIEW_PASS</td><td class="no">刘敏 · 资料完整性</td><td class="num">sys.review</td><td class="no">01J9Z9P5…</td><td><span class="tag teal sm">自动通过</span></td></tr>
@@ -1090,6 +1447,11 @@
                   <p style="font-size:11.5px;color:var(--muted);margin-top:10px">敏感字段访问、导出、打印均需二次确认并记录操作人、用途与 requestId；日志留存不少于 6 个月。</p>
                 </section>
 
+                <!-- 个人中心（由右上角头像菜单进入） -->
+                <section class="adm-view" data-view="profile" aria-label="个人中心">
+                  <div id="profilePage"></div>
+                </section>
+
               </div><!-- /adm-content -->
             </div>
           </div>
@@ -1097,8 +1459,27 @@
           <!-- 登录（账号密码 + 图形验证码 → MFA 两步验证） -->
           <section class="adm-auth" data-view="login" aria-label="员工登录">
             <div class="auth-brand">
+              <div class="ab-scene" aria-hidden="true">
+                <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice">
+                  <defs>
+                    <radialGradient id="abLampGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFD89A" stop-opacity=".95"/><stop offset=".38" stop-color="#E7A53C" stop-opacity=".5"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient>
+                    <radialGradient id="abDomeGlow" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#1F8F7A" stop-opacity=".5"/><stop offset="1" stop-color="#1F8F7A" stop-opacity="0"/></radialGradient>
+                  </defs>
+                  <ellipse cx="240" cy="140" rx="190" ry="130" fill="url(#abDomeGlow)"/>
+                  <g fill="none" stroke="#A9ECDB" stroke-opacity=".28" stroke-width="1">
+                    <path d="M240 58 C 205 60 168 132 160 212"/><path d="M240 58 C 220 62 200 140 198 212"/><path d="M240 58 C 232 70 226 150 224 212"/><path d="M240 58 V 212"/><path d="M240 58 C 248 70 254 150 256 212"/><path d="M240 58 C 260 62 280 140 282 212"/><path d="M240 58 C 275 60 312 132 320 212"/>
+                  </g>
+                  <g fill="none" stroke="#3FAE97" stroke-opacity=".3" stroke-width="1"><ellipse cx="240" cy="128" rx="112" ry="20"/><ellipse cx="240" cy="170" rx="138" ry="25"/></g>
+                  <path d="M90 212 Q115 228 140 212 Q165 228 190 212 Q215 228 240 212 Q265 228 290 212 Q315 228 340 212 Q365 228 390 212" fill="none" stroke="#8FE6CF" stroke-opacity=".62" stroke-width="1.6"/>
+                  <ellipse class="ab-orbit" cx="240" cy="190" rx="204" ry="44" fill="none" stroke="#E7A53C" stroke-opacity=".42" stroke-width="1.4" transform="rotate(-7 240 190)"/>
+                  <ellipse class="ab-orbit" cx="240" cy="190" rx="220" ry="58" fill="none" stroke="#8FE6CF" stroke-opacity=".26" stroke-width="1.2" transform="rotate(6 240 190)"/>
+                  <path d="M240 192 L 196 300 L 284 300 Z" fill="#E7A53C" fill-opacity=".08"/>
+                  <circle class="ab-lamp-halo" cx="240" cy="190" r="78" fill="url(#abLampGlow)"/>
+                  <circle class="ab-lamp-core" cx="240" cy="190" r="15" fill="#FFD89A"/>
+                </svg>
+              </div>
               <div class="ab-logo">
-                <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gcBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient><radialGradient id="gcGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="15" fill="url(#gcBg)"/><circle cx="32" cy="32" r="15" fill="url(#gcGlow)"/><ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/><circle cx="32" cy="32" r="6.4" fill="#E7A53C"/><circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/></svg>
                 <span>守伴运营后台<small>GUARDCARE OPS</small></span>
               </div>
               <h2>值班之前，<br><em>先确认是你。</em></h2>
@@ -1166,8 +1547,27 @@
           <!-- 找回密码（验证账号 → 短信验证 → 设置新密码） -->
           <section class="adm-auth" data-view="forgot" aria-label="找回密码">
             <div class="auth-brand">
+              <div class="ab-scene" aria-hidden="true">
+                <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice">
+                  <defs>
+                    <radialGradient id="abLampGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFD89A" stop-opacity=".95"/><stop offset=".38" stop-color="#E7A53C" stop-opacity=".5"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient>
+                    <radialGradient id="abDomeGlow" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#1F8F7A" stop-opacity=".5"/><stop offset="1" stop-color="#1F8F7A" stop-opacity="0"/></radialGradient>
+                  </defs>
+                  <ellipse cx="240" cy="140" rx="190" ry="130" fill="url(#abDomeGlow)"/>
+                  <g fill="none" stroke="#A9ECDB" stroke-opacity=".28" stroke-width="1">
+                    <path d="M240 58 C 205 60 168 132 160 212"/><path d="M240 58 C 220 62 200 140 198 212"/><path d="M240 58 C 232 70 226 150 224 212"/><path d="M240 58 V 212"/><path d="M240 58 C 248 70 254 150 256 212"/><path d="M240 58 C 260 62 280 140 282 212"/><path d="M240 58 C 275 60 312 132 320 212"/>
+                  </g>
+                  <g fill="none" stroke="#3FAE97" stroke-opacity=".3" stroke-width="1"><ellipse cx="240" cy="128" rx="112" ry="20"/><ellipse cx="240" cy="170" rx="138" ry="25"/></g>
+                  <path d="M90 212 Q115 228 140 212 Q165 228 190 212 Q215 228 240 212 Q265 228 290 212 Q315 228 340 212 Q365 228 390 212" fill="none" stroke="#8FE6CF" stroke-opacity=".62" stroke-width="1.6"/>
+                  <ellipse class="ab-orbit" cx="240" cy="190" rx="204" ry="44" fill="none" stroke="#E7A53C" stroke-opacity=".42" stroke-width="1.4" transform="rotate(-7 240 190)"/>
+                  <ellipse class="ab-orbit" cx="240" cy="190" rx="220" ry="58" fill="none" stroke="#8FE6CF" stroke-opacity=".26" stroke-width="1.2" transform="rotate(6 240 190)"/>
+                  <path d="M240 192 L 196 300 L 284 300 Z" fill="#E7A53C" fill-opacity=".08"/>
+                  <circle class="ab-lamp-halo" cx="240" cy="190" r="78" fill="url(#abLampGlow)"/>
+                  <circle class="ab-lamp-core" cx="240" cy="190" r="15" fill="#FFD89A"/>
+                </svg>
+              </div>
               <div class="ab-logo">
-                <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gcBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12806E"/><stop offset="1" stop-color="#0A4A40"/></linearGradient><radialGradient id="gcGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".55"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="15" fill="url(#gcBg)"/><circle cx="32" cy="32" r="15" fill="url(#gcGlow)"/><ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".68" stroke-width="2.3"/><circle cx="32" cy="32" r="6.4" fill="#E7A53C"/><circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/></svg>
                 <span>守伴运营后台<small>GUARDCARE OPS</small></span>
               </div>
               <h2>忘了密码，<br><em>先证明是你。</em></h2>
@@ -1521,6 +1921,28 @@
             </div>
           </div>
 
+          <!-- 弹窗：新建 / 编辑医院 -->
+          <div class="modal-mask" id="modal-hospital" role="dialog" aria-modal="true" aria-label="新建医院">
+            <div class="modal">
+              <h3>新建医院（含签到围栏中心点）</h3>
+              <p>中心点是陪护员到院签到的唯一围栏基准；保存后写入审计日志 HOSPITAL_UPSERT（只记是否已有坐标，不记坐标值）。</p>
+              <div class="form-row" style="display:grid;grid-template-columns:1fr 1.2fr;gap:10px;margin-top:12px">
+                <label class="field" style="margin-top:0"><span class="field-label">所属县区 ID（新建后不可迁移）</span><input class="input" style="height:38px;font-size:13px;background:var(--surface-2)" value="01MAS…QH01" readonly></label>
+                <label class="field" style="margin-top:0"><span class="field-label">医院名称（同县区同名 40900）</span><input class="input" style="height:38px;font-size:13px" placeholder="如：青禾县人民医院"></label>
+              </div>
+              <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <label class="field" style="margin-top:0"><span class="field-label">等级</span><input class="input" style="height:38px;font-size:13px" placeholder="如：三级综合（最长 32 字）"></label>
+                <label class="field" style="margin-top:0"><span class="field-label">状态</span><select class="select" style="height:38px;font-size:13px"><option>营业中（ACTIVE）</option><option>已暂停（SUSPENDED）</option></select></label>
+              </div>
+              <label class="field" style="margin-top:0"><span class="field-label">地址</span><input class="input" style="height:38px;font-size:13px" placeholder="最长 255 字"></label>
+              <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <label class="field" style="margin-top:0"><span class="field-label">纬度 locationLat</span><input class="input num" style="height:38px;font-size:13px" placeholder="30.123456"></label>
+                <label class="field" style="margin-top:0"><span class="field-label">经度 locationLng</span><input class="input num" style="height:38px;font-size:13px" placeholder="120.123456"></label>
+              </div>
+              <div class="alert sm" style="margin-top:10px"><svg class="ico"><use href="#i-pin"/></svg><div>两者必须同时填写并通过服务端校验；0/0 会让该院所有到院签到返回 43011。编辑既有医院时两项同时留空表示沿用现有中心点（不提供清空语义）。</div></div>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" data-modal-close data-toast="医院已保存，围栏中心点已生效 · 已写入审计日志（演示）">保存医院</button></div>
+            </div>
+          </div>
           <!-- 弹窗：发布合同模板 -->
           <div class="modal-mask" id="modal-contract" role="dialog" aria-modal="true" aria-label="发布合同模板">
             <div class="modal">
@@ -1562,6 +1984,88 @@
               <label class="field" style="margin-top:10px"><span class="field-label">退款原因（必填，写入退款单与审计）</span><textarea class="textarea" style="min-height:56px;font-size:12.5px">家属临时改期，提前 3 小时申请取消，按合同试算退 50%。</textarea></label>
               <p style="font-size:11.5px;color:var(--muted);margin-top:8px">退款只走退款单，金额不可超过已付；提交后生成 refundNo，1–3 个工作日原路退回。当前为财务角色操作（演示）。</p>
               <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" id="refundConfirm">确认发起退款 ¥64.00</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：更换头像 -->
+          <div class="modal-mask" id="modal-avatar" role="dialog" aria-modal="true" aria-label="更换头像">
+            <div class="modal" style="width:460px">
+              <h3>更换头像</h3>
+              <p>支持 JPG / PNG，建议 1:1 正方形，不超过 2MB；保存后立即显示在右上角账号菜单与个人中心（演示，不上传服务端）。</p>
+              <div class="avatar-edit">
+                <span class="avatar avatar-preview" id="avatarPreview">岚</span>
+                <div class="grow">
+                  <div class="avatar-presets" id="avatarPresets"></div>
+                  <label class="btn btn-ghost btn-sm avatar-upload"><svg class="ico"><use href="#i-camera"/></svg>选择本地图片<input type="file" id="avatarFile" accept="image/png,image/jpeg" hidden></label>
+                  <div class="hint" id="avatarFileName">未选择文件 · 也可以从上方预设底色中选择</div>
+                </div>
+              </div>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" id="avatarSave">保存头像</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：修改实名信息 -->
+          <div class="modal-mask" id="modal-realname" role="dialog" aria-modal="true" aria-label="修改实名信息">
+            <div class="modal" style="width:460px">
+              <h3>修改实名信息</h3>
+              <p>实名信息用于账号安全与审计追溯。提交后状态变为「待复核」，需重新完成实名核验；证件号仅脱敏保存与展示。</p>
+              <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+                <label class="field" style="margin-top:0"><span class="field-label">真实姓名</span><input class="input" id="realNameInput" style="height:38px;font-size:13px" autocomplete="off" placeholder="与身份证一致"></label>
+                <label class="field" style="margin-top:0"><span class="field-label">身份证号</span><input class="input" id="realIdInput" style="height:38px;font-size:13px" autocomplete="off" maxlength="18" placeholder="18 位身份证号"></label>
+              </div>
+              <p class="modal-hint">当前证件号：<span class="num" id="realIdNow">3301**********241X</span> · 修改后需重新核验（演示）</p>
+              <div class="alert red sm" id="realErr" style="margin-top:10px" hidden></div>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" id="realSave">提交修改</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：更换邮箱 / 手机号 -->
+          <div class="modal-mask" id="modal-contact" role="dialog" aria-modal="true" aria-label="更换联系方式">
+            <div class="modal" style="width:450px">
+              <h3 id="contactTitle">更换邮箱</h3>
+              <p id="contactDesc">更换后可用于登录与找回密码，需验证码校验。</p>
+              <label class="field" style="margin-top:12px"><span class="field-label" id="contactLabel">新邮箱</span><input class="input" id="contactInput" style="height:38px;font-size:13px" autocomplete="off" spellcheck="false"></label>
+              <label class="field" style="margin-top:10px"><span class="field-label">验证码</span>
+                <div class="row" style="gap:8px">
+                  <input class="input" id="contactCode" style="height:38px;font-size:13px;flex:1" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
+                  <button type="button" class="btn btn-ghost btn-sm" id="contactSend" style="flex:none;white-space:nowrap">发送验证码</button>
+                </div>
+              </label>
+              <p class="modal-hint" id="contactHint">验证码将发送至新邮箱，10 分钟内有效；演示环境输入任意 6 位数字即可。</p>
+              <div class="alert red sm" id="contactErr" style="margin-top:10px" hidden></div>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" id="contactSave">确认更换</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：退出登录 -->
+          <div class="modal-mask" id="modal-logout" role="dialog" aria-modal="true" aria-label="退出登录">
+            <div class="modal" style="width:420px">
+              <h3>退出当前账号？</h3>
+              <p>退出后将清除本机会话与未保存的资料修改；下次登录仍需账号或邮箱 + 密码 + 图形验证码 + MFA 两步验证。</p>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-danger btn-sm" id="logoutConfirm">退出登录</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：保存支付渠道配置 -->
+          <div class="modal-mask" id="modal-paySave" role="dialog" aria-modal="true" aria-label="保存支付渠道配置">
+            <div class="modal" style="width:478px">
+              <h3>保存支付渠道配置？</h3>
+              <div class="pay-sum"><span class="pay-mark wechat" id="paySaveMark">微</span><div class="grow"><b id="paySaveTitle">微信支付 · 生产环境</b><small id="paySaveSub">商户号 1600893271 · 配置版本 v3 → v4</small></div><span class="tag amber sm" id="paySaveMode">立即生效</span></div>
+              <p style="margin-top:12px;font-size:12px">本次将变更以下字段（<b style="color:var(--ink)">只列字段名，不显示字段值</b>）：</p>
+              <div class="pay-changes" id="paySaveChanges"></div>
+              <div class="alert sm" id="paySaveAlert" style="margin-top:11px"></div>
+              <button type="button" class="pay-ack" id="payAckToggle" aria-pressed="false"><i></i><span>我已知悉：保存后立即作用于后续下单、验签与退款；密钥保存后不再回显，审计日志仅记录字段名（<b>PAYMENT_CHANNEL_UPDATE</b>）。</span></button>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-primary btn-sm" id="paySaveConfirm" disabled>确认保存</button></div>
+            </div>
+          </div>
+
+          <!-- 弹窗：清除支付密钥 -->
+          <div class="modal-mask" id="modal-payClear" role="dialog" aria-modal="true" aria-label="清除支付密钥">
+            <div class="modal" style="width:440px">
+              <h3>清除已配置密钥？</h3>
+              <p>将从 <b id="payClearTargetName" style="color:var(--ink)">微信支付 · 生产环境</b> 移除「<b id="payClearSecretName" style="color:var(--ink)">APIv3 密钥</b>」。清除等价于保存时显式提交 <span class="num">clearSecrets</span>，立即生效。</p>
+              <div class="alert red sm" style="margin-top:10px"><svg class="ico"><use href="#i-alert"/></svg><div>清除后该渠道无法完成签名与验签：启用中的渠道新支付单将被拒绝（<span class="num">45001</span>），需重新录入密钥并通过配置自检后才能恢复。</div></div>
+              <div class="row"><button type="button" class="btn btn-ghost btn-sm" data-modal-close>取消</button><button type="button" class="btn btn-danger btn-sm" id="payClearConfirm">确认清除</button></div>
             </div>
           </div>
 
@@ -1612,8 +2116,12 @@
       note:'<b>结算对账</b>：四个数说清钱在哪——本周应付、待结算、已冻结、本月已打款；批次 / 应得 / 日终对账三个视角切换查看。点「登记打款回单」体验二次确认流程：回单号 + 打款时间才把批次置为已打款。' },
     incidents: { title:'事故与投诉工单', sub:'青禾县 · 本月 4 起 · 1 起处理中', url:'admin/incidents',
       note:'<b>事故与投诉工单</b>：立案即冻结结算，结案才解冻。左侧选工单，右侧看事实、金额影响与处理时间线；点「结案并解冻」会二次确认。' },
+    payment: { title:'支付渠道', sub:'微信支付 APIv3 · 支付宝 RSA2 · 密钥加密落库、只显掩码', url:'admin/payment-channels',
+      note:'<b>支付渠道</b>：左侧渠道卡片一眼看清沙箱 / 生产各自状态，右侧按环境编辑。密钥一律密码框（<b>autocomplete=off</b>），保存后只留「已配置 + 掩码」，留空表示保持原值，清除必须二次确认；「上线就绪清单」把商户参数、回调域名、产品形态（APP/JSAPI/MINI/WAP/PAGE）、配置自检与沙箱联调集中跟踪，未就绪时生产启用被拒；「配置自检」逐项校验商户号、回调地址、密钥格式与启用前置条件（沙箱全通过记联调时间）；「保存配置」先列出变更字段名（不显示值），勾选知悉后二次确认，并写入审计日志（<b>PAYMENT_CHANNEL_UPDATE</b> / <b>PAYMENT_CHANNEL_VALIDATE</b>，只记字段名）。' },
     pricebook: { title:'价目表', sub:'青禾县 · 当前生效 v2026.12', url:'admin/pricebook',
       note:'<b>价目表</b>：服务价、加价规则与版本记录并排；价格单位是元、底层存整数分。发布是高敏操作，点「发布新版本」看二次确认与审计提示；客户端永远只读服务端报价。' },
+    hospitals: { title:'医院主数据', sub:'青禾县 · 3 家 · 1 家缺可用坐标（签到 43011）', url:'admin/hospitals',
+      note:'<b>医院主数据</b>：医院是陪护员签到围栏中心点的唯一来源——坐标必须成对填写并通过服务端 <b>geo.ValidCoordinates</b> 校验，缺任一、0/0 或超范围直接 42200 拒收；编辑时两项同时留空表示沿用既有中心点（不提供清空语义）。同县区同名返回 40900，县区不可迁移，跨县与软删行返回 404。每次新建/修改写审计 <b>HOSPITAL_UPSERT</b>，只记 hasLocation、不落坐标数值。点「新建医院」体验表单校验与围栏生效提示。' },
     partners: { title:'合作方与准入', sub:'青禾县 · 医院 2 · 合规车队 2 · 餐饮 2 · 2 条预警', url:'admin/partners',
       note:'<b>合作方与准入</b>：只与证照齐全的伙伴合作——医院看书面准入协议，车队看三证与保险，餐饮看食品经营许可。证照到期前 30 天提醒、到期日自动停用。点击筛选可切换类型或只看「需处理」，点「档案」查看证照、车辆、司机与准入记录，点「登记 / 续期证照」体验二次确认。' },
     contracts: { title:'合同与模板', sub:'青禾县 · 当前版本 v2026-12 · 4 份模板', url:'admin/contracts',
@@ -1623,9 +2131,11 @@
     audit: { title:'审计日志', sub:'青禾县 · 最近 200 条 · 只追加', url:'admin/audit',
       note:'<b>审计日志</b>：只追加、不可改；记录操作人、角色、动作、对象、IP 与 requestId，高危动作和敏感字段访问都能对上号。' },
     login: { title:'员工登录', sub:'账号或邮箱 + 密码 + 图形验证码 → MFA 两步验证', url:'admin/login',
-      note:'<b>员工登录</b>：左侧深墨品牌区把安全规则先说清（账号或邮箱二选一、强制 MFA、错 5 次锁 15 分钟、登录写审计、不开放自助注册），右侧是登录表单。点「下一步 · 两步验证」进入 6 位动态码步骤（演示图形验证码见输入框右侧；可点「忘记密码？」进入找回流程）。错误有空值、邮箱格式、密码过短、验证码不匹配等提示。' },
+      note:'<b>员工登录</b>：左侧深墨品牌区把安全规则先说清（账号或邮箱二选一、强制 MFA、错 5 次锁 15 分钟、登录写审计、不开放自助注册），右侧是登录表单。点「下一步 · 两步验证」进入 6 位动态码步骤（演示图形验证码见输入框右侧；可点「忘记密码？」进入找回流程）。错误有空值、邮箱格式、密码过短、验证码不匹配等提示。左侧品牌区已换用新品牌标「同轨守夜灯」（中心守夜灯 + 倾斜守护轨 + 同行星），并叠加「守夜穹顶」3D 场景示意（伞骨穹顶 + 守夜灯 + 轨道微粒；真实实现为 three.js WebGL，见 apps/admin-web）。工作台闲置 20 秒（演示）会自动进入「守夜屏保」，任意键鼠唤醒；也可从右上角账号菜单「锁定屏保」手动进入。' },
     forgot: { title:'找回密码', sub:'验证账号/邮箱 → 短信验证 → 设置新密码', url:'admin/forgot-password',
-      note:'<b>找回密码</b>：三步进度条依次完成——确认账号或邮箱、短信验证码（60 秒重发）、设置新密码（带强度反馈与规则校验）。完成后明确告知「原会话全部失效」，并给出返回登录入口。' }
+      note:'<b>找回密码</b>：三步进度条依次完成——确认账号或邮箱、短信验证码（60 秒重发）、设置新密码（带强度反馈与规则校验）。完成后明确告知「原会话全部失效」，并给出返回登录入口。' },
+    profile: { title:'个人中心', sub:'青禾县站 · 林岚 · 运营调度 · dispatcher', url:'admin/profile',
+      note:'<b>个人中心</b>：从右上角头像菜单进入（参照哔哩哔哩的头像位置与下拉菜单形制：头像在顶栏右上角，点击展开账号卡片与「个人中心 / 退出登录」）。左侧是值守导视风格的个人名片（封面 + 头像 + 昵称 + 实名状态 + 角色与县区）；右侧「基本资料」可更换头像（本地图片或预设底色）、修改昵称（2–20 字，实时校验并同步到顶栏与账号菜单）、修改实名信息（提交后置为「待复核」，证件号仅脱敏展示与保存）；「账号与安全」可更换邮箱 / 手机号（需 6 位验证码，60 秒重发倒计时，手机号脱敏显示），并查看密码、MFA 与最近登录。退出登录需二次确认。' }
   };
 
   let current = 'orders';
@@ -1655,6 +2165,7 @@
     $$('.drawer').forEach(d => d.classList.remove('open'));
     $('#drawerMask').classList.remove('open');
     $$('.modal-mask').forEach(m => m.classList.remove('open'));
+    closeAccountMenu();
   }
   function openDrawer(name){
     closeAll();
@@ -1717,11 +2228,23 @@
 
   /* 点击委托 */
   document.addEventListener('click', e => {
+    /* 0. 右上角账号菜单（点击头像展开 / 点击外部关闭） */
+    if(e.target.closest('#accountBtn')){ toggleAccountMenu(); return; }
+    if(!e.target.closest('#admAccount')) closeAccountMenu();
+
     /* 1. 视图切换（顶栏页签、侧栏导航、登录/找回密码内的返回与去登录按钮） */
     const viewBtn = e.target.closest('button[data-view]');
     if(viewBtn){ go(viewBtn.dataset.view); return; }
     const goMini = e.target.closest('[data-go]');
     if(goMini){ go(goMini.dataset.go); return; }
+
+    /* 1.5 支付渠道交互 */
+    const payHit = e.target.closest('[data-pay-chan], #payEnvSeg button, #paySwitch, [data-pay-type], [data-pay-clear], #payValidate, #paySaveOpen, #paySaveConfirm, #payAckToggle, #payClearConfirm');
+    if(payHit){ handlePayClick(payHit); return; }
+
+    /* 1.6 个人中心 / 账号菜单交互 */
+    const profHit = e.target.closest('#menuLogout, #profileLogout, #logoutConfirm, [data-avatar-open], #avatarSave, [data-avatar-preset], #profileRealEdit, #realSave, #profileEmailEdit, #profilePhoneEdit, #contactSend, #contactSave, #profileNickSave');
+    if(profHit){ handleProfileClick(profHit); return; }
 
     /* 2. 明确动作按钮（优先于行级抽屉，避免冒泡被行吞掉） */
     if(e.target.closest('#refundConfirm')){
@@ -1801,6 +2324,16 @@
       const f = pbtn.dataset.pfilter;
       $$('#partnerTable tbody tr').forEach(tr => {
         const groups = (tr.dataset.pgroup || '').split(' ');
+        tr.hidden = !(f === 'all' || groups.includes(f));
+      });
+      return;
+    }
+    const hbtn = e.target.closest('#hospitalSeg button');
+    if(hbtn){
+      $$('#hospitalSeg button').forEach(b => b.setAttribute('aria-selected', b === hbtn ? 'true' : 'false'));
+      const f = hbtn.dataset.hfilter;
+      $$('#hospitalTable tbody tr').forEach(tr => {
+        const groups = (tr.dataset.hgroup || '').split(' ');
         tr.hidden = !(f === 'all' || groups.includes(f));
       });
       return;
@@ -1962,6 +2495,718 @@
     toast('密码已重置 · 原登录会话已全部失效');
   });
 
+  /* ---------- 支付渠道配置（可视化维护支付 key） ---------- */
+  const PAY_ENVS = { SANDBOX: '沙箱', PRODUCTION: '生产' };
+  const PAY_CH = {
+    WECHAT: {
+      name: '微信支付', mark: '微', tone: 'wechat', proto: 'WECHAT · APIv3',
+      headline: 'APIv3 · 商户私钥签名 + 平台证书验签',
+      notifyPath: '/api/v1/webhooks/wechat-pay',
+      labels: { merchantId: '商户号（mchid）', appId: 'AppID', certSerialNo: '商户证书序列号', notifyUrl: '回调地址 notifyUrl' },
+      placeholders: { merchantId: '微信支付商户号，如 1600893271', appId: '微信开放平台 / 公众号 AppID，如 wx6b1d9f04c2a8e713', certSerialNo: 'APIv3 请求签名所用商户证书序列号', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay' },
+      hints: { merchantId: '8–12 位数字；与商户平台「账户中心」一致', appId: '与商户号绑定；APP 支付需在开放平台完成应用签名', certSerialNo: '商户平台 → API 安全 → 商户证书序列号', notifyUrl: '必须 HTTPS 公网可达，路径以 /api/v1/webhooks/wechat-pay 结尾' },
+      merchantPattern: /^\d{8,12}$/, merchantRule: '应为 8–12 位数字',
+      tradeHint: 'tradeTypes：按业务需要勾选启用——APP 支付（委托人 Android 端）、JSAPI（公众号 / H5）、MINI（微信小程序）；未勾选的产品形态不参与下单/预下单。',
+      tradeTypes: [ { code: 'APP', label: 'APP 支付' }, { code: 'JSAPI', label: 'JSAPI（公众号 / H5）' }, { code: 'MINI', label: '小程序支付' } ],
+      secrets: [
+        { key: 'apiV3Key', name: 'APIv3 密钥', hint: '32 位；用于回调解密与平台证书解密', placeholder: '粘贴 32 位 APIv3 密钥', tail: true, check: function(v){ return v.length === 32 ? '' : '需为 32 位字符（当前 ' + v.length + ' 位）'; } },
+        { key: 'merchantPrivateKey', name: '商户 API 私钥（PEM）', hint: 'apiclient_key.pem 内容；仅加密后落库', placeholder: '粘贴 -----BEGIN PRIVATE KEY----- 文本', check: function(v){ return /BEGIN[^-]*PRIVATE KEY/.test(v) ? '' : '需为 PEM 私钥（包含 BEGIN PRIVATE KEY）'; } },
+        { key: 'platformCertificate', name: '微信支付平台证书（PEM）', hint: '用于回调与查单响应验签；与商户证书序列号匹配', placeholder: '粘贴 -----BEGIN CERTIFICATE----- 文本', check: function(v){ return /BEGIN[^-]*CERTIFICATE/.test(v) ? '' : '需为 PEM 证书（包含 BEGIN CERTIFICATE）'; } }
+      ]
+    },
+    ALIPAY: {
+      name: '支付宝', mark: '支', tone: 'alipay', proto: 'ALIPAY · RSA2',
+      headline: 'RSA2 · 应用私钥签名 + 支付宝公钥验签',
+      notifyPath: '/api/v1/webhooks/alipay',
+      labels: { merchantId: '支付宝 PID（商户号）', appId: 'AppID', certSerialNo: '应用公钥证书 SN（可选）', notifyUrl: '回调地址 notifyUrl' },
+      placeholders: { merchantId: '2088 开头的 16 位商户 UID', appId: '支付宝开放平台应用 AppID，如 2021003123456789', certSerialNo: '公钥证书模式必填；公钥模式可留空', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/alipay' },
+      hints: { merchantId: '2088 开头的 16 位数字；与支付宝商家平台一致', appId: '开放平台 → 应用详情；需已签约 APP 支付 / 手机网站支付', certSerialNo: '仅公钥证书模式需要；普通公钥模式留空', notifyUrl: '必须 HTTPS 公网可达，路径以 /api/v1/webhooks/alipay 结尾' },
+      merchantPattern: /^2088\d{12}$/, merchantRule: '应为 2088 开头的 16 位数字',
+      tradeHint: 'tradeTypes：按业务需要勾选启用——APP 支付（委托人 Android 端）、WAP（官网 H5）、PAGE（官网 PC）；未勾选的产品形态不参与下单/预下单。',
+      tradeTypes: [ { code: 'APP', label: 'APP 支付' }, { code: 'WAP', label: '手机网站支付' }, { code: 'PAGE', label: '电脑网站支付' } ],
+      secrets: [
+        { key: 'appPrivateKey', name: '应用私钥（RSA2）', hint: 'PKCS8 / PKCS1 PEM 文本；用于请求签名', placeholder: '粘贴 -----BEGIN PRIVATE KEY----- 文本', check: function(v){ return /BEGIN[^-]*PRIVATE KEY/.test(v) ? '' : '需为 PEM 私钥（包含 BEGIN PRIVATE KEY）'; } },
+        { key: 'alipayPublicKey', name: '支付宝公钥（RSA2）', hint: '用于异步通知与查单响应验签', placeholder: '粘贴 -----BEGIN PUBLIC KEY----- 文本', check: function(v){ return /BEGIN[^-]*PUBLIC KEY/.test(v) ? '' : '需为 PEM 公钥（包含 BEGIN PUBLIC KEY）'; } }
+      ]
+    }
+  };
+  const payState = {
+    WECHAT: {
+      PRODUCTION: { enabled: true, merchantId: '1600893271', appId: 'wx6b1d9f04c2a8e713', certSerialNo: '7F2C8A4D9E1B6F30', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP', 'JSAPI'], secrets: { apiV3Key: { configured: true, tail: '3f7a' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 3, updatedBy: '平台管理员', updatedAt: '12-24 16:20', lastValidatedAt: '12-24 16:22', lastValidateOk: true },
+      SANDBOX: { enabled: false, merchantId: '1900000109', appId: 'wx6b1d9f04c2a8e713', certSerialNo: '5A3B9C2E1F7D4A60', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP'], secrets: { apiV3Key: { configured: true, tail: '8b2c' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 2, updatedBy: '平台管理员', updatedAt: '12-22 15:40', lastValidatedAt: '12-22 15:52', lastValidateOk: true, sandboxVerifiedAt: '12-22 15:52' }
+    },
+    ALIPAY: {
+      PRODUCTION: { enabled: false, merchantId: '', appId: '', certSerialNo: '', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/alipay', tradeTypes: ['APP'], secrets: { appPrivateKey: { configured: false, tail: '' }, alipayPublicKey: { configured: false, tail: '' } }, version: 0, updatedBy: '—', updatedAt: '未保存', lastValidatedAt: '', lastValidateOk: false },
+      SANDBOX: { enabled: false, merchantId: '2088620000000001', appId: '2021003123456789', certSerialNo: '', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/alipay', tradeTypes: ['APP', 'WAP'], secrets: { appPrivateKey: { configured: true, tail: '' }, alipayPublicKey: { configured: true, tail: '' } }, version: 1, updatedBy: '平台管理员', updatedAt: '12-19 09:30', lastValidatedAt: '12-19 09:35', lastValidateOk: true, sandboxVerifiedAt: '' }
+    }
+  };
+  const payAudit = [
+    { time: '12-24 16:20', by: '平台管理员', target: '微信支付 · 生产', note: '保存配置', fields: ['notifyUrl', 'apiV3Key'] },
+    { time: '12-22 15:40', by: '平台管理员', target: '微信支付 · 沙箱', note: '首次配置', fields: ['merchantId', 'appId', 'platformCertificate'] },
+    { time: '12-19 09:30', by: '平台管理员', target: '支付宝 · 沙箱', note: '沙箱联调', fields: ['appId', 'appPrivateKey', 'alipayPublicKey'] },
+    { time: '12-18 11:05', by: '平台管理员', target: '支付宝 · 生产', note: '创建草稿', fields: ['notifyUrl', 'tradeTypes'] }
+  ];
+  let paySel = { channel: 'WECHAT', env: 'PRODUCTION' };
+  let payDrafts = {};
+  let payPendingSave = null;
+  let payClearTarget = null;
+
+  function payEsc(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+  function payKey(ch, env){ return ch + ':' + env; }
+  function payConfigured(st, def){ let n = 0; def.secrets.forEach(s => { if(st.secrets[s.key] && st.secrets[s.key].configured) n++; }); return n; }
+  function payFormFromState(st){ return { enabled: st.enabled, merchantId: st.merchantId, appId: st.appId, certSerialNo: st.certSerialNo, notifyUrl: st.notifyUrl, tradeTypes: st.tradeTypes.slice(), secrets: {} }; }
+  function payReadiness(ch, env, def, st, form){
+    const items = [];
+    const total = def.secrets.length;
+    let cfg = 0;
+    def.secrets.forEach(function(s){
+      const saved = !!(st.secrets[s.key] && st.secrets[s.key].configured);
+      const typed = form.secrets[s.key] && !s.check(form.secrets[s.key]);
+      if(saved || typed) cfg++;
+    });
+    const mOk = def.merchantPattern.test(form.merchantId);
+    const baseOk = !!form.merchantId && mOk && !!form.appId;
+    const baseMiss = [];
+    if(!form.merchantId) baseMiss.push(def.labels.merchantId);
+    else if(!mOk) baseMiss.push(def.merchantRule);
+    if(!form.appId) baseMiss.push('AppID');
+    items.push({ label: '商户资质（商户号 / AppID）', ok: baseOk, detail: baseOk ? '商户号 ' + form.merchantId + ' · AppID ' + form.appId : '待补全：' + baseMiss.join('、') });
+    const httpsOk = /^https:\/\//.test(form.notifyUrl) && !/localhost|127\.0\.0\.1/i.test(form.notifyUrl);
+    const pathOk = form.notifyUrl.endsWith(def.notifyPath);
+    const urlOk = !!form.notifyUrl && httpsOk && pathOk;
+    let host = '';
+    try { host = form.notifyUrl ? new URL(form.notifyUrl).host : ''; } catch(e){ host = ''; }
+    items.push({ label: '回调地址与域名', ok: urlOk, detail: urlOk ? 'HTTPS 公网可达 · 域名 ' + host + ' · 路径 ' + def.notifyPath : '待补全：需 HTTPS 公网域名（已备案）+ 路径以 ' + def.notifyPath + ' 结尾' });
+    const typesOk = form.tradeTypes.length > 0;
+    items.push({ label: '产品形态 tradeTypes', ok: typesOk, detail: typesOk ? '已启用：' + form.tradeTypes.join(' / ') : '待选择：至少勾选 1 种（APP / JSAPI / MINI / WAP / PAGE 按业务需要启用）' });
+    items.push({ label: '密钥与证书', ok: cfg === total, detail: cfg === total ? '已配置 ' + cfg + '/' + total + '（保存后加密落库，仅显示掩码）' : '待补全：' + (total - cfg) + ' 项未配置' });
+    items.push({ label: '配置自检', ok: !!st.lastValidateOk, detail: st.lastValidatedAt ? (st.lastValidateOk ? '通过 · ' + st.lastValidatedAt : '未通过 · ' + st.lastValidatedAt + '，请修正后重试') : '未执行（保存前点击「配置自检」）' });
+    const sb = payState[ch].SANDBOX;
+    const sbOk = !!sb.sandboxVerifiedAt;
+    items.push({ label: '沙箱联调', ok: sbOk, detail: sbOk ? '已通过 · ' + sb.sandboxVerifiedAt + '（沙箱网关探测 200，未发生真实扣款）' : (sb.lastValidatedAt ? '待通过：最近自检 ' + sb.lastValidatedAt + (sb.lastValidateOk ? ' 通过，尚未完成沙箱联调' : ' 未通过') : '未开始：切换「沙箱」环境补齐配置并执行配置自检') });
+    return items;
+  }
+  function payReadinessHtml(ch, env, def, st, form){
+    const items = payReadiness(ch, env, def, st, form);
+    const pending = items.filter(function(i){ return !i.ok; }).length;
+    const rows = items.map(function(i){
+      return '<div class="pay-check-row ' + (i.ok ? 'pass' : 'fail') + '"><span class="st">' + (i.ok ? '✓' : '✕') + '</span><div><b>' + i.label + '</b><span class="d">' + payEsc(i.detail) + '</span></div></div>';
+    }).join('');
+    return '<div class="pay-check-head"><span>上线就绪清单 · ' + def.name + ' · ' + PAY_ENVS[env] + '</span><span class="tag ' + (pending ? 'amber' : 'teal') + ' sm">' + (pending ? '待办 ' + pending + ' 项' : '已就绪') + '</span><span class="more">商户参数 · 回调域名 · 产品形态 · 沙箱联调</span></div>' + rows;
+  }
+  function refreshPayReadiness(){
+    const box = $('#payReadiness'); if(!box) return;
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    box.innerHTML = payReadinessHtml(ch, env, def, st, getPayForm());
+  }
+  function paySwitchDesc(env, on){
+    if(on) return env === 'PRODUCTION' ? '启用后委托人端可拉起真实支付；关闭后新支付单将被拒绝（45001）。' : '沙箱环境用于联调，不产生真实扣款；启用后仅沙箱配置生效。';
+    return env === 'PRODUCTION' ? '未启用：生产环境暂不收款，可先保存草稿；启用前需通过配置自检。' : '未启用：沙箱环境仅用于联调验证，不影响生产收款。';
+  }
+  function payClearCheck(){ const slot = $('#payCheckSlot'); if(slot) slot.innerHTML = ''; }
+
+  function renderPayChannels(){
+    const box = $('#payChanList'); if(!box) return;
+    box.innerHTML = Object.keys(PAY_CH).map(function(ch){
+      const def = PAY_CH[ch];
+      const rows = ['PRODUCTION', 'SANDBOX'].map(function(env){
+        const st = payState[ch][env], total = def.secrets.length, cfg = payConfigured(st, def);
+        let tag;
+        if(st.enabled) tag = cfg === total ? '<span class="tag teal sm">已启用</span>' : '<span class="tag red sm">已启用 · 缺密钥</span>';
+        else tag = cfg === total ? '<span class="tag plain sm">未启用</span>' : (cfg > 0 ? '<span class="tag amber sm">未启用 · 待补全</span>' : '<span class="tag plain sm">未配置</span>');
+        return '<span class="pay-envline"><span class="envname">' + PAY_ENVS[env] + '</span>' + tag + '<span class="pay-envmeta">密钥 ' + cfg + '/' + total + '</span></span>';
+      }).join('');
+      return '<button type="button" class="pay-chan" data-pay-chan="' + ch + '" aria-pressed="' + (paySel.channel === ch) + '"><span class="pay-chan-top"><span class="pay-mark ' + def.tone + '">' + def.mark + '</span><span class="grow"><b>' + def.name + '</b><span class="pay-proto">' + def.proto + '</span></span><span class="chk"></span></span>' + rows + '</button>';
+    }).join('');
+  }
+
+  function renderPayEditor(){
+    const box = $('#payEditor'); if(!box) return;
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    const draft = payDrafts[payKey(ch, env)];
+    const form = draft ? { enabled: draft.enabled, merchantId: draft.merchantId, appId: draft.appId, certSerialNo: draft.certSerialNo, notifyUrl: draft.notifyUrl, tradeTypes: draft.tradeTypes.slice(), secrets: Object.assign({}, draft.secrets) } : payFormFromState(st);
+    const total = def.secrets.length, cfgCount = payConfigured(st, def);
+    const envTag = form.enabled ? '<span class="tag teal sm">已启用</span>' : '<span class="tag plain sm">未启用</span>';
+    const keyTag = cfgCount === total ? '<span class="tag teal sm">密钥 ' + cfgCount + '/' + total + '</span>' : (cfgCount > 0 ? '<span class="tag amber sm">密钥 ' + cfgCount + '/' + total + '</span>' : '<span class="tag red sm">密钥未配置</span>');
+    let html = '';
+    html += '<div class="pay-head"><span class="pay-mark ' + def.tone + '">' + def.mark + '</span><div><h3>' + def.name + ' · ' + PAY_ENVS[env] + '环境</h3><div class="sub">' + ch + ' / ' + env + ' · ' + def.headline + '</div></div><div class="tags">' + envTag + keyTag + '</div><div class="seg sm" role="tablist" aria-label="环境切换" id="payEnvSeg"><button type="button" role="tab" aria-selected="' + (env === 'SANDBOX') + '" data-pay-env="SANDBOX">沙箱</button><button type="button" role="tab" aria-selected="' + (env === 'PRODUCTION') + '" data-pay-env="PRODUCTION">生产</button></div></div>';
+    html += '<div class="pay-body">';
+    if(st.enabled && cfgCount < total){
+      html += '<div class="alert red sm" style="margin-bottom:12px"><svg class="ico"><use href="#i-alert"/></svg><div><b>已启用但密钥不完整（' + cfgCount + '/' + total + '）：</b>新支付单将被拒绝（<span class="num">45001</span>）。请补齐密钥并通过自检，或关闭启用后保存。</div></div>';
+    }
+    html += '<div class="pay-meta"><div><div class="k">最近修改</div><div class="v">' + st.updatedBy + ' · ' + st.updatedAt + '</div></div><div><div class="k">配置版本</div><div class="v">' + (st.version ? 'v' + st.version + ' → 保存后 v' + (st.version + 1) : '首次保存 v1') + '</div></div><div><div class="k">加密与主密钥</div><div class="v">AES-256-GCM · GC_PAYMENT_ENC_KEY</div></div></div>';
+    html += '<div class="pay-sec"><h4>上线就绪清单<span class="extra">未决事项全部在本页配置与跟踪；未就绪时生产启用会被服务端拒绝</span></h4><div class="pay-check" id="payReadiness">' + payReadinessHtml(ch, env, def, st, form) + '</div></div>';
+    /* 基础配置 */
+    html += '<div class="pay-sec"><h4>基础配置<span class="extra">保存后按 (channel, env) 失效缓存并重载</span></h4><div class="pay-grid">';
+    html += '<div class="full pay-switchrow"><button type="button" class="pay-switch" id="paySwitch" role="switch" aria-checked="' + form.enabled + '" aria-label="启用该渠道"></button><div class="grow"><b>' + (form.enabled ? '已启用' : '未启用') + ' · ' + PAY_ENVS[env] + '环境</b><small>' + paySwitchDesc(env, form.enabled) + '</small></div><span class="tag ' + (form.enabled ? 'teal' : 'plain') + ' sm" id="paySwitchTag">' + (form.enabled ? '启用中' : '未启用') + '</span></div>';
+    html += '<div class="pay-field"><label class="lab" for="payMerchantId"><span>' + def.labels.merchantId + '</span><span class="code">merchantId</span></label><input class="pay-input num" id="payMerchantId" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="' + payEsc(form.merchantId) + '" placeholder="' + payEsc(def.placeholders.merchantId) + '"><span class="hint">' + def.hints.merchantId + '</span></div>';
+    html += '<div class="pay-field"><label class="lab" for="payAppId"><span>' + def.labels.appId + '</span><span class="code">appId</span></label><input class="pay-input num" id="payAppId" type="text" autocomplete="off" spellcheck="false" value="' + payEsc(form.appId) + '" placeholder="' + payEsc(def.placeholders.appId) + '"><span class="hint">' + def.hints.appId + '</span></div>';
+    html += '<div class="pay-field full"><label class="lab" for="payNotifyUrl"><span>' + def.labels.notifyUrl + '</span><span class="code">notifyUrl</span></label><input class="pay-input num" id="payNotifyUrl" type="text" autocomplete="off" spellcheck="false" value="' + payEsc(form.notifyUrl) + '" placeholder="' + payEsc(def.placeholders.notifyUrl) + '"><span class="hint">' + def.hints.notifyUrl + '</span></div>';
+    html += '<div class="pay-field full"><label class="lab" for="payCertSerial"><span>' + def.labels.certSerialNo + '</span><span class="code">certSerialNo</span></label><input class="pay-input num" id="payCertSerial" type="text" autocomplete="off" spellcheck="false" value="' + payEsc(form.certSerialNo) + '" placeholder="' + payEsc(def.placeholders.certSerialNo) + '"><span class="hint">' + def.hints.certSerialNo + '</span></div>';
+    html += '<div class="pay-field full"><span class="lab"><span>产品形态</span><span class="code">tradeTypes</span></span><div class="pay-chips">' + def.tradeTypes.map(function(t){ return '<button type="button" class="pay-chip" data-pay-type="' + t.code + '" aria-pressed="' + (form.tradeTypes.indexOf(t.code) >= 0) + '"><i></i>' + t.label + ' <small>' + t.code + '</small></button>'; }).join('') + '</div><span class="hint">' + def.tradeHint + '</span></div>';
+    html += '</div></div>';
+    /* 密钥与证书 */
+    html += '<div class="pay-sec"><h4>密钥与证书<span class="extra">已配置 ' + cfgCount + '/' + total + ' · 留空表示保持原值</span></h4>';
+    def.secrets.forEach(function(s){
+      const cfg = !!(st.secrets[s.key] && st.secrets[s.key].configured);
+      const val = form.secrets[s.key] || '';
+      let cls = 'plain', txt = '未配置';
+      if(cfg && val){ cls = 'amber'; txt = '待覆盖'; }
+      else if(cfg){ cls = 'teal'; txt = '已配置'; }
+      else if(val){ cls = 'blue'; txt = '待保存'; }
+      const tail = cfg && st.secrets[s.key].tail;
+      const ph = cfg ? (tail ? '已配置（尾号 ' + tail + '）· 留空保持原值' : '已配置 · 留空保持原值') : s.placeholder;
+      html += '<div class="pay-secret" data-secret-row="' + s.key + '"><div><div class="name">' + s.name + ' <span class="tag ' + cls + ' sm" data-secret-tag>' + txt + '</span></div><div class="hint">' + s.hint + '</div></div><input class="pay-input secret" id="paySecret_' + s.key + '" data-secret="' + s.key + '" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore aria-label="' + payEsc(s.name) + '" placeholder="' + payEsc(ph) + '" value="' + payEsc(val) + '"><button type="button" class="clear" data-pay-clear="' + s.key + '"' + (cfg ? '' : ' disabled') + '>清除</button></div>';
+    });
+    html += '<div class="alert sm" style="margin-top:10px"><svg class="ico"><use href="#i-shield"/></svg><div>密钥字段以 <span class="num">AES-256-GCM</span> 加密写入 <span class="num">payment_channel_configs.secrets_enc</span>；接口响应只返回 <span class="num">configured</span> 与掩码，本页不提供明文回显。留空 = 保持原值；清除需二次确认（<span class="num">clearSecrets</span>）。</div></div></div>';
+    html += '<div id="payCheckSlot"></div>';
+    html += '</div>';
+    html += '<div class="pay-foot"><div class="tip">保存后立即作用于后续下单、验签与退款；进行中的支付单按快照继续。写接口带 <span class="num">Idempotency-Key</span>，重复提交返回首次结果。</div><div class="acts"><button type="button" class="btn btn-ghost btn-sm" id="payValidate"><svg class="ico"><use href="#i-shield"/></svg>配置自检</button><button type="button" class="btn btn-primary btn-sm" id="paySaveOpen">保存配置</button></div></div>';
+    box.innerHTML = html;
+  }
+
+  function renderPayAudit(){
+    const box = $('#payAuditList'); if(!box) return;
+    box.innerHTML = payAudit.map(function(a){
+      return '<div class="pay-audit"><span class="t">' + a.time + '</span><div><b>' + a.by + '</b> <span class="meta">· ' + a.target + ' · ' + a.note + '</span><div class="flds">' + a.fields.map(function(f){ return '<span class="fld">' + f + '</span>'; }).join('') + '</div></div><span class="tag teal sm">成功</span></div>';
+    }).join('');
+  }
+
+  function getPayForm(){
+    const def = PAY_CH[paySel.channel];
+    const form = {
+      enabled: $('#paySwitch') ? $('#paySwitch').getAttribute('aria-checked') === 'true' : false,
+      merchantId: ($('#payMerchantId') ? $('#payMerchantId').value : '').trim(),
+      appId: ($('#payAppId') ? $('#payAppId').value : '').trim(),
+      certSerialNo: ($('#payCertSerial') ? $('#payCertSerial').value : '').trim(),
+      notifyUrl: ($('#payNotifyUrl') ? $('#payNotifyUrl').value : '').trim(),
+      tradeTypes: $$('#payEditor [data-pay-type][aria-pressed="true"]').map(function(b){ return b.dataset.payType; }),
+      secrets: {}
+    };
+    def.secrets.forEach(function(s){
+      const el = $('#paySecret_' + s.key);
+      const v = el ? el.value.trim() : '';
+      if(v) form.secrets[s.key] = v;
+    });
+    return form;
+  }
+
+  function diffPay(st, form){
+    const def = PAY_CH[paySel.channel], out = [];
+    if(form.enabled !== st.enabled) out.push({ key: 'enabled', label: '启用状态' });
+    ['merchantId', 'appId', 'certSerialNo', 'notifyUrl'].forEach(function(k){
+      if(form[k] !== st[k]) out.push({ key: k, label: def.labels[k] });
+    });
+    if(form.tradeTypes.slice().sort().join(',') !== st.tradeTypes.slice().sort().join(',')) out.push({ key: 'tradeTypes', label: '产品形态' });
+    def.secrets.forEach(function(s){ if(form.secrets[s.key]) out.push({ key: s.key, label: s.name }); });
+    return out;
+  }
+
+  function capturePayDraft(){
+    const ch = paySel.channel, env = paySel.env, key = payKey(ch, env), st = payState[ch][env];
+    const form = getPayForm();
+    if(!diffPay(st, form).length){ delete payDrafts[key]; return; }
+    payDrafts[key] = form;
+  }
+
+  function updateSecretRow(secretKey){
+    const st = payState[paySel.channel][paySel.env];
+    const row = $('#payEditor [data-secret-row="' + secretKey + '"]'); if(!row) return;
+    const inp = $('input[data-secret]', row);
+    const tag = $('[data-secret-tag]', row);
+    if(!inp || !tag) return;
+    const cfg = !!(st.secrets[secretKey] && st.secrets[secretKey].configured);
+    const val = inp.value.trim();
+    let cls = 'plain', txt = '未配置';
+    if(cfg && val){ cls = 'amber'; txt = '待覆盖'; }
+    else if(cfg){ cls = 'teal'; txt = '已配置'; }
+    else if(val){ cls = 'blue'; txt = '待保存'; }
+    tag.className = 'tag ' + cls + ' sm';
+    tag.textContent = txt;
+  }
+
+  function runPayValidate(){
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    const form = getPayForm();
+    const items = [];
+    const missBase = [];
+    if(!form.merchantId) missBase.push(def.labels.merchantId);
+    if(!form.appId) missBase.push('AppID');
+    if(!form.notifyUrl) missBase.push('回调地址');
+    items.push({ label: '基础字段完整', ok: !missBase.length, detail: missBase.length ? '缺少：' + missBase.join('、') : '商户号、AppID、回调地址已填写' });
+    const mOk = def.merchantPattern.test(form.merchantId);
+    items.push({ label: def.labels.merchantId + '格式', ok: !!form.merchantId && mOk, detail: !form.merchantId ? '未填写' : (mOk ? '格式校验通过' : def.merchantRule) });
+    const httpsOk = /^https:\/\//.test(form.notifyUrl) && !/localhost|127\.0\.0\.1/i.test(form.notifyUrl);
+    const pathOk = form.notifyUrl.endsWith(def.notifyPath);
+    items.push({ label: '回调地址', ok: !!form.notifyUrl && httpsOk && pathOk, detail: !form.notifyUrl ? '未填写' : (!httpsOk ? '必须为 HTTPS 公网可达地址（不支持 localhost）' : (!pathOk ? '路径需以 ' + def.notifyPath + ' 结尾' : 'HTTPS 且路径匹配 ' + def.notifyPath)) });
+    items.push({ label: '产品形态', ok: form.tradeTypes.length > 0, detail: form.tradeTypes.length ? '已启用 ' + form.tradeTypes.length + ' 种：' + form.tradeTypes.join(' / ') : '至少启用 1 种（tradeTypes）' });
+    const secretProblems = []; let anyTyped = false;
+    def.secrets.forEach(function(s){
+      const v = form.secrets[s.key];
+      const cfg = !!(st.secrets[s.key] && st.secrets[s.key].configured);
+      if(v){ anyTyped = true; const err = s.check(v); if(err) secretProblems.push(s.name + '：' + err); }
+      else if(!cfg){ secretProblems.push(s.name + '：未配置'); }
+    });
+    items.push({ label: '密钥与证书', ok: !secretProblems.length, detail: secretProblems.length ? secretProblems.join('；') : '全部已配置（' + def.secrets.length + '/' + def.secrets.length + '）' + (anyTyped ? '，新录入项格式校验通过' : '，沿用已存密文') });
+    if(form.enabled){
+      const ok = !missBase.length && !secretProblems.length;
+      items.push({ label: '启用前置条件', ok: ok, detail: ok ? '已启用且基础字段与密钥齐全' : '已启用但基础字段或密钥不完整，新支付单将被拒绝（45001）' });
+    } else {
+      items.push({ label: '启用前置条件', ok: true, skip: true, detail: '未启用，允许保存草稿；启用前需通过自检' });
+    }
+    const probeOk = env === 'SANDBOX' && !secretProblems.length && !missBase.length && httpsOk && pathOk;
+    if(probeOk) items.push({ label: '沙箱下单探测', ok: true, detail: '已通过（沙箱网关返回 200，未发起真实扣款）' });
+    else items.push({ label: '沙箱下单探测', ok: true, skip: true, detail: env === 'PRODUCTION' ? '生产环境不执行探测下单，仅做本地校验' : '前置校验未通过，未执行探测' });
+    const fails = items.filter(function(i){ return !i.ok; }).length;
+    const passes = items.filter(function(i){ return i.ok && !i.skip; }).length;
+    const rows = items.map(function(i){
+      return '<div class="pay-check-row ' + (i.ok ? (i.skip ? 'skip' : 'pass') : 'fail') + '"><span class="st">' + (i.ok ? (i.skip ? '–' : '✓') : '✕') + '</span><div><b>' + i.label + '</b><span class="d">' + i.detail + '</span></div></div>';
+    }).join('');
+    const slot = $('#payCheckSlot');
+    if(slot) slot.innerHTML = '<div class="pay-check" id="payCheckResult"><div class="pay-check-head"><span>配置自检结果</span><span class="tag ' + (fails ? 'red' : 'teal') + ' sm">' + (fails ? fails + ' 项未通过' : '全部通过（' + passes + ' 项）') + '</span><span class="more">POST /api/v1/admin/payment-channels/' + ch + '/validate</span></div>' + rows + '</div>';
+    st.lastValidatedAt = '今天 10:12'; st.lastValidateOk = !fails;
+    if(env === 'SANDBOX' && !fails) st.sandboxVerifiedAt = '今天 10:12';
+    payAudit.unshift({ time: '今天 10:12', by: '平台管理员（演示）', target: def.name + ' · ' + PAY_ENVS[env], note: env === 'SANDBOX' && !fails ? '沙箱联调通过（配置自检）' : '配置自检', fields: [] });
+    refreshPayReadiness(); renderPayChannels(); renderPayAudit();
+    toast(fails ? '配置自检未通过：' + fails + ' 项需修正' : '配置自检通过 · ' + passes + ' 项检查全部通过');
+  }
+
+  function openPaySave(){
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    const form = getPayForm();
+    if(!form.tradeTypes.length){ toast('请至少选择一种产品形态（tradeTypes）'); return; }
+    const changes = diffPay(st, form);
+    if(!changes.length){ toast('没有需要保存的变更'); return; }
+    if(form.enabled){
+      const miss = [];
+      if(!form.merchantId) miss.push(def.labels.merchantId);
+      if(!form.appId) miss.push('AppID');
+      if(!form.notifyUrl) miss.push('回调地址');
+      def.secrets.forEach(function(s){ if(!form.secrets[s.key] && !(st.secrets[s.key] && st.secrets[s.key].configured)) miss.push(s.name); });
+      if(miss.length){ toast('启用前请先补全：' + miss.join('、') + '（可关闭启用后先保存草稿）'); return; }
+    }
+    if(form.enabled && env === 'PRODUCTION' && !st.lastValidateOk){
+      toast('生产启用前请先通过「配置自检」'); return;
+    }
+    if(form.enabled && env === 'PRODUCTION' && !payState[ch].SANDBOX.sandboxVerifiedAt){
+      toast('生产启用前需先完成沙箱联调：请切换到「沙箱」环境补齐配置并通过配置自检'); return;
+    }
+    payPendingSave = { changes: changes };
+    $('#paySaveMark').className = 'pay-mark ' + def.tone;
+    $('#paySaveMark').textContent = def.mark;
+    $('#paySaveTitle').textContent = def.name + ' · ' + PAY_ENVS[env] + '环境';
+    $('#paySaveSub').textContent = (form.merchantId ? def.labels.merchantId.split('（')[0] + ' ' + form.merchantId : '未填写商户号') + ' · 配置版本 ' + (st.version ? 'v' + st.version + ' → v' + (st.version + 1) : '首次保存 v1');
+    const mode = $('#paySaveMode');
+    if(form.enabled && env === 'PRODUCTION'){ mode.className = 'tag red sm'; mode.textContent = '生产 · 真实收款'; }
+    else if(form.enabled){ mode.className = 'tag teal sm'; mode.textContent = '沙箱 · 启用'; }
+    else { mode.className = 'tag amber sm'; mode.textContent = '立即生效'; }
+    $('#paySaveChanges').innerHTML = changes.map(function(c){ return '<span class="fld">' + c.label + '</span>'; }).join('');
+    const alert = $('#paySaveAlert');
+    let msg;
+    if(form.enabled && env === 'PRODUCTION' && !st.enabled) msg = '<b>生产环境启用：</b>保存后将立即真实收款，请再次核对商户号、AppID 与回调地址。';
+    else if(form.enabled && env === 'PRODUCTION') msg = '<b>生产环境：</b>保存后立即作用于后续下单、验签与退款；进行中的支付单按快照继续。';
+    else if(!form.enabled && st.enabled) msg = '<b>关闭启用：</b>该渠道的新支付单将被拒绝（45001），已进行中的支付单不受影响。';
+    else if(!form.enabled) msg = '<b>草稿保存：</b>当前未启用，启用前需补齐商户号、密钥并通过配置自检。';
+    else msg = '<b>沙箱环境：</b>保存后用于联调，不产生真实扣款。';
+    alert.className = 'alert sm';
+    alert.innerHTML = '<svg class="ico"><use href="#i-shield"/></svg><div>' + msg + '</div>';
+    $('#payAckToggle').setAttribute('aria-pressed', 'false');
+    $('#paySaveConfirm').disabled = true;
+    openModal('modal-paySave');
+  }
+
+  function applyPaySave(){
+    if(!payPendingSave) return;
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    const form = getPayForm();
+    const changes = diffPay(st, form);
+    st.enabled = form.enabled; st.merchantId = form.merchantId; st.appId = form.appId; st.certSerialNo = form.certSerialNo; st.notifyUrl = form.notifyUrl; st.tradeTypes = form.tradeTypes.slice();
+    def.secrets.forEach(function(s){
+      const v = form.secrets[s.key];
+      if(v){ st.secrets[s.key] = { configured: true, tail: (s.tail && v.length >= 4) ? v.slice(-4) : '' }; }
+    });
+    st.version = (st.version || 0) + 1;
+    st.updatedBy = '平台管理员（演示）';
+    st.updatedAt = '今天 10:12';
+    if(changes.some(function(c){ return c.key !== 'enabled'; })){
+      st.lastValidateOk = false; st.lastValidatedAt = '';
+      if(env === 'SANDBOX') st.sandboxVerifiedAt = '';
+    }
+    delete payDrafts[payKey(ch, env)];
+    payAudit.unshift({ time: '今天 10:12', by: '平台管理员（演示）', target: def.name + ' · ' + PAY_ENVS[env], note: st.enabled ? '保存并启用' : '保存配置', fields: changes.map(function(c){ return c.key; }) });
+    payPendingSave = null;
+    $('#modal-paySave').classList.remove('open');
+    renderPayChannels(); renderPayEditor(); renderPayAudit();
+    toast('配置已保存 · ' + def.name + ' · ' + PAY_ENVS[env] + ' · 变更字段：' + changes.map(function(c){ return c.label; }).join('、') + ' · 已写审计日志');
+  }
+
+  function openPayClear(secretKey){
+    const ch = paySel.channel, env = paySel.env, def = PAY_CH[ch], st = payState[ch][env];
+    if(!st.secrets[secretKey] || !st.secrets[secretKey].configured) return;
+    const s = def.secrets.find(function(x){ return x.key === secretKey; }); if(!s) return;
+    payClearTarget = { ch: ch, env: env, key: secretKey };
+    $('#payClearTargetName').textContent = def.name + ' · ' + PAY_ENVS[env] + '环境';
+    $('#payClearSecretName').textContent = s.name;
+    openModal('modal-payClear');
+  }
+
+  function applyPayClear(){
+    if(!payClearTarget) return;
+    const t = payClearTarget, def = PAY_CH[t.ch], st = payState[t.ch][t.env];
+    const s = def.secrets.find(function(x){ return x.key === t.key; });
+    st.secrets[t.key] = { configured: false, tail: '' };
+    st.version = (st.version || 0) + 1;
+    st.updatedBy = '平台管理员（演示）';
+    st.updatedAt = '今天 10:12';
+    st.lastValidateOk = false; st.lastValidatedAt = '';
+    if(t.env === 'SANDBOX') st.sandboxVerifiedAt = '';
+    const dk = payKey(t.ch, t.env);
+    if(payDrafts[dk] && payDrafts[dk].secrets[t.key]) delete payDrafts[dk].secrets[t.key];
+    payAudit.unshift({ time: '今天 10:12', by: '平台管理员（演示）', target: def.name + ' · ' + PAY_ENVS[t.env], note: '清除密钥（clearSecrets）', fields: [t.key] });
+    payClearTarget = null;
+    $('#modal-payClear').classList.remove('open');
+    renderPayChannels(); renderPayEditor(); renderPayAudit();
+    toast('已清除「' + s.name + '」· ' + def.name + ' · ' + PAY_ENVS[t.env] + ' · 已写审计日志');
+  }
+
+  function handlePayClick(el){
+    if(el.matches('[data-pay-chan]')){
+      const ch = el.dataset.payChan;
+      if(!PAY_CH[ch] || paySel.channel === ch) return;
+      paySel.channel = ch; renderPayChannels(); renderPayEditor(); return;
+    }
+    if(el.closest('#payEnvSeg')){
+      const env = el.dataset.payEnv;
+      if(!PAY_ENVS[env] || paySel.env === env) return;
+      paySel.env = env; renderPayEditor(); return;
+    }
+    if(el.id === 'paySwitch'){
+      const was = el.getAttribute('aria-checked') === 'true', now = !was;
+      el.setAttribute('aria-checked', now ? 'true' : 'false');
+      const row = el.closest('.pay-switchrow');
+      if(row){
+        const b = $('b', row); if(b) b.textContent = (now ? '已启用' : '未启用') + ' · ' + PAY_ENVS[paySel.env] + '环境';
+        const small = $('small', row); if(small) small.textContent = paySwitchDesc(paySel.env, now);
+      }
+      const tg = $('#paySwitchTag'); if(tg){ tg.className = 'tag ' + (now ? 'teal' : 'plain') + ' sm'; tg.textContent = now ? '启用中' : '未启用'; }
+      capturePayDraft(); payClearCheck(); refreshPayReadiness(); return;
+    }
+    if(el.matches('[data-pay-type]')){
+      const on = el.getAttribute('aria-pressed') === 'true';
+      el.setAttribute('aria-pressed', on ? 'false' : 'true');
+      capturePayDraft(); payClearCheck(); refreshPayReadiness(); return;
+    }
+    if(el.matches('[data-pay-clear]')){ openPayClear(el.dataset.payClear); return; }
+    if(el.id === 'payValidate'){ runPayValidate(); return; }
+    if(el.id === 'paySaveOpen'){ openPaySave(); return; }
+    if(el.id === 'payAckToggle'){
+      const on = el.getAttribute('aria-pressed') === 'true';
+      el.setAttribute('aria-pressed', on ? 'false' : 'true');
+      const btn = $('#paySaveConfirm'); if(btn) btn.disabled = on;
+      return;
+    }
+    if(el.id === 'paySaveConfirm'){ applyPaySave(); return; }
+    if(el.id === 'payClearConfirm'){ applyPayClear(); return; }
+  }
+
+  function initPay(){
+    renderPayChannels(); renderPayEditor(); renderPayAudit();
+    const panel = $('#payEditorPanel');
+    if(panel){
+      panel.addEventListener('input', function(e){
+        const inp = e.target.closest('.pay-input'); if(!inp) return;
+        if(inp.dataset.secret) updateSecretRow(inp.dataset.secret);
+        capturePayDraft(); payClearCheck(); refreshPayReadiness();
+      });
+    }
+  }
+
+  /* ---------- 个人中心 / 右上角账号菜单 ---------- */
+  const AVATAR_PRESETS = [
+    { bg: '#FBF0D6', color: '#7C4D06', label: '守夜灯' },
+    { bg: '#0E6B5C', color: '#FFFFFF', label: '松绿' },
+    { bg: '#12211D', color: '#E7A53C', label: '深墨' },
+    { bg: '#2F5F89', color: '#FFFFFF', label: '导视蓝' }
+  ];
+  const profile = {
+    avatar: { type: 'initial', text: '岚', bg: '#FBF0D6', color: '#7C4D06' },
+    nickname: '林岚',
+    realName: '林岚',
+    idMasked: '3301**********241X',
+    realStatus: '已认证',
+    email: 'lin.lan@example.com',
+    phoneMasked: '138****7750',
+    staffNo: 'GC-QH-0027',
+    county: '青禾县站',
+    joinedAt: '2025-03-12',
+    roleLabel: '运营调度 · dispatcher',
+    roles: ['role:dispatcher', 'role:ops_read'],
+    mfa: true,
+    lastLogin: '今天 08:52',
+    lastLoginIp: '10.16.3.24',
+    lastLoginDevice: 'Chrome / Windows',
+    passwordChangedAt: '2026-10-08'
+  };
+  let avatarDraft = null;
+  let contactMode = 'email';
+
+  function closeAccountMenu(){
+    const btn = $('#accountBtn'), menu = $('#accountMenu');
+    if(btn) btn.setAttribute('aria-expanded', 'false');
+    if(menu) menu.hidden = true;
+  }
+  function toggleAccountMenu(){
+    const btn = $('#accountBtn'), menu = $('#accountMenu'); if(!btn || !menu) return;
+    if(btn.getAttribute('aria-expanded') === 'true'){ closeAccountMenu(); return; }
+    btn.setAttribute('aria-expanded', 'true'); menu.hidden = false;
+  }
+  function avatarInitial(){ return (profile.realName || '守').trim().slice(-1) || '守'; }
+  function paintAvatar(el, av){
+    if(!el) return;
+    const a = av || profile.avatar;
+    if(a.type === 'image'){
+      el.textContent = '';
+      el.classList.add('has-img');
+      el.style.background = '#fff';
+      el.style.backgroundImage = 'url("' + a.src + '")';
+      el.style.backgroundSize = 'cover';
+      el.style.backgroundPosition = 'center';
+    } else {
+      el.classList.remove('has-img');
+      el.textContent = a.text;
+      el.style.backgroundImage = 'none';
+      el.style.background = a.bg;
+      el.style.color = a.color;
+    }
+  }
+  function paintAvatars(){ $$('.js-avatar').forEach(function(el){ paintAvatar(el); }); }
+  function renderAccountUI(){
+    $('#hdrName').textContent = profile.nickname;
+    $('#menuName').textContent = profile.nickname;
+    $('#menuSub').textContent = '实名：' + profile.realName + ' · ' + profile.roleLabel.split(' · ')[0];
+    $('#menuCounty').textContent = profile.county;
+    $('#menuUid').textContent = 'UID ' + profile.staffNo;
+    const g = $('#overviewGreet'); if(g) g.textContent = profile.nickname;
+    meta.profile.sub = profile.county + ' · ' + profile.nickname + ' · ' + profile.roleLabel;
+    if(current === 'profile'){ const sub = $('#crumbSub'); if(sub) sub.textContent = meta.profile.sub; }
+    paintAvatars();
+  }
+  function renderProfile(){
+    const box = $('#profilePage'); if(!box) return;
+    const realTagCls = profile.realStatus === '已认证' ? 'teal' : 'amber';
+    const html = ''
+      + '<div class="page-head"><div><h2>个人中心</h2><p>维护头像、昵称、实名信息与联系方式；邮箱、手机号与实名信息变更需校验身份，操作写入审计日志（仅记字段名）。</p></div><div class="acts"><button type="button" class="btn btn-ghost btn-sm" id="profileLogout"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button></div></div>'
+      + '<div class="profile-layout">'
+      + '<div class="profile-side">'
+      + '<div class="panel profile-card">'
+      + '<div class="profile-cover"><span class="plate">STAFF · ' + profile.county + '</span><span class="cover-en">OPS · PROFILE</span></div>'
+      + '<div class="profile-card-body">'
+      + '<div class="profile-avatar-wrap"><span class="avatar profile-avatar js-avatar" id="profileAvatar">岚</span><button type="button" class="profile-avatar-edit" id="profileAvatarEdit" data-avatar-open aria-label="更换头像"><svg class="ico"><use href="#i-camera"/></svg></button></div>'
+      + '<h3 id="profileNick">' + payEsc(profile.nickname) + '</h3>'
+      + '<div class="profile-uid">UID ' + profile.staffNo + '</div>'
+      + '<div class="profile-real">实名：<b id="profileRealName">' + payEsc(profile.realName) + '</b><span class="tag ' + realTagCls + ' sm" id="profileRealStatus">' + profile.realStatus + '</span></div>'
+      + '<div class="profile-tags">' + profile.roles.map(function(r){ return '<span class="tag ' + (r.indexOf('dispatcher') >= 0 ? 'blue' : 'plain') + ' sm">' + r + '</span>'; }).join('') + '</div>'
+      + '<div class="profile-meta">'
+      + '<div><span>工号 / UID</span><b class="num">' + profile.staffNo + '</b></div>'
+      + '<div><span>所属县区</span><b>' + profile.county + '</b></div>'
+      + '<div><span>账号创建</span><b class="num">' + profile.joinedAt + '</b></div>'
+      + '<div><span>最近登录</span><b class="num">' + profile.lastLogin + '</b></div>'
+      + '</div>'
+      + '<button type="button" class="btn btn-ghost btn-sm" id="profileAvatarBtn" data-avatar-open><svg class="ico"><use href="#i-camera"/></svg>更换头像</button>'
+      + '</div></div>'
+      + '<div class="alert sm" style="margin-top:10px"><svg class="ico"><use href="#i-shield"/></svg><div>实名信息与联系方式仅用于账号安全与审计追溯；证件号、手机号仅脱敏展示，页面不回显完整号码。</div></div>'
+      + '</div>'
+      + '<div class="profile-main">'
+      + '<div class="panel"><div class="panel-head"><h3>基本资料</h3><span class="more">昵称显示在右上角账号菜单；实名信息变更后需重新核验</span></div><div class="profile-rows">'
+      + '<div class="prow"><div class="k">头像</div><div class="val"><div class="row"><span class="avatar js-avatar" id="profileAvatarRow">岚</span><div><div>JPG / PNG，建议 1:1 正方形</div><div class="sm">不超过 2MB；保存后同步到右上角账号菜单与个人中心</div></div></div></div><div class="act"><button type="button" class="btn btn-ghost xs" data-avatar-open><svg class="ico"><use href="#i-camera"/></svg>更换头像</button></div></div>'
+      + '<div class="prow"><div class="k">昵称</div><div class="val"><div class="nick-edit"><input class="input nick-input" id="profileNickInput" type="text" maxlength="20" autocomplete="off" spellcheck="false" value="' + payEsc(profile.nickname) + '" aria-label="昵称"><span class="nick-count num" id="profileNickCount">' + profile.nickname.length + '/20</span></div><div class="sm">2–20 个字符，支持中文、字母、数字与下划线；保存后同步显示在右上角账号菜单。</div><div class="nick-err" id="profileNickErr"></div></div><div class="act"><button type="button" class="btn btn-primary xs" id="profileNickSave" disabled>保存昵称</button></div></div>'
+      + '<div class="prow"><div class="k">实名信息</div><div class="val"><div class="row"><b>' + payEsc(profile.realName) + '</b><span class="tag ' + realTagCls + ' sm" id="profileRealStatus2">' + profile.realStatus + '</span></div><div class="sm">证件号 <span class="num">' + profile.idMasked + '</span> · 仅脱敏展示；修改后需重新完成实名核验</div></div><div class="act"><button type="button" class="btn btn-ghost xs" id="profileRealEdit">修改实名信息</button></div></div>'
+      + '</div></div>'
+      + '<div class="panel" style="margin-top:12px" id="profileSecurity"><div class="panel-head"><h3>账号与安全</h3><span class="more">邮箱与手机号变更需验证码校验</span></div><div class="profile-rows">'
+      + '<div class="prow"><div class="k">邮箱</div><div class="val"><div class="row"><span id="profileEmail">' + payEsc(profile.email) + '</span><span class="tag teal sm">已验证</span></div><div class="sm">用于登录、找回密码与接收安全通知</div></div><div class="act"><button type="button" class="btn btn-ghost xs" id="profileEmailEdit"><svg class="ico"><use href="#i-mail"/></svg>更换邮箱</button></div></div>'
+      + '<div class="prow"><div class="k">手机号</div><div class="val"><div class="row"><span class="num" id="profilePhone">' + profile.phoneMasked + '</span><span class="tag teal sm">已验证</span></div><div class="sm">用于登录验证码、MFA 重置与紧急联系</div></div><div class="act"><button type="button" class="btn btn-ghost xs" id="profilePhoneEdit">更换手机号</button></div></div>'
+      + '<div class="prow"><div class="k">登录密码</div><div class="val"><div>上次修改 <span class="num">' + profile.passwordChangedAt + '</span></div><div class="sm">8–20 位且同时包含字母与数字；修改后其他会话全部失效</div></div><div class="act"><button type="button" class="btn btn-ghost xs" data-toast="已发送修改密码指引至邮箱（演示）">修改密码</button></div></div>'
+      + '<div class="prow"><div class="k">两步验证（MFA）</div><div class="val"><div class="row"><span>已开启 · TOTP 动态码</span><span class="tag teal sm">已绑定</span></div><div class="sm">重置后需重新扫码绑定，旧动态码立即失效</div></div><div class="act"><button type="button" class="btn btn-ghost xs" data-toast="MFA 重置需重新绑定，已向邮箱发送指引（演示）">重置 MFA</button></div></div>'
+      + '<div class="prow"><div class="k">最近登录</div><div class="val"><div class="row"><span class="num">' + profile.lastLogin + '</span><span class="tag plain sm">当前设备</span></div><div class="sm">' + profile.lastLoginIp + ' · ' + profile.lastLoginDevice + ' · 如发现非本人登录，请立即修改密码并联系平台管理员</div></div><div class="act"><button type="button" class="link-sm" data-toast="最近 10 次登录记录：均为本人设备（演示）">查看记录</button></div></div>'
+      + '</div>'
+      + '<div style="padding:11px 14px;border-top:1px solid var(--line)"><div class="alert sm"><svg class="ico"><use href="#i-shield"/></svg><div>头像、昵称、实名信息、邮箱与手机号的变更写入审计日志（<span class="num">STAFF_PROFILE_UPDATE</span>），仅记录变更字段名，不记录完整证件号、手机号、邮箱或头像内容；敏感字段读取仅返回脱敏值。</div></div></div>'
+      + '</div>'
+      + '</div></div>';
+    box.innerHTML = html;
+    paintAvatars();
+    onNickInput();
+  }
+
+  function onNickInput(){
+    const inp = $('#profileNickInput'); if(!inp) return;
+    const raw = inp.value, v = raw.trim();
+    const cnt = $('#profileNickCount'); if(cnt) cnt.textContent = raw.length + '/20';
+    const err = $('#profileNickErr'), btn = $('#profileNickSave');
+    let msg = '';
+    if(!v) msg = '昵称不能为空';
+    else if(v.length < 2 || v.length > 20) msg = '昵称需为 2–20 个字符';
+    else if(!/^[\u4e00-\u9fa5A-Za-z0-9_·]+$/.test(v)) msg = '仅支持中文、字母、数字、下划线与间隔号';
+    const dirty = v !== profile.nickname;
+    if(err){ err.textContent = (dirty && msg) ? msg : ''; err.classList.toggle('show', !!(dirty && msg)); }
+    if(btn) btn.disabled = !(dirty && !msg);
+  }
+  function saveNick(){
+    const inp = $('#profileNickInput'); if(!inp) return;
+    const v = inp.value.trim();
+    if(v.length < 2 || v.length > 20 || !/^[\u4e00-\u9fa5A-Za-z0-9_·]+$/.test(v)){ onNickInput(); return; }
+    if(v === profile.nickname){ toast('昵称未变化'); return; }
+    profile.nickname = v;
+    renderProfile(); renderAccountUI();
+    toast('昵称已更新为「' + v + '」· 已写审计日志（演示）');
+  }
+
+  function renderAvatarDraft(){
+    const prev = $('#avatarPreview'); if(prev) paintAvatar(prev, avatarDraft);
+    const letter = (avatarDraft && avatarDraft.type === 'initial') ? avatarDraft.text : avatarInitial();
+    const presets = $('#avatarPresets');
+    if(presets){
+      presets.innerHTML = AVATAR_PRESETS.map(function(p, i){
+        const on = !!(avatarDraft && avatarDraft.type === 'initial' && avatarDraft.bg === p.bg);
+        return '<button type="button" class="avatar-preset" data-avatar-preset="' + i + '" aria-pressed="' + on + '" title="' + p.label + '" style="background:' + p.bg + ';color:' + p.color + '">' + letter + '</button>';
+      }).join('');
+    }
+    const fn = $('#avatarFileName');
+    if(fn) fn.textContent = (avatarDraft && avatarDraft.type === 'image') ? '已选择本地图片 · 保存后生效（仅本机预览，不上传服务端）' : '未选择文件 · 也可以从上方预设底色中选择';
+  }
+  function openAvatarModal(){
+    avatarDraft = profile.avatar.type === 'image' ? { type: 'image', src: profile.avatar.src } : { type: 'initial', text: profile.avatar.text, bg: profile.avatar.bg, color: profile.avatar.color };
+    const file = $('#avatarFile'); if(file) file.value = '';
+    renderAvatarDraft();
+    openModal('modal-avatar');
+  }
+  function handleAvatarFile(file){
+    if(!file) return;
+    if(!/^image\/(png|jpeg)$/.test(file.type)){ toast('仅支持 JPG / PNG 图片'); return; }
+    if(file.size > 2 * 1024 * 1024){ toast('图片不能超过 2MB'); return; }
+    const reader = new FileReader();
+    reader.onload = function(){ avatarDraft = { type: 'image', src: String(reader.result) }; renderAvatarDraft(); };
+    reader.readAsDataURL(file);
+  }
+  function saveAvatar(){
+    if(!avatarDraft){ toast('请选择图片或预设头像'); return; }
+    profile.avatar = avatarDraft.type === 'image' ? { type: 'image', src: avatarDraft.src } : { type: 'initial', text: avatarDraft.text, bg: avatarDraft.bg, color: avatarDraft.color };
+    $('#modal-avatar').classList.remove('open');
+    renderProfile(); renderAccountUI();
+    toast('头像已更新 · 已写审计日志（演示）');
+  }
+
+  function showModalErr(id, msg){
+    const el = $(id); if(!el) return;
+    if(msg){ el.textContent = msg; el.hidden = false; } else { el.hidden = true; el.textContent = ''; }
+  }
+  function openRealModal(){
+    $('#realNameInput').value = profile.realName;
+    $('#realIdInput').value = '';
+    $('#realIdNow').textContent = profile.idMasked;
+    showModalErr('#realErr', '');
+    openModal('modal-realname');
+    setTimeout(function(){ const el = $('#realNameInput'); if(el) el.focus(); }, 30);
+  }
+  function saveReal(){
+    const name = ($('#realNameInput').value || '').trim();
+    const id = ($('#realIdInput').value || '').trim().toUpperCase();
+    if(!/^[\u4e00-\u9fa5A-Za-z·]{2,20}$/.test(name)){ showModalErr('#realErr', '请输入 2–20 位中文或字母姓名（与身份证一致）。'); return; }
+    if(!/^\d{17}[\dX]$/.test(id)){ showModalErr('#realErr', '请输入正确的 18 位身份证号（末位可为 X）。'); return; }
+    showModalErr('#realErr', '');
+    profile.realName = name;
+    profile.idMasked = id.slice(0, 4) + '**********' + id.slice(-4);
+    profile.realStatus = '待复核';
+    if(profile.avatar.type === 'initial'){ profile.avatar.text = name.slice(-1); }
+    $('#modal-realname').classList.remove('open');
+    renderProfile(); renderAccountUI();
+    toast('实名信息已提交 · 状态：待复核 · 证件号已脱敏 · 已写审计日志（演示）');
+  }
+
+  function openContactModal(mode){
+    contactMode = mode;
+    const isEmail = mode === 'email';
+    $('#contactTitle').textContent = isEmail ? '更换邮箱' : '更换手机号';
+    $('#contactDesc').textContent = isEmail ? '更换后可用于登录、找回密码与接收安全通知；需验证码校验，变更写入审计日志。' : '更换后可用于登录验证码、MFA 重置与紧急联系；需验证码校验，变更写入审计日志。';
+    $('#contactLabel').textContent = isEmail ? '新邮箱' : '新手机号';
+    const inp = $('#contactInput');
+    inp.value = ''; inp.type = isEmail ? 'email' : 'tel'; inp.inputMode = isEmail ? 'email' : 'numeric';
+    inp.placeholder = isEmail ? 'name@example.com' : '11 位手机号';
+    $('#contactCode').value = '';
+    $('#contactHint').textContent = isEmail ? '验证码将发送至新邮箱，10 分钟内有效；演示环境输入任意 6 位数字即可。' : '验证码将以短信发送至新手机号，5 分钟内有效；演示环境输入任意 6 位数字即可。';
+    showModalErr('#contactErr', '');
+    const send = $('#contactSend'); if(send){ clearInterval(send._t); send.disabled = false; send.textContent = '发送验证码'; }
+    openModal('modal-contact');
+    setTimeout(function(){ inp.focus(); }, 30);
+  }
+  function contactValue(){
+    const v = ($('#contactInput').value || '').trim();
+    return contactMode === 'email' ? v.toLowerCase() : v.replace(/\s+/g, '');
+  }
+  function validContact(v){
+    if(contactMode === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+    return /^1[3-9]\d{9}$/.test(v);
+  }
+  function maskPhone(v){ return v.slice(0, 3) + '****' + v.slice(-4); }
+  function sendContactCode(){
+    const v = contactValue();
+    if(!validContact(v)){ showModalErr('#contactErr', contactMode === 'email' ? '请输入正确的邮箱地址。' : '请输入正确的 11 位手机号。'); return; }
+    showModalErr('#contactErr', '');
+    const btn = $('#contactSend');
+    if(btn && !btn.disabled){ startResend(btn, 60, '重新发送'); toast('验证码已发送至 ' + (contactMode === 'email' ? v : maskPhone(v)) + '（演示：输入任意 6 位数字）'); }
+  }
+  function saveContact(){
+    const v = contactValue();
+    if(!validContact(v)){ showModalErr('#contactErr', contactMode === 'email' ? '请输入正确的邮箱地址。' : '请输入正确的 11 位手机号。'); return; }
+    const code = ($('#contactCode').value || '').replace(/\D/g, '');
+    if(code.length !== 6){ showModalErr('#contactErr', '请输入 6 位验证码（演示可输入任意 6 位数字）。'); return; }
+    if(contactMode === 'email'){
+      if(v === profile.email){ showModalErr('#contactErr', '新邮箱与当前邮箱相同，请更换其他邮箱。'); return; }
+      showModalErr('#contactErr', '');
+      profile.email = v;
+      $('#modal-contact').classList.remove('open');
+      renderProfile(); renderAccountUI();
+      toast('邮箱已更换为 ' + v + ' · 已写审计日志（演示）');
+    } else {
+      const masked = maskPhone(v);
+      if(masked === profile.phoneMasked){ showModalErr('#contactErr', '新手机号与当前手机号相同，请更换其他号码。'); return; }
+      showModalErr('#contactErr', '');
+      profile.phoneMasked = masked;
+      $('#modal-contact').classList.remove('open');
+      renderProfile(); renderAccountUI();
+      toast('手机号已更换为 ' + masked + ' · 已写审计日志（演示）');
+    }
+  }
+
+  function handleProfileClick(el){
+    if(el.id === 'menuLogout' || el.id === 'profileLogout'){ closeAccountMenu(); openModal('modal-logout'); return; }
+    if(el.id === 'logoutConfirm'){ $('#modal-logout').classList.remove('open'); go('login'); toast('已退出登录 · 本机会话已清除 · 下次登录需重新验证 MFA'); return; }
+    if(el.closest('[data-avatar-open]')){ openAvatarModal(); return; }
+    if(el.id === 'avatarSave'){ saveAvatar(); return; }
+    if(el.matches('[data-avatar-preset]')){
+      const p = AVATAR_PRESETS[+el.dataset.avatarPreset]; if(!p) return;
+      avatarDraft = { type: 'initial', text: avatarInitial(), bg: p.bg, color: p.color };
+      renderAvatarDraft(); return;
+    }
+    if(el.id === 'profileRealEdit'){ openRealModal(); return; }
+    if(el.id === 'realSave'){ saveReal(); return; }
+    if(el.id === 'profileEmailEdit'){ openContactModal('email'); return; }
+    if(el.id === 'profilePhoneEdit'){ openContactModal('phone'); return; }
+    if(el.id === 'contactSend'){ sendContactCode(); return; }
+    if(el.id === 'contactSave'){ saveContact(); return; }
+    if(el.id === 'profileNickSave'){ saveNick(); return; }
+  }
+
+  function initProfile(){
+    const sec = $('.adm-view[data-view="profile"]');
+    if(sec){ sec.addEventListener('input', function(e){ if(e.target && e.target.id === 'profileNickInput') onNickInput(); }); }
+    document.addEventListener('change', function(e){ if(e.target && e.target.id === 'avatarFile') handleAvatarFile(e.target.files && e.target.files[0]); });
+    renderProfile();
+    renderAccountUI();
+    closeAccountMenu();
+  }
+
+  initProfile();
+  initPay();
   renderIncident('inc1');
   window.addEventListener('hashchange', () => {
     const h = (location.hash || '').replace('#', '');
@@ -1969,6 +3214,118 @@
   });
   const initial = (location.hash || '').replace('#','');
   go(meta[initial] ? initial : 'orders');
+})();
+</script>
+<!-- 守夜屏保（闲置 20s 自动进入；任意键鼠唤醒；也可从账号菜单「锁定屏保」手动进入） -->
+<div class="gcss" id="gcss" hidden role="dialog" aria-modal="true" aria-label="守夜屏保，移动鼠标或按任意键返回工作台" tabindex="-1">
+  <div class="gcss-aurora" aria-hidden="true"></div>
+  <div class="gcss-stars" id="gcssStars" aria-hidden="true"></div>
+  <div class="gcss-main">
+    <div class="gcss-lamp" aria-hidden="true"><i></i><svg viewBox="0 0 64 64"><use href="#gcssMark"/></svg></div>
+    <div class="gcss-clock" id="gcssClock">19:02</div>
+    <div class="gcss-date" id="gcssDate">2026 年 12 月 26 日 · 星期六</div>
+    <div class="gcss-rule" aria-hidden="true"></div>
+    <div class="gcss-tag">守夜屏保 · 守伴值守中</div>
+    <div class="gcss-wake" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></svg>移动鼠标、点击或按任意键返回工作台</div>
+  </div>
+  <div class="gcss-foot">
+    <div class="gcss-user"><span class="gcss-avatar">岚</span><div><b>林岚</b><small>运营调度 · 林岚 · 已离开工位，敏感数据已遮蔽</small></div></div>
+    <div class="gcss-cd"><div class="gcss-cd-row"><span>长时间未操作将自动退出登录</span><b class="num" id="gcssCd">14:52</b></div><div class="gcss-cd-bar"><i id="gcssCdBar"></i></div></div>
+    <div class="gcss-brand">守伴 GUARDCARE · 县域就医陪护服务平台</div>
+  </div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="gcssGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E7A53C" stop-opacity=".58"/><stop offset="1" stop-color="#E7A53C" stop-opacity="0"/></radialGradient><symbol id="gcssMark" viewBox="0 0 64 64"><circle cx="32" cy="32" r="16" fill="url(#gcssGlow)"/><ellipse cx="32" cy="32" rx="20.5" ry="9.8" transform="rotate(-26 32 32)" fill="none" stroke="#F3F7F4" stroke-opacity=".74" stroke-width="2.3"/><circle cx="32" cy="32" r="6.4" fill="#E7A53C"/><circle cx="45.35" cy="19.71" r="3.3" fill="#F3F7F4"/></symbol></defs></svg>
+<script>
+/* 守夜屏保（设计稿演示）：工作台视图闲置 20s 自动进入；登录/找回视图不触发；任意键鼠唤醒；账号菜单可手动锁定 */
+(function(){
+  var ss = document.getElementById('gcss');
+  if(!ss) return;
+  var IDLE_MS = 20000, LOGOUT_S = 900;
+  var clockEl = document.getElementById('gcssClock'), dateEl = document.getElementById('gcssDate');
+  var cdEl = document.getElementById('gcssCd'), cdBar = document.getElementById('gcssCdBar');
+  var WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  var seed = 20261226;
+  function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  var starBox = document.getElementById('gcssStars');
+  for(var i = 0; i < 54; i++){
+    var st = document.createElement('span');
+    st.className = 'gcss-star' + (rnd() < .2 ? ' amber' : '');
+    var sz = (1.2 + rnd() * 2.6).toFixed(1);
+    st.style.cssText = 'left:' + (rnd() * 100).toFixed(2) + '% ;top:' + (rnd() * 100).toFixed(2) + '%;width:' + sz + 'px;height:' + sz + 'px;animation-duration:' + (3.2 + rnd() * 4.8).toFixed(1) + 's;animation-delay:' + (rnd() * 6).toFixed(1) + 's';
+    starBox.appendChild(st);
+  }
+  var lastActivity = Date.now(), shownAt = 0, opened = false, lastPointer = null, enterPointer = null, tick = null, remaining = LOGOUT_S, loggingOut = false;
+  function paintClock(){
+    var d = new Date();
+    clockEl.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    dateEl.textContent = d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · ' + WEEK[d.getDay()];
+  }
+  function paintCd(){
+    cdEl.textContent = pad(Math.floor(remaining / 60)) + ':' + pad(remaining % 60);
+    cdBar.style.width = Math.max(0, Math.min(100, remaining / LOGOUT_S * 100)) + '%';
+  }
+  function authVisible(){
+    var a = document.querySelector('.adm-auth.active');
+    return Boolean(a && (a.dataset.view === 'login' || a.dataset.view === 'forgot'));
+  }
+  function enter(manual){
+    if(opened || authVisible()) return;
+    opened = true; shownAt = Date.now();
+    if(manual) lastActivity = shownAt;
+    enterPointer = lastPointer; remaining = LOGOUT_S;
+    paintClock(); paintCd();
+    ss.hidden = false; document.body.style.overflow = 'hidden';
+    clearInterval(tick);
+    tick = setInterval(function(){
+      var now = Date.now();
+      var idle = now - lastActivity;
+      remaining = Math.max(0, LOGOUT_S - Math.floor(idle / 1000));
+      paintClock(); paintCd();
+      if(idle >= LOGOUT_S * 1000 && !loggingOut){
+        loggingOut = true;
+        close();
+        var back = document.querySelector('[data-view="login"]');
+        if(back) back.click();
+      }
+    }, 1000);
+  }
+  function close(){
+    if(!opened) return;
+    opened = false; clearInterval(tick); ss.hidden = true; document.body.style.overflow = '';
+  }
+  function wake(){
+    if(!opened) return;
+    if(Date.now() - shownAt < 350) return;
+    close(); lastActivity = Date.now();
+  }
+  function onActivity(e){
+    var now = Date.now();
+    if(e.type === 'pointermove'){ lastPointer = { x: e.clientX, y: e.clientY }; }
+    if(!opened){ lastActivity = now; return; }
+    if(now - shownAt < 350) return;
+    if(e.type === 'pointermove'){
+      if(!enterPointer){ enterPointer = lastPointer; return; }
+      if(lastPointer && Math.hypot(lastPointer.x - enterPointer.x, lastPointer.y - enterPointer.y) < 10) return;
+    }
+    wake();
+  }
+  ['pointermove','pointerdown','keydown','wheel','touchstart','scroll'].forEach(function(t){
+    window.addEventListener(t, onActivity, { passive: true, capture: true });
+  });
+  setInterval(function(){
+    if(opened || authVisible()) return;
+    if(Date.now() - lastActivity >= IDLE_MS) enter(false);
+  }, 1000);
+  var lockBtn = document.getElementById('menuLock');
+  if(lockBtn) lockBtn.addEventListener('click', function(){
+    var menu = document.getElementById('accountMenu'), btn = document.getElementById('accountBtn');
+    if(btn) btn.setAttribute('aria-expanded', 'false');
+    if(menu) menu.hidden = true;
+    lastActivity = Date.now();
+    enter(true);
+  });
+  window.__gcScreensaver = { enter: function(){ enter(true); }, close: close };
 })();
 </script>
 </body>

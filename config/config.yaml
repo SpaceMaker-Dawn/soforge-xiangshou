@@ -22,6 +22,12 @@ compliance:
   consentVersion: "consent-2026-12"
   contractVersion: "contract-2026-12"
 
+# 结算与计提口径（2026-12-26 方案定稿，待实施；详见 docs/API契约与接口清单.md §2.7.5）
+# 订单完成即计提 caregiver_earnings；T+holdDays 后可结算；平台服务费 = 计提基数 × platformFeeBps / 10000（四舍五入到分）
+settlement:
+  platformFeeBps: 2000
+  holdDays: 7
+
 server:
   httpAddr: ":8080"
   readTimeout: "10s"
@@ -94,6 +100,10 @@ web:
     baseUrl: "http://localhost:5173"
     apiBaseUrl: "http://localhost:8080/api/v1"
     defaultCountyId: "01J9Z5X8K3M2N7P4Q6R8S0T2W5"
+    # 值守闲置保护（类似 Windows 锁屏屏保）：无操作 N 秒进入「守夜屏保」，继续无操作到 M 秒自动退出登录。
+    # 0 表示关闭屏保；M 小于 N+60 时前端按 N+60 兜底。构建期由 vite.config.ts 注入 admin-web。
+    idleScreensaverSeconds: 180
+    idleLogoutSeconds: 900
   website:
     siteName: "守伴 GuardCare"
     baseUrl: "http://localhost:5175"

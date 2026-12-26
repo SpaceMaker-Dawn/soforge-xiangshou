@@ -6,8 +6,13 @@ import (
 	auditapp "guard-care/internal/modules/audit/application"
 	caregiverapp "guard-care/internal/modules/caregiver/application"
 	catalogapp "guard-care/internal/modules/catalog/application"
+	complianceapp "guard-care/internal/modules/compliance/application"
 	orderapp "guard-care/internal/modules/order/application"
+	orderinfra "guard-care/internal/modules/order/infrastructure"
+	partnerapp "guard-care/internal/modules/partner/application"
+	paymentapp "guard-care/internal/modules/payment/application"
 	platformapp "guard-care/internal/modules/platform/application"
+	settlementapp "guard-care/internal/modules/settlement/application"
 )
 
 // priceProviderAdapter converts catalog price quotes into the order module's port type.
@@ -69,4 +74,114 @@ func (a *credentialFileAdapter) VerifyCredentialFile(
 	return &caregiverapp.CredentialFile{
 		ID: row.ID, SizeBytes: row.SizeBytes, ContentType: row.ContentType,
 	}, nil
+}
+
+// caregiverAuditAdapter converts the caregiver module's audit port type into the audit module's entry
+// (same shape as orderAuditAdapter / partnerAuditAdapter).
+type caregiverAuditAdapter struct {
+	svc *auditapp.Service
+}
+
+func (a *caregiverAuditAdapter) Record(ctx context.Context, e caregiverapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+// partnerAuditAdapter converts the partner module's own audit port type into the audit module's
+// entry. Modules never import each other's application package (AGENTS.md §3.1 依赖方向), so the
+// conversion lives here in the assembly layer; see orderAuditAdapter for the same shape.
+type partnerAuditAdapter struct {
+	svc *auditapp.Service
+}
+
+func (a *partnerAuditAdapter) Record(ctx context.Context, e partnerapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+// settlementOrderAdapter bridges the order module's completion/freeze/release ports to the settlement
+// service (accrual on COMPLETED, freeze on incident open, release/deduct on incident close).
+type settlementOrderAdapter struct {
+	svc *settlementapp.Service
+}
+
+func (a *settlementOrderAdapter) OnOrderCompleted(ctx context.Context, orderID string) error {
+	return a.svc.Accrue(ctx, orderID)
+}
+
+func (a *settlementOrderAdapter) FreezeForIncident(ctx context.Context, orderID string) (int64, error) {
+	return a.svc.FreezeForIncident(ctx, orderID)
+}
+
+func (a *settlementOrderAdapter) ReleaseForIncident(ctx context.Context, orderID, result string, deductCents int64, incidentID string) error {
+	return a.svc.ReleaseForIncident(ctx, orderID, result, deductCents, incidentID)
+}
+
+type settlementAuditAdapter struct{ svc *auditapp.Service }
+
+func (a *settlementAuditAdapter) Record(ctx context.Context, e settlementapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+type catalogAuditAdapter struct{ svc *auditapp.Service }
+
+func (a *catalogAuditAdapter) Record(ctx context.Context, e catalogapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+type complianceAuditAdapter struct{ svc *auditapp.Service }
+
+func (a *complianceAuditAdapter) Record(ctx context.Context, e complianceapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+type paymentAuditAdapter struct{ svc *auditapp.Service }
+
+func (a *paymentAuditAdapter) Record(ctx context.Context, e paymentapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+type paymentSettlementAdapter struct{ svc *settlementapp.Service }
+
+func (a *paymentSettlementAdapter) RecordPayment(ctx context.Context, orderID, paymentOrderID string, totalCents, serviceCents int64) error {
+	return a.svc.RecordPayment(ctx, orderID, paymentOrderID, totalCents, serviceCents)
+}
+
+func (a *paymentSettlementAdapter) RecordRefund(ctx context.Context, orderID, refundID string, refundCents, orderTotalCents, serviceCents int64) error {
+	return a.svc.RecordRefund(ctx, orderID, refundID, refundCents, orderTotalCents, serviceCents)
+}
+
+// adminIncidentRepoAdapter adapts the order repository's admin incident queries to the admin service port.
+type adminIncidentRepoAdapter struct{ repo *orderinfra.Repo }
+
+func (a *adminIncidentRepoAdapter) List(ctx context.Context, f orderapp.IncidentAdminFilter) ([]orderapp.AdminIncidentItem, string, bool, error) {
+	return a.repo.ListAdminIncidents(ctx, f)
+}
+
+func (a *adminIncidentRepoAdapter) Get(ctx context.Context, id string) (*orderapp.AdminIncidentDetail, error) {
+	return a.repo.GetAdminIncident(ctx, id)
+}
+
+func (a *adminIncidentRepoAdapter) StartInvestigate(ctx context.Context, id string, now int64) (bool, error) {
+	return a.repo.StartInvestigateIncident(ctx, id, now)
+}
+
+func (a *adminIncidentRepoAdapter) Close(ctx context.Context, id, closedBy, resolution, result string, deductCents, now int64) (bool, error) {
+	return a.repo.CloseIncident(ctx, id, closedBy, resolution, result, deductCents, now)
 }
