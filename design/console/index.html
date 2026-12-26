@@ -1136,7 +1136,7 @@
                 <!-- 07 支付渠道 -->
                 <section class="adm-view" data-view="payment" aria-label="支付渠道">
                   <div class="page-head">
-                    <div><h2>支付渠道</h2><p>微信支付（APIv3）与支付宝开放平台（RSA2）的商户号、证书与密钥由运营端可视化配置：加密落库、读取只返回掩码、变更写审计。</p></div>
+                    <div><h2>支付渠道</h2><p>微信支付（APIv3）与支付宝开放平台（RSA2）的商户号、证书与密钥由运营端可视化配置：加密落库、读取只返回掩码、变更写审计。<b>本页出现的商户号 / AppID / 证书序列号 / 密钥状态均为演示值，非可用商户参数</b>；真实参数只在运营端录入并加密落库，设计稿不承载。</p></div>
                     <div class="acts">
                       <button type="button" class="btn btn-ghost btn-sm" data-go="audit"><svg class="ico"><use href="#i-log"/></svg>变更审计</button>
                     </div>
@@ -2050,7 +2050,7 @@
           <div class="modal-mask" id="modal-paySave" role="dialog" aria-modal="true" aria-label="保存支付渠道配置">
             <div class="modal" style="width:478px">
               <h3>保存支付渠道配置？</h3>
-              <div class="pay-sum"><span class="pay-mark wechat" id="paySaveMark">微</span><div class="grow"><b id="paySaveTitle">微信支付 · 生产环境</b><small id="paySaveSub">商户号 1600893271 · 配置版本 v3 → v4</small></div><span class="tag amber sm" id="paySaveMode">立即生效</span></div>
+              <div class="pay-sum"><span class="pay-mark wechat" id="paySaveMark">微</span><div class="grow"><b id="paySaveTitle">微信支付 · 生产环境</b><small id="paySaveSub">商户号 （演示占位） · 配置版本 v3 → v4</small></div><span class="tag amber sm" id="paySaveMode">立即生效</span></div>
               <p style="margin-top:12px;font-size:12px">本次将变更以下字段（<b style="color:var(--ink)">只列字段名，不显示字段值</b>）：</p>
               <div class="pay-changes" id="paySaveChanges"></div>
               <div class="alert sm" id="paySaveAlert" style="margin-top:11px"></div>
@@ -2503,7 +2503,7 @@
       headline: 'APIv3 · 商户私钥签名 + 平台证书验签',
       notifyPath: '/api/v1/webhooks/wechat-pay',
       labels: { merchantId: '商户号（mchid）', appId: 'AppID', certSerialNo: '商户证书序列号', notifyUrl: '回调地址 notifyUrl' },
-      placeholders: { merchantId: '微信支付商户号，如 1600893271', appId: '微信开放平台 / 公众号 AppID，如 wx6b1d9f04c2a8e713', certSerialNo: 'APIv3 请求签名所用商户证书序列号', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay' },
+      placeholders: { merchantId: '微信支付商户号（8–12 位数字；演示稿不预填真实值）', appId: '微信开放平台 / 公众号 AppID（wx 开头 18 位；演示稿不预填真实值）', certSerialNo: 'APIv3 请求签名所用商户证书序列号', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay' },
       hints: { merchantId: '8–12 位数字；与商户平台「账户中心」一致', appId: '与商户号绑定；APP 支付需在开放平台完成应用签名', certSerialNo: '商户平台 → API 安全 → 商户证书序列号', notifyUrl: '必须 HTTPS 公网可达，路径以 /api/v1/webhooks/wechat-pay 结尾' },
       merchantPattern: /^\d{8,12}$/, merchantRule: '应为 8–12 位数字',
       tradeHint: 'tradeTypes：按业务需要勾选启用——APP 支付（委托人 Android 端）、JSAPI（公众号 / H5）、MINI（微信小程序）；未勾选的产品形态不参与下单/预下单。',
@@ -2519,7 +2519,7 @@
       headline: 'RSA2 · 应用私钥签名 + 支付宝公钥验签',
       notifyPath: '/api/v1/webhooks/alipay',
       labels: { merchantId: '支付宝 PID（商户号）', appId: 'AppID', certSerialNo: '应用公钥证书 SN（可选）', notifyUrl: '回调地址 notifyUrl' },
-      placeholders: { merchantId: '2088 开头的 16 位商户 UID', appId: '支付宝开放平台应用 AppID，如 2021003123456789', certSerialNo: '公钥证书模式必填；公钥模式可留空', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/alipay' },
+      placeholders: { merchantId: '2088 开头的 16 位商户 UID', appId: '支付宝开放平台应用 AppID（2021 开头 16 位数字；演示稿不预填真实值）', certSerialNo: '公钥证书模式必填；公钥模式可留空', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/alipay' },
       hints: { merchantId: '2088 开头的 16 位数字；与支付宝商家平台一致', appId: '开放平台 → 应用详情；需已签约 APP 支付 / 手机网站支付', certSerialNo: '仅公钥证书模式需要；普通公钥模式留空', notifyUrl: '必须 HTTPS 公网可达，路径以 /api/v1/webhooks/alipay 结尾' },
       merchantPattern: /^2088\d{12}$/, merchantRule: '应为 2088 开头的 16 位数字',
       tradeHint: 'tradeTypes：按业务需要勾选启用——APP 支付（委托人 Android 端）、WAP（官网 H5）、PAGE（官网 PC）；未勾选的产品形态不参与下单/预下单。',
@@ -2532,12 +2532,12 @@
   };
   const payState = {
     WECHAT: {
-      PRODUCTION: { enabled: true, merchantId: '1600893271', appId: 'wx6b1d9f04c2a8e713', certSerialNo: '7F2C8A4D9E1B6F30', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP', 'JSAPI'], secrets: { apiV3Key: { configured: true, tail: '3f7a' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 3, updatedBy: '平台管理员', updatedAt: '12-24 16:20', lastValidatedAt: '12-24 16:22', lastValidateOk: true },
-      SANDBOX: { enabled: false, merchantId: '1900000109', appId: 'wx6b1d9f04c2a8e713', certSerialNo: '5A3B9C2E1F7D4A60', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP'], secrets: { apiV3Key: { configured: true, tail: '8b2c' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 2, updatedBy: '平台管理员', updatedAt: '12-22 15:40', lastValidatedAt: '12-22 15:52', lastValidateOk: true, sandboxVerifiedAt: '12-22 15:52' }
+      PRODUCTION: { enabled: false, merchantId: '<演示-微信商户号>', appId: '<演示-微信AppID>', certSerialNo: '<演示-证书序列号>', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP', 'JSAPI'], secrets: { apiV3Key: { configured: true, tail: '3f7a' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 3, updatedBy: '平台管理员', updatedAt: '12-24 16:20', lastValidatedAt: '12-24 16:22', lastValidateOk: true },
+      SANDBOX: { enabled: false, merchantId: '<演示-微信沙箱商户号>', appId: '<演示-微信AppID>', certSerialNo: '<演示-证书序列号>', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/wechat-pay', tradeTypes: ['APP'], secrets: { apiV3Key: { configured: true, tail: '8b2c' }, merchantPrivateKey: { configured: true, tail: '' }, platformCertificate: { configured: true, tail: '' } }, version: 2, updatedBy: '平台管理员', updatedAt: '12-22 15:40', lastValidatedAt: '12-22 15:52', lastValidateOk: true, sandboxVerifiedAt: '12-22 15:52' }
     },
     ALIPAY: {
       PRODUCTION: { enabled: false, merchantId: '', appId: '', certSerialNo: '', notifyUrl: 'https://api.guardcare.cn/api/v1/webhooks/alipay', tradeTypes: ['APP'], secrets: { appPrivateKey: { configured: false, tail: '' }, alipayPublicKey: { configured: false, tail: '' } }, version: 0, updatedBy: '—', updatedAt: '未保存', lastValidatedAt: '', lastValidateOk: false },
-      SANDBOX: { enabled: false, merchantId: '2088620000000001', appId: '2021003123456789', certSerialNo: '', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/alipay', tradeTypes: ['APP', 'WAP'], secrets: { appPrivateKey: { configured: true, tail: '' }, alipayPublicKey: { configured: true, tail: '' } }, version: 1, updatedBy: '平台管理员', updatedAt: '12-19 09:30', lastValidatedAt: '12-19 09:35', lastValidateOk: true, sandboxVerifiedAt: '' }
+      SANDBOX: { enabled: false, merchantId: '2088xxxxxxxxxxxx', appId: '2021xxxxxxxxxxxx', certSerialNo: '', notifyUrl: 'https://sandbox-api.guardcare.cn/api/v1/webhooks/alipay', tradeTypes: ['APP', 'WAP'], secrets: { appPrivateKey: { configured: true, tail: '' }, alipayPublicKey: { configured: true, tail: '' } }, version: 1, updatedBy: '平台管理员', updatedAt: '12-19 09:30', lastValidatedAt: '12-19 09:35', lastValidateOk: true, sandboxVerifiedAt: '' }
     }
   };
   const payAudit = [
