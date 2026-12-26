@@ -1,0 +1,210 @@
+package bootstrap
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
+	analyticsapp "guard-care/internal/modules/analytics/application"
+	analyticsinfra "guard-care/internal/modules/analytics/infrastructure"
+	analyticshttp "guard-care/internal/modules/analytics/interfaces"
+	auditapp "guard-care/internal/modules/audit/application"
+	auditinfra "guard-care/internal/modules/audit/infrastructure"
+	audithttp "guard-care/internal/modules/audit/interfaces"
+	caregiverapp "guard-care/internal/modules/caregiver/application"
+	caregiverinfra "guard-care/internal/modules/caregiver/infrastructure"
+	caregiverhttp "guard-care/internal/modules/caregiver/interfaces"
+	healthhttp "guard-care/internal/modules/health/interfaces"
+	iamapp "guard-care/internal/modules/iam/application"
+	iaminfra "guard-care/internal/modules/iam/infrastructure"
+	iamhttp "guard-care/internal/modules/iam/interfaces"
+	orderapp "guard-care/internal/modules/order/application"
+	orderinfra "guard-care/internal/modules/order/infrastructure"
+	orderhttp "guard-care/internal/modules/order/interfaces"
+	"guard-care/internal/shared/authz"
+	"guard-care/internal/shared/kernel/errs"
+	httptransport "guard-care/internal/shared/transport/http"
+)
+
+type App struct {
+	Cfg    *Config
+	DB     *gorm.DB
+	SQLDB  *sql.DB
+	RDB    *redis.Client
+	Engine *gin.Engine
+}
+
+// iamAuditAdapter converts IAM audit entries into the audit module's entry type.
+type iamAuditAdapter struct {
+	svc *auditapp.Service
+}
+
+func (a *iamAuditAdapter) Record(ctx context.Context, e iamapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+func NewApp(cfg *Config) (*App, error) {
+	db, sqlDB, err := OpenDatabase(cfg)
+	if err != nil {
+		return nil, err
+	}
+	rdb, err := OpenRedis(cfg)
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
+	app, err := BuildApp(cfg, db, sqlDB, rdb)
+	if err != nil {
+		_ = sqlDB.Close()
+		_ = rdb.Close()
+		return nil, err
+	}
+	EnsureRustFSBucket(cfg)
+	return app, nil
+}
+
+func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App, error) {
+	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	security := iaminfra.NewSecurity(
+		cfg.Auth.JWTSecret, cfg.Auth.MFAEncKey, cfg.Auth.Issuer,
+		cfg.AccessTTL(), cfg.RefreshTTL(),
+	)
+
+	staffRepo := iaminfra.NewStaffRepo(db)
+	refreshRepo := iaminfra.NewRefreshTokenRepo(db)
+	loginLogRepo := iaminfra.NewLoginLogRepo(db)
+	auditRepo := auditinfra.NewAuditRepo(db)
+	auditSvc := auditapp.NewService(auditRepo)
+	iamAudit := &iamAuditAdapter{svc: auditSvc}
+
+	captchaSvc := iaminfra.NewCaptchaService(rdb, cfg.App.Env)
+	smsSvc := iaminfra.NewSMSService(rdb, cfg.App.Env)
+	guardStore := iaminfra.NewAuthGuardStore(rdb, cfg.App.Env)
+
+	authSvc := iamapp.NewAuthService(
+		staffRepo, refreshRepo, loginLogRepo, security, security, security, enforcer,
+		captchaSvc, smsSvc, guardStore, iamAudit, cfg.Auth.Issuer, cfg.RefreshTTL(), cfg.App.Env,
+	)
+	accountSvc := iamapp.NewAccountService(staffRepo, enforcer, security, security, iamAudit)
+	iamHandler := iamhttp.NewHandler(authSvc, accountSvc)
+	auditHandler := audithttp.NewHandler(auditSvc)
+
+	analyticsRepo := analyticsinfra.NewRepo(db)
+	analyticsSvc := analyticsapp.NewService(analyticsRepo)
+	analyticsHandler := analyticshttp.NewHandler(analyticsSvc)
+
+	eligibilitySvc := caregiverapp.NewEligibilityService(caregiverinfra.NewEligibilityRepo(db))
+	orderRepo := orderinfra.NewRepo(db)
+	orderQuerySvc := orderapp.NewQueryService(orderRepo)
+	orderDispatchSvc := orderapp.NewDispatchService(
+		orderQuerySvc, orderRepo, orderinfra.NewTxManager(db),
+		&caregiverCheckerAdapter{svc: eligibilitySvc}, &orderAuditAdapter{svc: auditSvc},
+	)
+	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc)
+	caregiverHandler := caregiverhttp.NewHandler(eligibilitySvc)
+	healthHandler := &healthhttp.Handler{
+		DB: db, RDB: rdb,
+		RustFS: healthhttp.RustFSConfig{
+			Endpoint: cfg.RustFS.Endpoint, AccessKey: cfg.RustFS.AccessKey, SecretKey: cfg.RustFS.SecretKey,
+			Bucket: cfg.RustFS.Bucket, Region: cfg.RustFS.Region, UseSSL: cfg.RustFS.UseSSL,
+		},
+	}
+
+	session := &sessionResolver{staff: staffRepo, roles: enforcer}
+	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler)
+}
+
+func buildEngine(
+	cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client,
+	enforcer *authz.CasbinEnforcer, security *iaminfra.Security, session httptransport.SessionResolver,
+	iamHandler *iamhttp.Handler, auditHandler *audithttp.Handler,
+	analyticsHandler *analyticshttp.Handler, orderHandler *orderhttp.Handler,
+	caregiverHandler *caregiverhttp.Handler, healthHandler *healthhttp.Handler,
+) (*App, error) {
+	if cfg.IsDev() {
+		gin.SetMode(gin.DebugMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	engine := gin.New()
+	engine.Use(httptransport.RequestID(), httptransport.Recovery(), httptransport.CORS(cfg.Web.AllowedOrigins))
+	engine.NoRoute(func(c *gin.Context) {
+		httptransport.Fail(c, http.StatusNotFound, errs.CodeNotFound, "资源不存在", nil)
+	})
+
+	healthHandler.Register(engine)
+
+	v1 := engine.Group("/api/v1")
+	iamHandler.RegisterPublic(v1.Group("/admin/auth"))
+
+	admin := v1.Group("/admin")
+	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	iamHandler.RegisterProtected(admin)
+	auditHandler.RegisterProtected(admin)
+	analyticsHandler.RegisterProtected(admin)
+	orderHandler.RegisterProtected(admin)
+	caregiverHandler.RegisterProtected(admin)
+
+	return &App{Cfg: cfg, DB: db, SQLDB: sqlDB, RDB: rdb, Engine: engine}, nil
+}
+
+// NewBootstrapService wires the IAM bootstrap use case directly (used by cmd/bootstrap).
+func NewBootstrapService(cfg *Config, db *gorm.DB) (*iamapp.BootstrapService, error) {
+	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	security := iaminfra.NewSecurity(cfg.Auth.JWTSecret, cfg.Auth.MFAEncKey, cfg.Auth.Issuer, cfg.AccessTTL(), cfg.RefreshTTL())
+	staffRepo := iaminfra.NewStaffRepo(db)
+	systemsRepo := iaminfra.NewSystemActorRepo(db)
+	auditSvc := auditapp.NewService(auditinfra.NewAuditRepo(db))
+	return iamapp.NewBootstrapService(staffRepo, systemsRepo, enforcer, security, security, &iamAuditAdapter{svc: auditSvc}), nil
+}
+
+func (a *App) Run() error {
+	srv := &http.Server{
+		Addr:         a.Cfg.Server.HTTPAddr,
+		Handler:      a.Engine,
+		ReadTimeout:  a.Cfg.ReadTimeout(),
+		WriteTimeout: a.Cfg.WriteTimeout(),
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		log.Printf("guard-care api listening on %s (env=%s)", a.Cfg.Server.HTTPAddr, a.Cfg.App.Env)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	select {
+	case err := <-errCh:
+		return err
+	case <-sigCh:
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), a.Cfg.ShutdownTimeout())
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+	if a.RDB != nil {
+		_ = a.RDB.Close()
+	}
+	if a.SQLDB != nil {
+		_ = a.SQLDB.Close()
+	}
+	return nil
+}

@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>陪护接单端 · 守伴五端 UI 设计稿</title>
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* 陪护接单端 · caregiver-android（Kotlin + Compose，390×824 视口） */
+  .view-login{background:var(--ink);position:relative}
+  .login-top{padding:28px 24px 0;color:#F2F6F3;position:relative;flex:1;min-height:0;overflow:hidden}
+  .login-top::after{content:"";position:absolute;right:-60px;top:-50px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .2),transparent 66%)}
+  .login-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.04em}
+  .login-brand svg{width:34px;height:34px}
+  .login-role{display:inline-block;margin-top:30px;font-size:11.5px;font-weight:700;letter-spacing:.1em;color:var(--amber);border:1px solid rgb(231 165 60 / .45);border-radius:4px;padding:3px 8px}
+  .login-title{margin-top:12px;font-size:30px;line-height:1.3;font-weight:800}
+  .login-title span{color:var(--amber)}
+  .login-note{margin-top:14px;color:#BDD0C8;font-size:12.5px;line-height:1.75}
+  .login-sheet{flex:none;background:var(--surface);border-radius:26px 26px 0 0;padding:22px 22px 26px;position:relative;z-index:2}
+  .login-sheet h2{font-size:18px;font-weight:800}
+  .login-sheet .sub{margin-top:3px}
+  .login-form{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+
+  /* 大厅 */
+  .hall-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:4px 16px 12px}
+  .kicker{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+  .hall-head h2{font-size:23px;font-weight:800;line-height:1.25;margin-top:3px}
+  .elig{display:flex;align-items:center;gap:11px;background:var(--teal-50);border:1px solid var(--teal-100);border-radius:14px;padding:11px 12px}
+  .elig .seal{width:34px;height:34px;border-radius:10px;background:var(--teal);color:#fff;display:grid;place-items:center;flex:none}
+  .elig .seal svg{width:19px;height:19px}
+  .elig b{font-size:13.5px;font-weight:800;display:block;line-height:1.4}
+  .elig .sub-sm{color:var(--teal-800);font-size:11.5px;opacity:.85}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:10px 11px}
+  .stat .k{font-size:11px;color:var(--muted);font-weight:600}
+  .stat .v{font-family:var(--font-num);font-size:20px;font-weight:600;line-height:1.25;margin-top:2px;letter-spacing:.01em}
+  .stat .v small{font-size:11px;font-weight:500;color:var(--muted);margin-left:2px;font-family:var(--font-ui)}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:18px 0 9px}
+  .sec-head h3{font-size:15px;font-weight:800}
+  .sec-head span{font-size:11.5px;color:var(--muted)}
+  .offer{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
+  .offer-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .offer h4{font-size:15.5px;font-weight:800;margin-top:8px;line-height:1.35}
+  .offer .loc-line{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);margin-top:4px}
+  .offer .loc-line svg{width:14px;height:14px;color:var(--teal)}
+  .offer .meta-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .offer .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)}
+  .offer .pay{font-family:var(--font-num);font-size:19px;font-weight:600;line-height:1.2}
+  .offer .pay small{font-size:11.5px;color:var(--muted);font-weight:500;font-family:var(--font-ui);margin-right:3px}
+  .offer .pay em{font-style:normal;font-size:11px;color:var(--muted);font-family:var(--font-ui);font-weight:500;margin-left:3px}
+
+  /* 我的任务 */
+  .job-card{background:var(--ink);color:#F2F6F3;border-radius:18px;padding:15px 16px;position:relative;overflow:hidden}
+  .job-card::after{content:"";position:absolute;right:-30px;top:-36px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .2),transparent 68%)}
+  .job-card .top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+  .job-card h3{font-size:19px;font-weight:800;margin-top:10px;line-height:1.3}
+  .job-card .when{font-family:var(--font-num);font-size:12.5px;color:#C5D5CF;margin-top:5px;letter-spacing:.02em}
+  .job-card .who{margin-top:11px;padding-top:10px;border-top:1px solid rgb(255 255 255 / .13);display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+  .job-card .who b{font-size:13px}
+  .job-card .who .sub-sm{color:#A9C2B9;margin-top:1px}
+  .flow-list{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .flow-row{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 13px}
+  .flow-row:last-child{border-bottom:0}
+  .flow-row:hover{background:var(--surface-2)}
+  .flow-ico{width:32px;height:32px;border-radius:10px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;flex:none}
+  .flow-ico.amber{background:var(--amber-soft);color:var(--amber-ink)}
+  .flow-ico.gray{background:var(--surface-2);color:var(--faint)}
+  .flow-ico svg{width:17px;height:17px}
+  .flow-row b{display:block;font-size:13.5px;font-weight:700;line-height:1.4}
+  .flow-row .sub-sm{display:block;margin-top:1px}
+  .flow-row .end{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none;font-size:11.5px;color:var(--faint)}
+  .flow-row .end svg{width:15px;height:15px}
+
+  /* 上岗检查 */
+  .checklist{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .chk{display:flex;align-items:flex-start;gap:11px;padding:12px 13px;border-bottom:1px solid var(--line)}
+  .chk:last-child{border-bottom:0}
+  .chk .ok{width:22px;height:22px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;flex:none;margin-top:1px}
+  .chk .ok svg{width:12px;height:12px;stroke-width:2.6}
+  .chk b{font-size:13.5px;font-weight:700;display:block;line-height:1.45}
+  .chk .sub-sm{margin-top:1px}
+  .chk .tail{margin-left:auto;flex:none}
+
+  /* 地图 */
+  .map-card{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#E3EAE5;position:relative}
+  .map-card svg{width:100%;height:auto;display:block}
+  .map-tag{position:absolute;left:12px;top:12px;background:rgb(255 255 255 / .92);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:5px}
+  .map-tag svg{width:13px;height:13px;color:var(--teal)}
+  .dist-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:14px}
+  .dist-big{font-family:var(--font-num);font-size:38px;font-weight:600;line-height:1;letter-spacing:.01em}
+  .dist-big small{font-size:15px;font-weight:500;margin-left:3px;font-family:var(--font-ui);color:var(--muted)}
+
+  /* 任务清单 */
+  .task-row{display:flex;align-items:flex-start;gap:11px;width:100%;text-align:left;background:var(--surface);border:0;border-bottom:1px solid var(--line);padding:12px 13px}
+  .task-row:last-child{border-bottom:0}
+  .task-row:hover{background:var(--surface-2)}
+  .task-box{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line-strong);background:#fff;flex:none;display:grid;place-items:center;margin-top:1px;transition:.15s}
+  .task-row.done .task-box{background:var(--teal);border-color:var(--teal)}
+  .task-row.done .task-box::after{content:"";width:11px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+  .task-row b{font-size:13.5px;font-weight:700;line-height:1.45;display:block}
+  .task-row.done b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line-strong)}
+  .task-row .sub-sm{display:block;margin-top:1px}
+  .task-row .tail{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;padding-top:2px}
+  .task-time{font-family:var(--font-num);font-size:12px;color:var(--faint);letter-spacing:.02em}
+  .task-row.done .task-time{color:var(--teal)}
+  .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .photo-tile{position:relative;aspect-ratio:1/1;border-radius:11px;overflow:hidden;background:linear-gradient(140deg,#D7E3DE,#B9CCC5 55%,#9FB6AE);display:flex;align-items:flex-end;padding:6px}
+  .photo-tile::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgb(255 255 255 / .14) 0 2px,transparent 2px 14px)}
+  .photo-tile.em{background:linear-gradient(140deg,#E8DCC4,#CFC4AC 60%,#A99E86)}
+  .photo-tile em{position:relative;font-style:normal;font-family:var(--font-num);font-size:9px;color:#fff;background:rgb(18 33 29 / .64);border-radius:4px;padding:1px 4px}
+  .photo-add{aspect-ratio:1/1;border-radius:11px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:11px;font-weight:600}
+  .photo-add svg{width:20px;height:20px}
+
+  /* 相机 sheet */
+  .viewfinder{aspect-ratio:3/4;border-radius:16px;background:linear-gradient(160deg,#20332D,#0D1916 70%);position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:12px}
+  .viewfinder::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgb(255 255 255 / .035) 0 1px,transparent 1px 26px),repeating-linear-gradient(0deg,rgb(255 255 255 / .035) 0 1px,transparent 1px 26px)}
+  .vf-mark{position:absolute;width:22px;height:22px;border:2px solid rgb(255 255 255 / .75)}
+  .vf-mark.tl{left:14px;top:14px;border-right:0;border-bottom:0;border-radius:5px 0 0 0}
+  .vf-mark.tr{right:14px;top:14px;border-left:0;border-bottom:0;border-radius:0 5px 0 0}
+  .vf-mark.bl{left:14px;bottom:14px;border-right:0;border-top:0;border-radius:0 0 0 5px}
+  .vf-mark.br{right:14px;bottom:14px;border-left:0;border-top:0;border-radius:0 0 5px 0}
+  .vf-stamp{position:relative;font-family:var(--font-num);font-size:11.5px;color:#fff;background:rgb(0 0 0 / .42);border-radius:5px;padding:3px 7px;letter-spacing:.03em}
+  .shutter-row{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+  .shutter{width:62px;height:62px;border-radius:50%;border:3px solid var(--teal);background:var(--teal-50);display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--teal-800);padding:0;margin:0 auto}
+
+  /* SOS / 异常 */
+  .sos-panel{background:var(--red);color:#fff;border-radius:18px;padding:16px;position:relative;overflow:hidden}
+  .sos-panel h3{font-size:19px;font-weight:800}
+  .sos-panel p{font-size:12.5px;line-height:1.65;color:#FBE4DE;margin-top:5px}
+  .sos-btn{width:100%;min-height:54px;margin-top:13px;border-radius:14px;border:0;background:#fff;color:var(--red);font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .sos-btn:active{transform:scale(.99)}
+  .field-block{margin-top:14px}
+  .field-block .field-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .chips-wrap{display:flex;flex-wrap:wrap;gap:7px}
+  .chips-wrap .chip{padding:7px 12px;font-size:12.5px}
+  .upload-tile{width:96px;height:96px;border-radius:12px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:11.5px;font-weight:600}
+
+  /* 收益 */
+  .earn-card{background:var(--ink);color:#F2F6F3;border-radius:18px;padding:16px;position:relative;overflow:hidden}
+  .earn-card::after{content:"";position:absolute;right:-34px;bottom:-50px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .18),transparent 68%)}
+  .earn-card .k{font-size:11.5px;color:#A9C2B9;font-weight:600;letter-spacing:.04em}
+  .earn-card .big{font-family:var(--font-num);font-size:38px;font-weight:600;line-height:1.15;margin-top:4px;letter-spacing:.01em}
+  .earn-split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px;padding-top:12px;border-top:1px solid rgb(255 255 255 / .13);position:relative;z-index:1}
+  .earn-split .k{font-size:11px;color:#A9C2B9}
+  .earn-split .v{font-family:var(--font-num);font-size:18px;font-weight:600;margin-top:1px}
+  .earn-item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-top:9px}
+  .earn-item b{font-size:13.5px;font-weight:700;display:block}
+  .earn-item .sub-sm{display:block;margin-top:2px}
+  .earn-amt{text-align:right;flex:none}
+  .earn-amt .num{font-size:17px;font-weight:600;display:block;line-height:1.3}
+  .earn-amt .tag{margin-top:3px}
+
+  /* 我的 */
+  .me-card{display:flex;align-items:center;gap:12px;background:var(--ink);color:#F2F6F3;border-radius:18px;padding:16px}
+  .me-card h3{font-size:18px;font-weight:800}
+  .me-card .sub{color:#A9C2B9;margin-top:2px}
+  .cred-list{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .cred-row{display:flex;align-items:center;gap:11px;padding:12px 13px;border-bottom:1px solid var(--line)}
+  .cred-row:last-child{border-bottom:0}
+  .cred-row b{font-size:13.5px;font-weight:700;display:block}
+  .cred-row .sub-sm{display:block;margin-top:1px}
+  .cred-row .end{margin-left:auto;flex:none}
+  .menu{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:14px}
+  .menu button{display:flex;align-items:center;gap:11px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 14px;text-align:left;font-size:13.5px;font-weight:600}
+  .menu button:last-child{border-bottom:0}
+  .menu button:hover{background:var(--surface-2)}
+  .menu .ico{color:var(--muted)}
+  .menu .val{margin-left:auto;font-size:12px;color:var(--faint);font-weight:500}
+  .menu .chev{width:15px;height:15px;color:var(--faint);flex:none;margin-left:auto}
+  .menu button.danger{color:var(--red)}
+  .sos-float{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 11px;border-radius:8px;background:var(--red-soft);color:var(--red);font-size:12px;font-weight:800;border:1px solid var(--red-line);flex:none}
+  .offer-sheet-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .countdown{font-family:var(--font-num);font-size:15px;font-weight:600;color:var(--red);letter-spacing:.03em;white-space:nowrap}
+  .sheet-kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+  .sheet-kv dt{color:var(--muted)}
+  .sheet-kv dd{font-weight:700;text-align:right}
+  .step-done{background:var(--teal-50);border:1px solid var(--teal-100);color:var(--teal-800);border-radius:12px;padding:10px 12px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:7px}
+  .step-done svg{width:15px;height:15px}
+
+  /* 排班 / 证照 / 收益明细 / 历史任务 */
+  .day-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line)}
+  .day-row:last-child{border-bottom:0}
+  .day-row b{font-size:13.5px;font-weight:700;display:block;line-height:1.4}
+  .day-row .sub-sm{display:block;margin-top:1px}
+  .day-opts{display:flex;gap:4px;flex:none}
+  .day-opt{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+  .day-opt[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+  .upload-tile{height:64px;border-radius:12px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;align-items:center;justify-content:center;gap:7px;color:var(--muted);font-size:12.5px;font-weight:600;width:100%}
+  .upload-tile.picked{border-style:solid;border-color:var(--teal);background:var(--teal-50);color:var(--teal-800)}
+  .upload-tile svg{width:18px;height:18px}
+  .earn-amt .link-btn{display:inline-block;margin-top:4px;font-size:11.5px}
+  .mini-kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:12.5px;border-bottom:1px dashed var(--line)}
+  .mini-kv:last-child{border-bottom:0}
+  .mini-kv dt{color:var(--muted);flex:none}
+  .mini-kv dd{font-weight:600;text-align:right}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-nav" viewBox="0 0 24 24"><path d="M12 3.5 20 20l-8-4-8 4Z"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M8 6h11M8 12h11M8 18h11"/><path d="m3.5 6 1.3 1.3L7 5"/><path d="m3.5 12 1.3 1.3L7 11"/><path d="m3.5 18 1.3 1.3L7 17"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="2.6"/><path d="M3.5 10h17"/><circle cx="16.5" cy="14.5" r="1.2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-3.6 3.6-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4.5h4l1.5 4-2.2 1.6a12 12 0 0 0 5.6 5.6L15.5 14l4 1.5v4a1.5 1.5 0 0 1-1.6 1.5C10 20.6 3.4 14 3 6.1A1.5 1.5 0 0 1 4.5 4.5Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v11H4Z"/><circle cx="12" cy="14" r="3.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5Z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.8 21 19.5H3Z"/><path d="M12 9.5v4.6M12 16.8v.3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></symbol>
+  <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 4v10"/><circle cx="12" cy="18" r="1.4"/><path d="M5.5 7.5a9 9 0 0 0 0 9M18.5 7.5a9 9 0 0 1 0 9"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5 2 6H4c.5-1 2-2 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+</svg>
+
+<div class="proto">
+  <header class="proto-top">
+    <svg class="route-bg" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-40 208 C 240 208 300 74 600 122 S 980 192 1240 62 S 1440 42 1500 32" fill="none" stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+      <circle cx="600" cy="122" r="5" fill="#E7A53C" fill-opacity=".55"/>
+      <circle cx="1240" cy="62" r="5" fill="#E7A53C" fill-opacity=".3"/>
+    </svg>
+    <div class="proto-top-in">
+      <div>
+        <div class="proto-kicker">守伴 GUARDCARE · 五端 UI 设计稿</div>
+        <h1 class="proto-title">陪护接单端 —— 手上这一单，<br><em>每一步都算数。</em></h1>
+        <p class="proto-desc">给本地陪诊员与护理员用：先看资质能不能接，再看单子划不划算；到院 500 米内才签到，任务逐项打勾，照片自带时间水印，交接单一键提交。</p>
+      </div>
+      <div class="proto-meta">
+        <span class="meta-plate"><b>caregiver-android</b></span>
+        <span class="meta-plate">Kotlin + Jetpack Compose</span>
+        <span class="meta-plate">390 × 824</span>
+        <span class="meta-plate">17 个页面 · 可点击</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="proto-body">
+    <aside class="proto-side">
+      <div class="side-card">
+        <div class="side-title">页面索引 · 点击直达</div>
+        <nav class="screen-list" aria-label="陪护接单端页面索引">
+          <button class="screen-btn" data-goto="login"><span>登录 · 陪护端</span><span class="n">C1</span></button>
+          <button class="screen-btn" data-goto="activate"><span>激活账号</span><span class="n">C1a</span></button>
+          <button class="screen-btn" data-goto="forgot"><span>找回密码</span><span class="n">C1b</span></button>
+          <button class="screen-btn" data-goto="hall"><span>接单大厅</span><span class="n">C2</span></button>
+          <button class="screen-btn" data-goto="tasks"><span>我的任务</span><span class="n">C3</span></button>
+          <button class="screen-btn" data-goto="check"><span>上岗检查</span><span class="n">C4</span></button>
+          <button class="screen-btn" data-goto="nav"><span>前往与签到</span><span class="n">C5</span></button>
+          <button class="screen-btn" data-goto="tasklist"><span>服务任务清单</span><span class="n">C6</span></button>
+          <button class="screen-btn" data-goto="handover"><span>提交交接单</span><span class="n">C7</span></button>
+          <button class="screen-btn" data-goto="incident"><span>异常与 SOS</span><span class="n">C8</span></button>
+          <button class="screen-btn" data-goto="earnings"><span>我的收益</span><span class="n">C9</span></button>
+          <button class="screen-btn" data-goto="mine"><span>我的</span><span class="n">C10</span></button>
+          <button class="screen-btn" data-goto="submitted"><span>提交成功</span><span class="n">C11</span></button>
+          <button class="screen-btn" data-goto="credentials"><span>资质与证照</span><span class="n">C12</span></button>
+          <button class="screen-btn" data-goto="schedule"><span>可接单时段</span><span class="n">C13</span></button>
+          <button class="screen-btn" data-goto="earn-detail"><span>收益明细</span><span class="n">C14</span></button>
+          <button class="screen-btn" data-goto="history"><span>历史任务详情</span><span class="n">C15</span></button>
+        </nav>
+      </div>
+      <div class="side-card">
+        <div class="side-title">当前页面 · 设计说明</div>
+        <div class="note-box" id="note" aria-live="polite"></div>
+      </div>
+      <div class="side-card">
+        <div class="side-title">试试点这些</div>
+        <ul class="note-list note-box">
+          <li>大厅里点任一单的「查看」，看 90 秒邀约倒计时</li>
+          <li>「前往与签到」里点「模拟超出围栏」看 43010 错误态</li>
+          <li>任务清单里逐项打勾，再点「提交交接单」</li>
+        </ul>
+        <a class="btn btn-ghost btn-sm btn-block mt-12" href="../index.html">← 返回五端总览</a>
+      </div>
+    </aside>
+
+    <main class="proto-stage">
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="sysbar" id="sysbar">
+            <span class="num">09:42</span>
+            <span class="sys-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.2 5.8 8.8a3.2 3.2 0 0 1 4.4 0Z"/><path d="M3.6 6.6a6.3 6.3 0 0 1 8.8 0l-1.4 1.4a4.3 4.3 0 0 0-6 0Z"/><path d="M1.3 4.2a9.6 9.6 0 0 1 13.4 0l-1.4 1.4a7.6 7.6 0 0 0-10.6 0Z"/></svg>
+              <svg viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="3" width="14" height="6" rx="1" fill="currentColor"/><rect x="21.4" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg>
+            </span>
+          </div>
+
+          <div class="app" id="app">
+
+            <!-- C1 登录 -->
+            <section class="view view-login" data-view="login" aria-label="登录">
+              <div class="login-top">
+                <div class="login-brand">
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                  守伴 <span style="font-family:var(--font-num);font-size:11px;letter-spacing:.18em;color:#9FB8AF;font-weight:600">CAREGIVER</span>
+                </div>
+                <span class="login-role">陪护接单端</span>
+                <p class="login-title">把每一单做好，<br><span>收入自己会说话。</span></p>
+                <p class="login-note">仅限已通过资质审核的陪诊员、护理员登录。<br>健康证、培训、护理员证、保险有一项过期，系统会自动停派单。</p>
+              </div>
+              <div class="login-sheet">
+                <h2>登录陪护端</h2>
+                <p class="sub">使用县站登记的手机号；账号由入驻审核后开通</p>
+                <div class="auth-tabs" role="tablist" aria-label="登录方式" style="margin-top:12px">
+                  <button type="button" role="tab" data-cg-tab="code" aria-selected="true">验证码登录</button>
+                  <button type="button" role="tab" data-cg-tab="pwd" aria-selected="false">密码登录</button>
+                </div>
+                <div class="login-form" id="cgCodeForm" style="margin-top:12px">
+                  <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input type="tel" inputmode="numeric" value="139 0513 8842" aria-label="手机号"></label>
+                  <label class="input-affix"><input type="text" id="cgCode" inputmode="numeric" maxlength="6" placeholder="6 位短信验证码" aria-label="验证码"><button type="button" class="code-btn" id="codeBtn">获取验证码</button></label>
+                </div>
+                <div class="login-form" id="cgPwdForm" style="margin-top:12px" hidden>
+                  <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input type="tel" inputmode="numeric" value="139 0513 8842" aria-label="手机号"></label>
+                  <label class="input-affix"><input type="password" id="cgPwd" placeholder="请输入登录密码" autocomplete="current-password" aria-label="登录密码"><button type="button" class="eye-btn" id="cgPwdToggle">显示</button></label>
+                </div>
+                <div class="login-form" style="margin-top:12px">
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="cgLoginSubmit">登录并开始接单</button>
+                  <div class="row-between" style="padding:0 2px">
+                    <button type="button" class="link-btn" data-goto="activate">首次登录？激活账号</button>
+                    <button type="button" class="link-btn" data-goto="forgot">忘记密码？</button>
+                  </div>
+                  <p class="sub-sm" style="text-align:center">陪护员账号由县站入驻审核后开通，<b style="color:var(--ink)">不开放自助注册</b>；有问题请联系县站运营 <span class="num">400-000-0000</span> 转 3</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- C1a 激活账号 -->
+            <section class="view" data-view="activate" aria-label="激活账号">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="login"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>激活账号</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="alert teal">
+                  <svg class="ico"><use href="#i-shield"/></svg>
+                  <div>陪护员账号由县站入驻审核通过后开通，<b>不开放自助注册</b>。首次登录请用登记手机号验证并设置登录密码。</div>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="actPhone">登记手机号</label>
+                  <input class="input" id="actPhone" value="139 0513 8842" readonly aria-label="登记手机号" style="background:var(--surface-2);color:var(--muted)">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="actCode">短信验证码</label>
+                  <label class="input-affix"><input id="actCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="短信验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="actSend">获取验证码</button></label>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="actPwd">设置登录密码</label>
+                  <label class="input-affix"><input id="actPwd" type="password" placeholder="8–20 位，含字母与数字" aria-label="设置登录密码" autocomplete="new-password"><button type="button" class="eye-btn" data-eye="actPwd">显示</button></label>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="actPwd2">确认登录密码</label>
+                  <label class="input-affix"><input id="actPwd2" type="password" placeholder="再次输入密码" aria-label="确认登录密码" autocomplete="new-password"></label>
+                </div>
+                <div class="alert mt-14">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>激活只代表账号可用；能否接单仍以服务端资质校验为准：健康证、培训、护理员证、保险有一项过期，系统会自动停派单。</div>
+                </div>
+                <p class="sub-sm mt-10">手机号与县站登记不一致？请联系县站运营 <b class="num" style="color:var(--ink)">400-000-0000</b> 转 3 核对入驻信息。</p>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="actSubmit">激活并进入接单大厅</button>
+              </div>
+            </section>
+
+            <!-- C1b 找回密码 -->
+            <section class="view" data-view="forgot" aria-label="找回密码">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="login"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>找回密码</h2>
+              </div>
+              <div class="app-scroll">
+                <p class="sub">用县站登记的手机号验证身份后重置登录密码；重置后原登录状态失效。</p>
+                <div class="auth-steps" id="cgFpSteps" style="margin-top:14px">
+                  <span class="on" data-step="1">验证手机号</span>
+                  <span data-step="2">设置新密码</span>
+                  <span data-step="3">完成</span>
+                </div>
+                <div id="cgFp1">
+                  <div class="field-block">
+                    <label class="field-label" for="cgFpPhone">登记手机号</label>
+                    <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input id="cgFpPhone" type="tel" inputmode="numeric" value="139 0513 8842" aria-label="登记手机号"></label>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="cgFpCode">短信验证码</label>
+                    <label class="input-affix"><input id="cgFpCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="短信验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="cgFpSend">获取验证码</button></label>
+                  </div>
+                  <div class="alert teal mt-12">
+                    <svg class="ico"><use href="#i-info"/></svg>
+                    <div>验证码发送至县站登记手机号，10 分钟内有效。收不到？请确认手机号与登记一致，或联系县站运营 <b class="num">400-000-0000</b> 转 3。</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block mt-14" id="cgFpNext">下一步 · 设置新密码</button>
+                </div>
+                <div id="cgFp2" hidden>
+                  <div class="field-block">
+                    <label class="field-label" for="cgFpPwd1">新密码</label>
+                    <label class="input-affix"><input id="cgFpPwd1" type="password" placeholder="8–20 位，含字母与数字" aria-label="新密码" autocomplete="new-password"><button type="button" class="eye-btn" data-eye="cgFpPwd1">显示</button></label>
+                    <div class="strength" id="cgFpStrength"><i></i><i></i><i></i></div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="cgFpPwd2">确认新密码</label>
+                    <label class="input-affix"><input id="cgFpPwd2" type="password" placeholder="再次输入新密码" aria-label="确认新密码" autocomplete="new-password"></label>
+                  </div>
+                  <p class="sub-sm mt-10">重置后请用新密码登录，或继续使用短信验证码登录；接单权限不受影响，仍以资质校验为准。</p>
+                  <button type="button" class="btn btn-primary btn-lg btn-block mt-14" id="cgFpReset">重置密码</button>
+                </div>
+                <div id="cgFpDone" hidden>
+                  <div class="done-wrap" style="min-height:360px">
+                    <div class="done-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                    <h2>密码已重置</h2>
+                    <p>原登录状态已失效，请用新密码重新登录；也可以继续用短信验证码登录。</p>
+                    <button type="button" class="btn btn-primary mt-20" data-goto="login">去登录</button>
+                  </div>
+                </div>
+                <p class="sub-sm mt-14">手机号已更换或停用？请联系县站运营修改登记手机号后再试，不支持通过在线客服直接改绑。</p>
+              </div>
+            </section>
+
+            <!-- C2 接单大厅 -->
+            <section class="view" data-view="hall" aria-label="接单大厅">
+              <div class="app-scroll">
+                <div class="hall-head">
+                  <div>
+                    <div class="kicker">青禾县站 · 陪护端</div>
+                    <h2>下午好，春梅</h2>
+                  </div>
+                  <span class="avatar" style="background:var(--ink);color:#fff">梅</span>
+                </div>
+
+                <div class="elig">
+                  <span class="seal"><svg class="ico"><use href="#i-shield"/></svg></span>
+                  <div class="grow">
+                    <b>资质全部有效，可接单</b>
+                    <div class="sub-sm">健康证 2027-03-12 到期 · 保险本单已生效</div>
+                  </div>
+                  <button type="button" class="link-btn" data-goto="credentials">明细</button>
+                </div>
+                <div class="stats">
+                  <div class="stat"><div class="k">今日进行中</div><div class="v">1<small>单</small></div></div>
+                  <div class="stat"><div class="k">本月到手</div><div class="v">¥2,496</div></div>
+                  <div class="stat"><div class="k">评分</div><div class="v">4.9</div></div>
+                </div>
+
+                <div class="sec-head"><h3>进行中的任务</h3><span>09:12 已签到</span></div>
+                <button type="button" class="job-card" style="width:100%;text-align:left;border:0" data-goto="tasks">
+                  <div class="top" style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="tag amber live">服务中 · 已签到 09:12</span>
+                    <span class="num" style="font-size:12px;color:#C5D5CF">GC2612250142</span>
+                  </div>
+                  <h3>李桂兰 · 半天陪诊</h3>
+                  <div class="when">12-25 08:30–12:00 · 青禾县人民医院 门诊楼</div>
+                  <div class="who">
+                    <div><b>已到院 42m · 完成 3 / 7 项</b><div class="sub-sm">家属 陈晓燕（女儿）· 已告知</div></div>
+                    <span class="btn btn-amber btn-sm">去任务</span>
+                  </div>
+                </button>
+
+                <div class="sec-head"><h3>可抢单池</h3><span id="offerCount">3 单可接</span></div>
+                <div class="chips" id="offerFilter" style="margin-bottom:2px">
+                  <button type="button" class="chip" aria-pressed="true" data-offer-filter="all">全部</button>
+                  <button type="button" class="chip" aria-pressed="false" data-offer-filter="陪诊">陪诊</button>
+                  <button type="button" class="chip" aria-pressed="false" data-offer-filter="陪护">陪护</button>
+                  <button type="button" class="chip" aria-pressed="false" data-offer-filter="接送">接送</button>
+                  <button type="button" class="chip" aria-pressed="false" data-offer-filter="餐点">餐点</button>
+                </div>
+
+                <article class="offer" data-cat="陪护" data-offer="o1">
+                  <div class="offer-top"><span class="tag teal">住院陪护 · 夜班</span><span class="tag plain no-dot">需护理员证</span></div>
+                  <h4>明天 20:00 – 08:00 · 12 小时</h4>
+                  <div class="loc-line"><svg class="ico"><use href="#i-pin"/></svg>青禾县中医院 · 住院部 5F</div>
+                  <div class="meta-row"><span class="tag outline no-dot">距你 2.4 km</span><span class="tag outline no-dot">翻身擦洗 / 夜间陪护</span><span class="tag amber no-dot">缺 1 人</span></div>
+                  <div class="foot">
+                    <div class="pay"><small>到手</small>¥220.00<em>· 含夜班补贴</em></div>
+                    <button type="button" class="btn btn-primary btn-sm" data-offer-open="o1">查看并接单</button>
+                  </div>
+                </article>
+
+                <article class="offer" data-cat="陪诊" data-offer="o2">
+                  <div class="offer-top"><span class="tag teal">半天陪诊</span><span class="tag plain no-dot">已投保</span></div>
+                  <h4>12-26 08:30 – 12:00 · 4 小时内</h4>
+                  <div class="loc-line"><svg class="ico"><use href="#i-pin"/></svg>青禾县人民医院 · 门诊楼</div>
+                  <div class="meta-row"><span class="tag outline no-dot">距你 1.8 km</span><span class="tag outline no-dot">取号 / 陪同检查 / 取药</span></div>
+                  <div class="foot">
+                    <div class="pay"><small>到手</small>¥96.00<em>· 平台服务费已扣</em></div>
+                    <button type="button" class="btn btn-primary btn-sm" data-offer-open="o2">查看并接单</button>
+                  </div>
+                </article>
+
+                <article class="offer" data-cat="接送" data-offer="o3">
+                  <div class="offer-top"><span class="tag teal">合规接送代办</span><span class="tag plain no-dot">仅交接，不驾车</span></div>
+                  <h4>12-27 09:00 · 客运站 → 县人民医院</h4>
+                  <div class="loc-line"><svg class="ico"><use href="#i-pin"/></svg>青禾县客运站 · 下客区</div>
+                  <div class="meta-row"><span class="tag outline no-dot">距你 3.1 km</span><span class="tag outline no-dot">约 40 分钟</span></div>
+                  <div class="foot">
+                    <div class="pay"><small>到手</small>¥30.00<em>· 车费由平台代收代付</em></div>
+                    <button type="button" class="btn btn-primary btn-sm" data-offer-open="o3">查看并接单</button>
+                  </div>
+                </article>
+                <div style="height:6px"></div>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="hall" aria-current="page"><svg class="ico"><use href="#i-home"/></svg>接单</button>
+                <button type="button" class="tab-btn" data-goto="tasks"><svg class="ico"><use href="#i-tasks"/></svg>任务</button>
+                <button type="button" class="tab-btn" data-goto="earnings"><svg class="ico"><use href="#i-wallet"/></svg>收益</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- C3 我的任务 -->
+            <section class="view" data-view="tasks" aria-label="我的任务">
+              <div class="app-scroll">
+                <div class="hall-head">
+                  <div><div class="kicker">我的任务</div><h2>今天这单，<br>做到哪一步了</h2></div>
+                  <button type="button" class="sos-float" data-goto="incident"><svg class="ico" style="width:14px;height:14px"><use href="#i-sos"/></svg>SOS</button>
+                </div>
+                <div class="job-card" data-goto="tasklist" role="button" tabindex="0">
+                  <div class="top">
+                    <span class="tag amber live">服务中 · 已签到 09:12</span>
+                    <span class="num" style="font-size:12px;color:#C5D5CF">GC2612250142</span>
+                  </div>
+                  <h3>李桂兰 · 半天陪诊</h3>
+                  <div class="when">12-25 08:30–12:00 · 青禾县人民医院 门诊楼</div>
+                  <div class="who">
+                    <div>
+                      <b>患者：女 · 68 岁 · 耳背，请说方言</b>
+                      <div class="sub-sm">家属 陈晓燕（女儿）· 138****6021</div>
+                    </div>
+                    <span class="iconbtn" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#fff" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></span>
+                  </div>
+                </div>
+
+                <div class="flow-list">
+                  <button type="button" class="flow-row" data-goto="check">
+                    <span class="flow-ico"><svg class="ico"><use href="#i-shield"/></svg></span>
+                    <span class="grow"><b>上岗检查</b><span class="sub-sm">6 项硬校验全部通过 · 保险已生效</span></span>
+                    <span class="end">通过 <svg class="ico"><use href="#i-chev-r"/></svg></span>
+                  </button>
+                  <button type="button" class="flow-row" data-goto="nav">
+                    <span class="flow-ico"><svg class="ico"><use href="#i-nav"/></svg></span>
+                    <span class="grow"><b>前往医院并签到</b><span class="sub-sm">09:12 已签到 · 距离服务地点 42m</span></span>
+                    <span class="end">已签到 <svg class="ico"><use href="#i-chev-r"/></svg></span>
+                  </button>
+                  <button type="button" class="flow-row" data-goto="tasklist">
+                    <span class="flow-ico amber"><svg class="ico"><use href="#i-tasks"/></svg></span>
+                    <span class="grow"><b>服务任务清单</b><span class="sub-sm" id="taskHint">已完成 <span class="num">3</span> / 7 项 · 还剩取报告、取药、记录医嘱、汇报</span></span>
+                    <span class="end">继续 <svg class="ico"><use href="#i-chev-r"/></svg></span>
+                  </button>
+                  <button type="button" class="flow-row" data-goto="handover">
+                    <span class="flow-ico gray"><svg class="ico"><use href="#i-doc"/></svg></span>
+                    <span class="grow"><b>提交交接单</b><span class="sub-sm">服务结束后提交，家属线上确认</span></span>
+                    <span class="end">去提交 <svg class="ico"><use href="#i-chev-r"/></svg></span>
+                  </button>
+                </div>
+
+                <div class="alert teal mt-12">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>定位只在 <b>已接单 / 前往 / 服务中</b> 三个状态开启，页面顶部会有常驻提示；离开服务状态后自动停止上报。</div>
+                </div>
+
+                <div class="sec-head"><h3>已完成</h3><span>近 7 天</span></div>
+                <div class="earn-item" style="margin-top:0">
+                  <div><b>住院陪护 · 白班</b><span class="sub-sm">GC2612230091 · 12-23 08:00–18:00</span></div>
+                  <div class="earn-amt"><span class="num">¥144.00</span><span class="tag amber">待结算</span><button type="button" class="link-btn" data-goto="history">任务详情</button></div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="hall"><svg class="ico"><use href="#i-home"/></svg>接单</button>
+                <button type="button" class="tab-btn" data-goto="tasks" aria-current="page"><svg class="ico"><use href="#i-tasks"/></svg>任务</button>
+                <button type="button" class="tab-btn" data-goto="earnings"><svg class="ico"><use href="#i-wallet"/></svg>收益</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- C4 上岗检查 -->
+            <section class="view" data-view="check" aria-label="上岗检查">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasks"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>上岗检查</h2>
+                <span class="spacer"></span><span class="tag teal">全部通过</span>
+              </div>
+              <div class="app-scroll">
+                <p class="sub">以下 6 项由服务端逐项校验，任一项失效都会自动停止派单与接单。</p>
+                <div class="checklist mt-12">
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>健康证</b><div class="sub-sm">证号已核验 · 有效期至 2027-03-12</div></div><span class="tag teal tail">有效</span></div>
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>岗前培训考核</b><div class="sub-sm">国标 12 项可做、7 条禁止 · 92 分通过</div></div><span class="tag teal tail">通过</span></div>
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>医疗护理员证（四级）</b><div class="sub-sm">职业技能等级评价机构核发 · 至 2028-01-20</div></div><span class="tag teal tail">有效</span></div>
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>本单保险</b><div class="sub-sm">订单生效即投保 · 保单号尾号 <span class="num">7726</span></div></div><span class="tag teal tail">已生效</span></div>
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>休息间隔</b><div class="sub-sm">距上次 24h 班结束 16 小时（要求 ≥ 8h）</div></div><span class="tag teal tail">达标</span></div>
+                  <div class="chk"><span class="ok"><svg class="ico"><use href="#i-check"/></svg></span><div class="grow"><b>医院准入</b><div class="sub-sm">青禾县人民医院 · 书面准入协议有效</div></div><span class="tag teal tail">可进入</span></div>
+                </div>
+                <div class="step-done mt-14"><svg class="ico"><use href="#i-shield"/></svg>全部通过，可以开始本单服务</div>
+                <div class="alert mt-12"><svg class="ico"><use href="#i-info"/></svg><div>服务边界：只做流程协助与生活照护。不判读检查结果、不建议用药、不做吸痰导尿换药等医疗护理。</div></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-goto="tasks">返回</button>
+                <button type="button" class="btn btn-primary grow" data-goto="nav">查看签到位置</button>
+              </div>
+            </section>
+
+            <!-- C5 前往与签到 -->
+            <section class="view" data-view="nav" aria-label="前往与签到">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasks"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>前往医院并签到</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="map-card">
+                  <svg viewBox="0 0 360 210" role="img" aria-label="前往青禾县人民医院的示意地图">
+                    <rect width="360" height="210" fill="#E3EAE5"/>
+                    <g fill="#D4DFD8">
+                      <rect x="14" y="18" width="92" height="52" rx="6"/><rect x="128" y="14" width="80" height="34" rx="6"/>
+                      <rect x="236" y="16" width="106" height="56" rx="6"/><rect x="20" y="96" width="70" height="42" rx="6"/>
+                      <rect x="232" y="104" width="60" height="38" rx="6"/><rect x="304" y="104" width="44" height="80" rx="6"/>
+                      <rect x="18" y="160" width="88" height="38" rx="6"/><rect x="124" y="166" width="72" height="32" rx="6"/>
+                    </g>
+                    <g stroke="#F7F9F6" stroke-width="9" stroke-linecap="round">
+                      <path d="M0 86h360"/><path d="M112 0v210"/><path d="M300 0v210"/><path d="M0 150h360"/><path d="M196 0v210"/>
+                    </g>
+                    <g stroke="#C7D3CC" stroke-width="1" stroke-dasharray="3 5"><path d="M0 86h360"/><path d="M258 60h34"/></g>
+                    <circle cx="284" cy="86" r="62" fill="#E7A53C" fill-opacity=".1" stroke="#E7A53C" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 4"/>
+                    <path d="M40 178 C 70 168 88 132 112 128 S 150 96 196 94 S 252 88 278 86" fill="none" stroke="#0E6B5C" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/>
+                    <circle cx="40" cy="178" r="7" fill="#0E6B5C" stroke="#fff" stroke-width="2.5"/>
+                    <g transform="translate(276 58)">
+                      <path d="M14 44S32 28.5 32 15A18 18 0 1 0-4 15c0 13.5 18 29 18 29Z" transform="translate(0 -10)" fill="#12211D"/>
+                      <path d="M4 4h4.5v-4.5H13V4h4.5v4.5H13V13H8.5V8.5H4Z" transform="translate(5 6)" fill="#E7A53C"/>
+                    </g>
+                    <text x="18" y="26" font-size="11" fill="#566860" font-family="Microsoft YaHei, sans-serif">青禾县人民医院</text>
+                    <text x="18" y="42" font-size="9.5" fill="#6C7C76" font-family="Microsoft YaHei, sans-serif">门诊楼 · 解放北路 88 号</text>
+                  </svg>
+                  <span class="map-tag"><svg class="ico"><use href="#i-nav"/></svg>步行 3 分钟 · 186m</span>
+                </div>
+                <div class="dist-row">
+                  <div>
+                    <div class="sub-sm">距服务地点（门诊楼大厅）</div>
+                    <div class="dist-big">186<small>米</small></div>
+                  </div>
+                  <span class="tag teal" id="geoTag">已进入 500m 围栏</span>
+                </div>
+                <div class="card mt-12" style="padding:13px 14px">
+                  <div class="row-between"><span class="sub">服务地点</span><span class="sub-sm num">青禾县人民医院 · 门诊楼 1F</span></div>
+                  <div class="row-between mt-8"><span class="sub">签到要求</span><span class="sub-sm">围栏 500m 内 · 状态为「前往」或「已接单」</span></div>
+                </div>
+
+                <div class="alert red mt-12" id="geoError" hidden>
+                  <svg class="ico"><use href="#i-alert"/></svg>
+                  <div>
+                    <b>签到位置距离服务地点超过 500 米</b><br>
+                    <span class="num">43010 · CHECKIN_OUT_OF_GEOFENCE</span> · 当前距服务地点 812 米，请到院后重试，或申请人工复核。
+                    <div class="row mt-8" style="gap:8px">
+                      <button type="button" class="btn btn-ghost btn-sm" id="geoRetry">重新定位</button>
+                      <button type="button" class="btn btn-soft btn-sm" data-toast="已提交人工复核，值班调度会核对定位与现场照片">申请人工复核</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="step-done mt-12" id="signedBox" hidden><svg class="ico"><use href="#i-check"/></svg>09:12 已签到 · 距离 42m，已通知家属与运营</div>
+
+                <button type="button" class="link-btn mt-14" id="simGeo" style="color:var(--muted);text-decoration:underline">定位异常？模拟超出围栏</button>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="checkinBtn">到达并签到</button>
+              </div>
+            </section>
+
+            <!-- C6 任务清单 -->
+            <section class="view" data-view="tasklist" aria-label="服务任务清单">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasks"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>服务任务清单</h2>
+                <span class="spacer"></span>
+                <button type="button" class="sos-float" data-goto="incident"><svg class="ico" style="width:14px;height:14px"><use href="#i-sos"/></svg>SOS</button>
+              </div>
+              <div class="app-scroll">
+                <div class="row-between" style="padding:0 2px 8px">
+                  <span class="sub">半天陪诊 · 李桂兰 · 青禾县人民医院</span>
+                  <span class="tag amber no-dot" id="progressTag">已完成 3 / 7</span>
+                </div>
+                <div class="card" style="padding:0;overflow:hidden">
+                  <div id="taskRows">
+                    <button type="button" class="task-row done" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>取号</b><span class="sub-sm">内科门诊 A031 · 前面 6 位</span></span><span class="tail"><span class="task-time">09:18</span></span></button>
+                    <button type="button" class="task-row done" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>陪同候诊</b><span class="sub-sm">已向家属汇报，老人状态平稳</span></span><span class="tail"><span class="task-time">09:26</span></span></button>
+                    <button type="button" class="task-row done" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>陪同检查 · 检验科采血</b><span class="sub-sm">采血后按压 5 分钟 · 已拍照</span></span><span class="tail"><span class="task-time">09:42</span></span></button>
+                    <button type="button" class="task-row" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>取报告（2 份）</b><span class="sub-sm">检验报告 2 份 · 交家属存档</span></span><span class="tail"><span class="task-time">待办</span></span></button>
+                    <button type="button" class="task-row" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>取药（3 盒）</b><span class="sub-sm">门诊药房 · 用药说明需拍照</span></span><span class="tail"><span class="task-time">待办</span></span></button>
+                    <button type="button" class="task-row" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>记录医嘱并上传</b><span class="sub-sm">复诊时间、注意事项</span></span><span class="tail"><span class="task-time">待办</span></span></button>
+                    <button type="button" class="task-row" data-task><span class="task-box" aria-hidden="true"></span><span class="grow"><b>向家属汇报</b><span class="sub-sm">电话或微信告知服务结果</span></span><span class="tail"><span class="task-time">待办</span></span></button>
+                  </div>
+                </div>
+
+                <div class="sec-head"><h3>服务记录照片</h3><span>带时间水印 · 私有存储</span></div>
+                <div class="photo-grid" id="photoGrid">
+                  <div class="photo-tile"><em>09:42 检验科</em></div>
+                  <div class="photo-tile em"><em>09:18 挂号窗</em></div>
+                  <button type="button" class="photo-add" data-sheet="camera"><svg class="ico"><use href="#i-camera"/></svg>拍照记录</button>
+                </div>
+
+                <div class="field-block">
+                  <label class="field-label" for="taskNote">服务备注（会写进交接单）</label>
+                  <textarea class="textarea" id="taskNote">阿姨耳背，已用方言沟通。采血后按压 5 分钟，无不适。</textarea>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-goto="incident">异常</button>
+                <button type="button" class="btn btn-primary grow" data-goto="handover">提交交接单</button>
+              </div>
+            </section>
+
+            <!-- C7 交接单 -->
+            <section class="view" data-view="handover" aria-label="提交交接单">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasklist"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>提交交接单</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="alert amber mt-2" style="background:var(--amber-soft);border-color:#EED9AC;color:var(--amber-ink)">
+                  <svg class="ico"><use href="#i-clock"/></svg>
+                  <div>服务开始 <span class="num">09:12</span> · 已服务 <span class="num">2 小时 58 分</span>。提交后家属会收到交接单，24 小时内确认。</div>
+                </div>
+                <div class="card mt-12" style="padding:0;overflow:hidden">
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>服务信息核对</b><span class="sub-sm">李桂兰 · 68 岁 · 家属 陈晓燕（女儿）</span></span></div>
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>完成任务 <span id="handoverDone">3</span> / 7 项</b><span class="sub-sm">未完成项会自动标出原因</span></span></div>
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>服务记录照片 <span id="photoCount">2</span> 张</b><span class="sub-sm">均带时间、地点水印</span></span></div>
+                </div>
+
+                <div class="field-block">
+                  <label class="field-label" for="handoverNote">给家属的交接说明</label>
+                  <textarea class="textarea" id="handoverNote" style="min-height:104px">阿姨耳背，已用方言沟通。采血后按压 5 分钟，无不适。下周三取病理报告，已提醒家属，并写入下次预约备注。</textarea>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>家属知晓方式</span></div>
+                  <div class="chips-wrap" data-chipgroup="notify">
+                    <button type="button" class="chip" aria-pressed="true">已电话汇报</button>
+                    <button type="button" class="chip" aria-pressed="false">已微信告知</button>
+                    <button type="button" class="chip" aria-pressed="false">待家属线上查看</button>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>陪护员签名</span><span style="color:var(--faint);font-weight:500">与入驻档案一致</span></div>
+                  <div class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px">
+                    <span style="font-family:'Kaiti SC','STKaiti','KaiTi',serif;font-size:26px;transform:rotate(-2deg)">周春梅</span>
+                    <span class="sub-sm" style="text-align:right">2026-12-25 12:10<br>青禾县人民医院</span>
+                  </div>
+                </div>
+                <div class="alert mt-12">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>提交后进入 <b>待结算（ACCRUED）</b>：T+7 后可结算。家属确认前如有投诉或事故，这笔应得会冻结，核实后再处理。</div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" data-goto="submitted">提交交接单</button>
+              </div>
+            </section>
+
+            <!-- C8 异常与 SOS -->
+            <section class="view" data-view="incident" aria-label="异常与 SOS">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasks"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>异常与 SOS</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="sos-panel">
+                  <h3>SOS · 紧急求助</h3>
+                  <p>遇到患者突发病情变化、走失、冲突等紧急情况：先找现场医护人员，再点这里。系统会同时通知值班调度与家属，并附带当前位置。</p>
+                  <button type="button" class="sos-btn" id="sosOpen"><svg class="ico" style="width:20px;height:20px"><use href="#i-sos"/></svg>一键上报 SOS</button>
+                </div>
+
+                <div class="sec-head"><h3>异常上报</h3><span>非紧急 · 2 小时内回复</span></div>
+                <div class="chips-wrap" data-chipgroup="incType">
+                  <button type="button" class="chip" aria-pressed="true">患者身体不适</button>
+                  <button type="button" class="chip" aria-pressed="false">患者走失</button>
+                  <button type="button" class="chip" aria-pressed="false">物品遗失</button>
+                  <button type="button" class="chip" aria-pressed="false">与他人冲突</button>
+                  <button type="button" class="chip" aria-pressed="false">其他</button>
+                </div>
+                <div class="chips-wrap mt-10" data-chipgroup="incLevel">
+                  <button type="button" class="chip" aria-pressed="true">一般 · 可继续服务</button>
+                  <button type="button" class="chip" aria-pressed="false">紧急 · 已暂停服务</button>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="incText">发生了什么</label>
+                  <textarea class="textarea" id="incText" placeholder="写清时间、地点、现状、已做的处理">10:20 左右，阿姨在门诊 3F 走廊说有点头晕，已扶她坐下并叫来分诊台护士测量血压，目前清醒。</textarea>
+                </div>
+                <div class="field-block">
+                  <div class="field-label"><span>现场照片（选填）</span></div>
+                  <button type="button" class="upload-tile" data-sheet="camera"><svg class="ico"><use href="#i-camera"/></svg>添加照片</button>
+                </div>
+                <div class="alert mt-14">
+                  <svg class="ico"><use href="#i-alert"/></svg>
+                  <div>只要建了事故工单，系统会 <b>自动冻结</b> 本单结算，直到核实关闭；不要私下承诺赔偿或与家属争执。</div>
+                </div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-danger btn-block btn-lg" id="incSubmit">提交异常上报</button>
+              </div>
+            </section>
+
+            <!-- C9 我的收益 -->
+            <section class="view" data-view="earnings" aria-label="我的收益">
+              <div class="app-scroll">
+                <div class="hall-head"><div><div class="kicker">我的收益</div><h2 style="margin-top:3px">这个月，<br>挣得明明白白</h2></div><span class="tag teal" style="margin-top:6px">T+7 结算</span></div>
+                <div class="earn-card">
+                  <div class="k">本月累计应得（元）</div>
+                  <div class="big">¥3,648.00</div>
+                  <div class="earn-split">
+                    <div><div class="k">待结算 · 11 笔</div><div class="v">¥1,152.00</div></div>
+                    <div><div class="k">已结算 · 12 月</div><div class="v">¥2,496.00</div></div>
+                  </div>
+                </div>
+                <p class="sub-sm mt-10">订单完成即计提；完成满 7 天后进入周结算批次，线下打款后登记回单。事故或投诉核实期间对应订单会冻结。</p>
+
+                <div class="seg mt-14" role="tablist" aria-label="收益状态" id="earnSeg">
+                  <button type="button" role="tab" aria-selected="true" data-earn="accrued">待结算</button>
+                  <button type="button" role="tab" aria-selected="false" data-earn="frozen">已冻结</button>
+                  <button type="button" role="tab" aria-selected="false" data-earn="settled">已结算</button>
+                </div>
+
+                <div id="earnPanels">
+                  <div data-panel="accrued">
+                    <div class="earn-item"><div><b>半天陪诊 · 李桂兰</b><span class="sub-sm">GC2612250142 · 12-25 · 可结算日 2027-01-01</span></div><div class="earn-amt"><span class="num">¥96.00</span><span class="tag amber">待结算</span><button type="button" class="link-btn" data-goto="earn-detail">明细</button></div></div>
+                    <div class="earn-item"><div><b>住院陪护 · 白班</b><span class="sub-sm">GC2612230091 · 12-23 · 可结算日 2026-12-30</span></div><div class="earn-amt"><span class="num">¥144.00</span><span class="tag amber">待结算</span><button type="button" class="link-btn" data-goto="earn-detail">明细</button></div></div>
+                    <div class="earn-item"><div><b>半天陪诊 · 王秀英</b><span class="sub-sm">GC2612220064 · 12-22 · 可结算日 2026-12-29</span></div><div class="earn-amt"><span class="num">¥96.00</span><span class="tag amber">待结算</span><button type="button" class="link-btn" data-goto="earn-detail">明细</button></div></div>
+                  </div>
+                  <div data-panel="frozen" hidden>
+                    <div class="earn-item"><div><b>合规接送代办</b><span class="sub-sm">GC2612200058 · 12-20 · 投诉核实中（家属反馈等候过久）</span></div><div class="earn-amt"><span class="num">¥26.00</span><span class="tag red">已冻结</span></div></div>
+                    <div class="alert mt-10"><svg class="ico"><use href="#i-info"/></svg><div>冻结不影响你继续接单。核实结束后，无责会解冻并进入下一批结算；有责按处罚规则处理。</div></div>
+                  </div>
+                  <div data-panel="settled" hidden>
+                    <div class="earn-item"><div><b>半天陪诊 · 李桂兰</b><span class="sub-sm">GC2612180022 · 12-18 · 12-25 已打款</span></div><div class="earn-amt"><span class="num">¥96.00</span><span class="tag teal">已结算</span></div></div>
+                    <div class="earn-item"><div><b>住院陪护 · 夜班</b><span class="sub-sm">GC2612140041 · 12-14 · 12-25 已打款</span></div><div class="earn-amt"><span class="num">¥220.00</span><span class="tag teal">已结算</span></div></div>
+                  </div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="hall"><svg class="ico"><use href="#i-home"/></svg>接单</button>
+                <button type="button" class="tab-btn" data-goto="tasks"><svg class="ico"><use href="#i-tasks"/></svg>任务</button>
+                <button type="button" class="tab-btn" data-goto="earnings" aria-current="page"><svg class="ico"><use href="#i-wallet"/></svg>收益</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- C10 我的 -->
+            <section class="view" data-view="mine" aria-label="我的">
+              <div class="app-scroll" style="padding-top:4px">
+                <div class="me-card">
+                  <span class="avatar amber" style="width:48px;height:48px;font-size:17px">梅</span>
+                  <div class="grow"><h3>周春梅</h3><div class="sub">陪诊员 · 护理员 · 青禾县本地</div></div>
+                  <svg class="ico" style="color:#9FB8AF"><use href="#i-chev-r"/></svg>
+                </div>
+                <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+                  <div class="stat"><div class="k">评分</div><div class="v">4.9</div></div>
+                  <div class="stat"><div class="k">累计服务</div><div class="v">128<small>单</small></div></div>
+                  <div class="stat"><div class="k">准时率</div><div class="v">99<small>%</small></div></div>
+                </div>
+
+                <div class="sec-head"><h3>我的资质</h3><span>到期自动停派单</span></div>
+                <div class="cred-list">
+                  <div class="cred-row"><div class="grow"><b>健康证</b><span class="sub-sm">青禾县疾控中心 · 有效期至 2027-03-12</span></div><span class="tag teal">有效</span></div>
+                  <div class="cred-row"><div class="grow"><b>岗前培训考核</b><span class="sub-sm">新国标 12 项可做、7 条禁止 · 92 分</span></div><span class="tag teal">通过</span></div>
+                  <div class="cred-row"><div class="grow"><b>医疗护理员证（四级）</b><span class="sub-sm">证号已核验 · 有效期至 2028-01-20</span></div><span class="tag teal">有效</span></div>
+                  <div class="cred-row"><div class="grow"><b>意外与责任保险</b><span class="sub-sm">平台统一投保 · 按单生效</span></div><span class="tag teal">生效中</span></div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-block mt-10" data-goto="credentials"><svg class="ico"><use href="#i-plus"/></svg>更新资质</button>
+
+                <div class="menu">
+                  <button type="button" data-goto="earnings"><svg class="ico"><use href="#i-wallet"/></svg>我的收益<span class="val">待结算 ¥1,152.00</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-goto="schedule"><svg class="ico"><use href="#i-clock"/></svg>可接单时段<span class="val">本周 4 天可接</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-goto="credentials"><svg class="ico"><use href="#i-doc"/></svg>培训与考试<span class="val">已通过</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-toast="演示：正在接通青禾县站值班 400-000-0000 转 2"><svg class="ico"><use href="#i-phone"/></svg>联系县站<span class="val">值班中</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" class="danger" data-goto="login"><svg class="ico"><use href="#i-x"/></svg>退出登录</button>
+                </div>
+                <p class="sub-sm mt-14" style="text-align:center">守伴 GuardCare · 陪护接单端 v1.0.0（演示）</p>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="hall"><svg class="ico"><use href="#i-home"/></svg>接单</button>
+                <button type="button" class="tab-btn" data-goto="tasks"><svg class="ico"><use href="#i-tasks"/></svg>任务</button>
+                <button type="button" class="tab-btn" data-goto="earnings"><svg class="ico"><use href="#i-wallet"/></svg>收益</button>
+                <button type="button" class="tab-btn" data-goto="mine" aria-current="page"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- 提交成功 -->
+            <section class="view" data-view="submitted" aria-label="交接单已提交">
+              <div class="done-wrap" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 30px">
+                <div style="width:72px;height:72px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin-bottom:18px;box-shadow:0 0 0 10px var(--teal-50)">
+                  <svg class="ico" style="width:32px;height:32px;stroke-width:2.4"><use href="#i-check"/></svg>
+                </div>
+                <h2 style="font-size:21px;font-weight:800">交接单已提交</h2>
+                <p style="margin-top:8px;color:var(--muted);font-size:13px;line-height:1.7">家属已收到通知，24 小时内确认。<br>本单到手 <b class="num" style="color:var(--ink)">¥96.00</b>，完成满 7 天后进入周结算。</p>
+                <div class="row mt-20" style="gap:10px">
+                  <button type="button" class="btn btn-ghost" data-goto="earnings">看收益</button>
+                  <button type="button" class="btn btn-primary" data-goto="hall">返回接单大厅</button>
+                </div>
+              </div>
+            </section>
+
+
+            <!-- C12 资质与证照 -->
+            <section class="view" data-view="credentials" aria-label="资质与证照">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="mine"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>资质与证照</h2>
+                <span class="spacer"></span><span class="tag teal">全部有效</span>
+              </div>
+              <div class="app-scroll">
+                <div class="alert teal">
+                  <svg class="ico"><use href="#i-shield"/></svg>
+                  <div>四项资质当前全部有效。任一项过期，系统会自动停止派单与接单；更新并人工核验通过后恢复。</div>
+                </div>
+                <div class="sec-head"><h3>当前资质</h3><span>服务端硬校验</span></div>
+                <div class="cred-list">
+                  <div class="cred-row"><div class="grow"><b>健康证</b><span class="sub-sm">青禾县疾控中心 · 证号已脱敏 · 证件照已上传</span></div><span class="tag teal">至 2027-03-12</span></div>
+                  <div class="cred-row"><div class="grow"><b>岗前培训考核</b><span class="sub-sm">国标 12 项可做、7 条禁止 · 92 分 · 2026-10-18 通过</span></div><span class="tag teal">通过</span></div>
+                  <div class="cred-row"><div class="grow"><b>医疗护理员证（四级）</b><span class="sub-sm">人社备案评价机构核发 · 证号已核验</span></div><span class="tag teal">至 2028-01-20</span></div>
+                  <div class="cred-row"><div class="grow"><b>意外与责任保险</b><span class="sub-sm">平台统一投保 · 按单生效 · 本单保单尾号 7726</span></div><span class="tag teal">生效中</span></div>
+                </div>
+
+                <div class="sec-head"><h3>培训与考核</h3><span>下次复训 2027-06</span></div>
+                <div class="cred-list">
+                  <div class="cred-row"><div class="grow"><b>岗前培训</b><span class="sub-sm">陪诊流程、生活照护、沟通话术、应急上报</span></div><span class="tag teal">92 分</span></div>
+                  <div class="cred-row"><div class="grow"><b>年度复训</b><span class="sub-sm">计划 2027-06 · 未完成复训将暂停接单</span></div><span class="tag plain">未开始</span></div>
+                </div>
+
+                <div class="sec-head"><h3>最近更新</h3></div>
+                <div class="card" style="padding-top:12px;padding-bottom:6px">
+                  <div class="tl">
+                    <div class="tl-item done"><span class="tl-time">12-01</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">月度证照巡检通过</div><div class="tl-desc">四项资质均有效；系统提示健康证将于 2027-03-12 到期。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">10-18</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">岗前培训考核通过 · 92 分</div><div class="tl-desc">成绩与培训证明由县站人工核验。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">08-12</span><span class="tl-rail"><i class="tl-dot"></i></span><div><div class="tl-title">健康证核验通过</div><div class="tl-desc">上传原件后由县站审核，有效期至 2027-03-12。</div></div></div>
+                  </div>
+                </div>
+                <p class="sub-sm mt-10">证照原件仅县站审核角色可查看，你的手机号与证件号对家属端脱敏展示。</p>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="演示：正在接通青禾县站 400-000-0000 转 2"><svg class="ico"><use href="#i-phone"/></svg>县站</button>
+                <button type="button" class="btn btn-primary grow" id="credUpload">更新资质</button>
+              </div>
+            </section>
+
+            <!-- C13 可接单时段 -->
+            <section class="view" data-view="schedule" aria-label="可接单时段">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="mine"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>可接单时段</h2>
+              </div>
+              <div class="app-scroll">
+                <p class="sub">调度只会把你「可接单」的时段纳入推荐；24h 班后必须休息满 8 小时，系统会自动拦截不满足的派单。</p>
+                <div class="row-between mt-12" style="padding:0 2px">
+                  <span class="sub-sm">本周排班</span><span class="tag teal" id="scheduleSummary">已选 4 天可接单</span>
+                </div>
+                <div class="card mt-8" style="padding:0;overflow:hidden" id="dayList">
+                  <div class="day-row" data-day><div><b>今天</b><div class="sub-sm num">12-25 周五</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="false">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="false">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="true">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="false">休</button></div></div>
+                  <div class="day-row" data-day><div><b>明天</b><div class="sub-sm num">12-26 周六</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="true">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="false">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="false">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="false">休</button></div></div>
+                  <div class="day-row" data-day><div><b>周日</b><div class="sub-sm num">12-27 周日</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="false">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="true">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="false">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="false">休</button></div></div>
+                  <div class="day-row" data-day><div><b>周一</b><div class="sub-sm num">12-28 周一</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="false">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="false">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="false">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="true">休</button></div></div>
+                  <div class="day-row" data-day><div><b>周二</b><div class="sub-sm num">12-29 周二</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="true">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="false">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="false">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="false">休</button></div></div>
+                  <div class="day-row" data-day><div><b>周三</b><div class="sub-sm num">12-30 周三</div></div><div class="day-opts"><button type="button" class="day-opt" data-dayval="full" aria-pressed="false">全天</button><button type="button" class="day-opt" data-dayval="am" aria-pressed="false">上午</button><button type="button" class="day-opt" data-dayval="pm" aria-pressed="false">下午</button><button type="button" class="day-opt" data-dayval="off" aria-pressed="true">休</button></div></div>
+                </div>
+
+                <div class="sec-head"><h3>接单偏好</h3><span>随时可改</span></div>
+                <div class="field-block" style="margin-top:0">
+                  <div class="chips-wrap" data-chipgroup="shiftPref">
+                    <button type="button" class="chip" aria-pressed="true">可接夜班（持护理员证）</button>
+                    <button type="button" class="chip" aria-pressed="false">只接白班</button>
+                  </div>
+                </div>
+                <div class="sec-head"><h3>新单提醒</h3><span>抢单池推送方式</span></div>
+                <div class="chips-wrap" data-chipgroup="notifyLead">
+                  <button type="button" class="chip" aria-pressed="false">15 分钟前</button>
+                  <button type="button" class="chip" aria-pressed="true">30 分钟前</button>
+                  <button type="button" class="chip" aria-pressed="false">1 小时前</button>
+                </div>
+                <div class="alert mt-14">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>排班变更立即生效，已接受的订单不受影响；如需取消已接订单，请提前联系值班调度处理，不要私下转单。</div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="scheduleSave">保存排班</button>
+              </div>
+            </section>
+
+            <!-- C14 收益明细 -->
+            <section class="view" data-view="earn-detail" aria-label="收益明细">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="earnings"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>收益明细</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="earn-card">
+                  <div class="k">半天陪诊 · 李桂兰 · <span class="num">GC2612250142</span></div>
+                  <div class="big">¥96.00</div>
+                  <div class="earn-split">
+                    <div><div class="k">订单实付</div><div class="v">¥128.00</div></div>
+                    <div><div class="k">平台服务费</div><div class="v">¥32.00</div></div>
+                  </div>
+                </div>
+                <div class="card mt-12" style="padding-top:8px;padding-bottom:8px">
+                  <dl>
+                    <div class="mini-kv"><dt>到手收益</dt><dd class="num" style="color:var(--teal)">¥96.00</dd></div>
+                    <div class="mini-kv"><dt>计提状态</dt><dd><span class="tag amber no-dot">ACCRUED · 待结算</span></dd></div>
+                    <div class="mini-kv"><dt>服务完成</dt><dd class="num">2026-12-25 12:10</dd></div>
+                    <div class="mini-kv"><dt>可结算日（T+7）</dt><dd class="num">2027-01-01</dd></div>
+                    <div class="mini-kv"><dt>预计批次</dt><dd>2027-01-01 周结算批次</dd></div>
+                  </dl>
+                </div>
+
+                <div class="sec-head"><h3>结算进度</h3><span>完成即计提 · T+7 后入批</span></div>
+                <div class="card" style="padding-top:12px;padding-bottom:6px">
+                  <div class="tl">
+                    <div class="tl-item done"><span class="tl-time">12:10</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">交接单提交 · 家属确认完成</div><div class="tl-desc">当日 12:10 家属线上确认；订单进入 COMPLETED。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">12:10</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">计提应得 ¥96.00（ACCRUED）</div><div class="tl-desc">平台服务费 ¥32.00 已扣除，应得不可提现、不垫付。</div></div></div>
+                    <div class="tl-item now"><span class="tl-time">01-01</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">满 7 天，进入周结算批次</div><div class="tl-desc">若期间无投诉或事故，将自动纳入批次。</div></div></div>
+                    <div class="tl-item todo"><span class="tl-time">待办</span><span class="tl-rail"><i class="tl-dot"></i></span><div><div class="tl-title">线下打款并登记回单</div><div class="tl-desc">财务打款后登记回单号，状态变为 SETTLED。</div></div></div>
+                  </div>
+                </div>
+                <div class="alert mt-12">
+                  <svg class="ico"><use href="#i-alert"/></svg>
+                  <div>若本单发生投诉或事故，核实期间应得会转为 <b>FROZEN</b> 冻结；核实无责后解冻并顺延到下一批结算。</div>
+                </div>
+                <p class="sub-sm mt-10">金额以平台记账为准；如对计提有疑问，请在结算日前联系县站财务核对。</p>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost btn-block" data-toast="演示：已打开结算规则说明（T+7、冻结与冲正）">查看结算规则</button>
+              </div>
+            </section>
+
+            <!-- C15 历史任务详情 -->
+            <section class="view" data-view="history" aria-label="历史任务详情">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="tasks"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>任务详情</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="job-card">
+                  <div class="top">
+                    <span class="tag teal" style="background:rgb(255 255 255 / .12);color:#9FE0D0">已完成 · 家属已确认</span>
+                    <span class="num" style="font-size:12px;color:#C5D5CF">GC2612230091</span>
+                  </div>
+                  <h3>住院陪护 · 白班｜李桂兰</h3>
+                  <div class="when">12-23 08:00–18:00 · 青禾县中医院 住院部 5F</div>
+                  <div class="who">
+                    <div><b>到手 ¥144.00 · 可结算日 12-30</b><div class="sub-sm">家属 陈晓燕（女儿）· 18:20 线上确认</div></div>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-top:12px;padding-bottom:6px">
+                  <div class="card-title">服务记录</div>
+                  <div class="tl mt-10">
+                    <div class="tl-item done"><span class="tl-time">08:00</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">到院签到 · 距离 35m</div><div class="tl-desc">青禾县中医院 住院部 5F；定位窗口开启。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">08:10</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">生活照护 · 全天</div><div class="tl-desc">翻身擦洗 3 次、午晚餐喂食、如厕协助 4 次；异常 0 起。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">18:02</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">提交交接单 · 照片 4 张</div><div class="tl-desc">已电话向家属汇报当日进食与睡眠情况。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">18:20</span><span class="tl-rail"><i class="tl-dot"></i></span><div><div class="tl-title">家属确认完成 · 评价 5 星</div><div class="tl-desc">“王师傅很细致，我爸住院这几天多亏他。”</div></div></div>
+                  </div>
+                </div>
+
+                <div class="sec-head"><h3>任务清单快照</h3><span>5 / 5 完成</span></div>
+                <div class="card" style="padding:0;overflow:hidden">
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>到院签到</b><span class="sub-sm">500m 围栏内 · 距离 35m</span></span><span class="tail"><span class="task-time">08:00</span></span></div>
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>床边生活照护</b><span class="sub-sm">翻身擦洗 3 次 / 喂食 2 次 / 如厕协助 4 次</span></span><span class="tail"><span class="task-time">18:00</span></span></div>
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>异常报告护士</b><span class="sub-sm">本班无异常 · 已记录生命体征由护士测量</span></span><span class="tail"><span class="task-time">—</span></span></div>
+                  <div class="task-row done" style="pointer-events:none"><span class="task-box" aria-hidden="true"></span><span class="grow"><b>提交交接单</b><span class="sub-sm">含记录照片 4 张与给家属的说明</span></span><span class="tail"><span class="task-time">18:02</span></span></div>
+                </div>
+
+                <div class="card mt-12" style="padding-top:8px;padding-bottom:8px">
+                  <dl>
+                    <div class="mini-kv"><dt>订单实付</dt><dd class="num">¥180.00</dd></div>
+                    <div class="mini-kv"><dt>平台服务费</dt><dd class="num">¥36.00</dd></div>
+                    <div class="mini-kv"><dt>到手收益</dt><dd class="num" style="color:var(--teal)">¥144.00</dd></div>
+                    <div class="mini-kv"><dt>结算状态</dt><dd><span class="tag amber no-dot">待结算 · 12-30 可结算</span></dd></div>
+                  </dl>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-goto="tasks">返回任务</button>
+                <button type="button" class="btn btn-primary grow" data-goto="earn-detail">看收益明细</button>
+              </div>
+            </section>
+          </div><!-- /app -->
+
+          <!-- 邀约 sheet -->
+          <div class="sheet-mask" id="sheetOffer" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="接单确认">
+              <div class="sheet-grip"></div>
+              <div class="offer-sheet-title">
+                <div><span class="tag teal" id="ofTag">住院陪护 · 夜班</span><h3 class="mt-6" id="ofTitle">明天 20:00 – 08:00</h3></div>
+                <div style="text-align:right"><div class="sub-sm">邀约剩余</div><div class="countdown" id="ofCount">01:30</div></div>
+              </div>
+              <dl class="mt-12">
+                <div class="sheet-kv"><dt>服务地点</dt><dd id="ofPlace">青禾县中医院 · 住院部 5F</dd></div>
+                <div class="sheet-kv"><dt>到手收益</dt><dd class="num" id="ofPay">¥220.00</dd></div>
+                <div class="sheet-kv"><dt>患者</dt><dd id="ofPatient">男 · 76 岁 · 行动不便，夜间需翻身</dd></div>
+                <div class="sheet-kv"><dt>服务要求</dt><dd id="ofReq">持医疗护理员证 · 健康证有效</dd></div>
+              </dl>
+              <div class="alert mt-12"><svg class="ico"><use href="#i-info"/></svg><div>接单前请确认时间与体力；接单后 90 秒内未响应会自动释放给其他陪护员。接受后请按约定时间到岗。</div></div>
+              <div class="row mt-14" style="gap:10px">
+                <button type="button" class="btn btn-ghost" style="flex:none" id="ofReject">婉拒</button>
+                <button type="button" class="btn btn-primary grow" id="ofAccept">接受指派</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 相机 sheet -->
+          <div class="sheet-mask" id="sheetCamera" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="拍照记录">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3>拍照记录</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <p class="sub-sm mt-6">照片将自动附加时间、地点水印并加密上传，不保存在手机相册。</p>
+              <div class="viewfinder mt-12">
+                <span class="vf-mark tl"></span><span class="vf-mark tr"></span><span class="vf-mark bl"></span><span class="vf-mark br"></span>
+                <span class="vf-stamp">2026-12-25 10:06 · 青禾县人民医院</span>
+              </div>
+              <div class="shutter-row">
+                <span class="sub-sm" style="width:80px">自动水印</span>
+                <button type="button" class="shutter" id="shootBtn">拍照</button>
+                <button type="button" class="sub-sm" style="width:80px;text-align:right;border:0;background:none;font-weight:700" data-close>取消</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SOS 确认 -->
+          <div class="sheet-mask center" id="sheetSos" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="确认上报 SOS">
+              <div style="width:46px;height:46px;border-radius:50%;background:var(--red-soft);color:var(--red);display:grid;place-items:center;margin:0 auto 10px"><svg class="ico ico-lg"><use href="#i-sos"/></svg></div>
+              <h3 style="text-align:center">确认上报 SOS？</h3>
+              <p class="sub mt-6" style="text-align:center">将立即通知值班调度与家属，并附带当前位置。请先确保患者身边有现场医护人员。</p>
+              <div class="row mt-16" style="gap:10px">
+                <button type="button" class="btn btn-ghost grow" data-close>先不报</button>
+                <button type="button" class="btn btn-danger grow" id="sosConfirm">确认上报</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 更新资质 sheet -->
+          <div class="sheet-mask" id="sheetCred" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="更新资质">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3>更新资质</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <p class="sub-sm mt-6">先选证照类型并上传原件照片，提交后由县站人工核验；已过期证照在核验通过前仍保持停派单。</p>
+              <div class="field-block" style="margin-top:12px">
+                <div class="field-label"><span>证照类型</span></div>
+                <div class="chips-wrap" data-chipgroup="credType">
+                  <button type="button" class="chip" aria-pressed="true">健康证</button>
+                  <button type="button" class="chip" aria-pressed="false">医疗护理员证</button>
+                  <button type="button" class="chip" aria-pressed="false">保险单</button>
+                </div>
+              </div>
+              <div class="field-block">
+                <label class="field-label" for="credExp">有效期至</label>
+                <input class="input" id="credExp" placeholder="例如 2028-03-12" inputmode="numeric">
+              </div>
+              <div class="field-block">
+                <div class="field-label"><span>证照原件照片</span></div>
+                <button type="button" class="upload-tile" id="credPick"><svg class="ico"><use href="#i-camera"/></svg><span id="credPickText">拍照或从相册上传</span></button>
+              </div>
+              <p class="sub-sm mt-10">仅支持 JPG / PNG，单张不超过 20MB；照片加密上传，仅县站审核角色可查看。</p>
+              <div class="row mt-12" style="gap:8px">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-close>取消</button>
+                <button type="button" class="btn btn-primary grow" id="credSubmit">提交人工核验</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="sub-sm" style="max-width:420px;text-align:center">建议按流程点一遍：接单大厅「查看并接单」→ 我的任务 → 上岗检查 → 签到 → 逐项打勾 → 提交交接单。</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const views = $$('[data-view]');
+  const screen = $('#screen');
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.classList.remove('show'), 2200);
+  }
+
+  const notes = {
+    login: '<p><strong>登录</strong>：只对已过审的陪护员开放，把「资质有一项过期就停派单」提前说清楚；支持验证码 / 密码两种登录方式，底部直达「激活账号」与「忘记密码」。</p><ul class="note-list"><li>明确写「不开放自助注册」，账号由县站入驻审核后开通。</li></ul>',
+    activate: '<p><strong>激活账号</strong>：给县站已入驻的陪护员首次设置密码——登记手机号只读、短信验证、设置并确认密码；再次说明激活不等于可接单，资质仍由服务端硬校验。</p>',
+    forgot: '<p><strong>找回密码</strong>：验证登记手机号 → 设置新密码（带强度条）→ 完成返回登录；手机号停用给出「联系县站修改登记手机号」的兜底路径。</p>',
+    hall: '<p><strong>接单大厅</strong>：先给资质状态（能不能接），再给进行中任务（别忘了这单），最后才是可抢单池。</p><ul class="note-list"><li>单卡只放决策必需信息：时间、地点、到手金额、距离、资质门槛。</li><li>点「查看并接单」看 90 秒邀约倒计时。</li></ul>',
+    tasks: '<p><strong>我的任务</strong>：一单的完整生命周期按顺序排开——上岗检查、前往签到、任务清单、交接提交，每一步都能点进去。</p><ul class="note-list"><li>定位只在三个服务状态开启的说明放在页面里，不藏在设置里。</li></ul>',
+    check: '<p><strong>上岗检查</strong>：把服务端硬校验变成陪护员看得懂的 6 行清单，任一项失效都自动停派单。</p>',
+    nav: '<p><strong>前往与签到</strong>：地图上画出 500m 围栏与步行路线；点「到达并签到」成功，点「模拟超出围栏」可见 <span class="num">43010</span> 错误态与人工复核入口。</p>',
+    tasklist: '<p><strong>服务任务清单</strong>：逐项打勾即记录时间；照片走相机弹层，自带时间地点水印。</p><ul class="note-list"><li>点任意任务行切换完成状态，进度会同步到任务页。</li><li>「拍照记录」可真实添加一张演示照片。</li></ul>',
+    handover: '<p><strong>提交交接单</strong>：汇总完成项、照片数量与给家属的话，签名后提交；页面明确 T+7 结算与冻结规则。</p>',
+    incident: '<p><strong>异常与 SOS</strong>：SOS 用整块警示朱色，要求先确保现场医护在场，再一键上报；普通异常走分类表单，提交即冻结本单结算。</p>',
+    earnings: '<p><strong>我的收益</strong>：深墨卡片只讲三个数——累计、待结算、已结算；按待结算 / 已冻结 / 已结算切换看明细。</p>',
+    mine: '<p><strong>我的</strong>：资质与到期日是陪护员最关心的信息，放在最前；更新资质、排班、培训、联系县站按频次排序。</p>',
+    submitted: '<p><strong>提交成功</strong>：告诉陪护员钱什么时候到、下一步去哪看，不写空话。</p>',
+    credentials: '<p><strong>资质与证照</strong>：把「为什么能接单」摆清楚——四项资质、培训考核与最近更新记录；底部「更新资质」可打开上传弹层，提交后进入人工核验。</p>',
+    schedule: '<p><strong>可接单时段</strong>：按天选全天 / 上午 / 下午 / 休，实时统计本周可接天数；下方是夜班偏好与提醒提前量。点任意时段或「保存排班」试试。</p>',
+    'earn-detail': '<p><strong>收益明细</strong>：一笔订单的钱怎么算——订单实付 ¥128.00、平台服务费 ¥32.00、到手 ¥96.00；结算进度按 ACCRUED → 满 7 天 → 批次 → 打款 排开，并写明冻结规则。</p>',
+    history: '<p><strong>历史任务详情</strong>：已完成任务的全量快照——服务记录时间线、任务清单、家属评价与结算信息；提醒陪护员「做过的事都有记录」。</p>'
+  };
+
+  let current = 'hall';
+  function go(id){
+    const target = $(`[data-view="${id}"]`);
+    if(!target) return;
+    current = id;
+    views.forEach(v => v.classList.toggle('active', v.dataset.view === id));
+    $$('.screen-btn').forEach(b => { if(b.dataset.goto === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+    $$('.tab-btn', target).forEach(t => { if(t.dataset.goto === id) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
+    $('#note').innerHTML = notes[id] || '';
+    closeSheets();
+    const sc = $('.app-scroll', target);
+    if(sc) sc.scrollTop = 0;
+    const dark = target.classList.contains('view-login');
+    $('#sysbar').classList.toggle('on-dark', dark);
+    screen.classList.toggle('screen-dark', dark);
+    if(id === 'login') resetCgLoginForm();
+    if(id === 'activate') resetActivateForm();
+    if(id === 'forgot') resetCgForgot();
+    try { history.replaceState(null, '', '#' + id); } catch(err){}
+  }
+
+  function closeSheets(){
+    $$('.sheet-mask').forEach(m => { m.classList.remove('open'); m.setAttribute('aria-hidden','true'); });
+    clearInterval(offerTimer);
+  }
+  function openSheet(id){
+    const m = $('#' + id);
+    if(!m) return;
+    m.classList.add('open'); m.setAttribute('aria-hidden','false');
+  }
+
+  /* 邀约弹层 + 90 秒倒计时 */
+  const offers = {
+    o1: { tag:'住院陪护 · 夜班', title:'明天 20:00 – 08:00 · 12 小时', place:'青禾县中医院 · 住院部 5F', pay:'¥220.00', patient:'男 · 76 岁 · 行动不便，夜间需翻身', req:'持医疗护理员证 · 健康证有效' },
+    o2: { tag:'半天陪诊', title:'12-26 08:30 – 12:00 · 4 小时内', place:'青禾县人民医院 · 门诊楼', pay:'¥96.00', patient:'女 · 71 岁 · 需取号、陪同检查、取药', req:'健康证有效 · 培训通过' },
+    o3: { tag:'合规接送代办', title:'12-27 09:00 · 客运站 → 县人民医院', place:'青禾县客运站 · 下客区', pay:'¥30.00', patient:'男 · 64 岁 · 术后复查，可慢走', req:'只做陪同交接，不驾驶车辆' }
+  };
+  let offerTimer = null, offerLeft = 90, currentOffer = 'o1';
+  function startOfferTimer(){
+    clearInterval(offerTimer);
+    offerLeft = 90;
+    const render = () => {
+      const m = String(Math.floor(offerLeft / 60)).padStart(2,'0');
+      const s = String(offerLeft % 60).padStart(2,'0');
+      $('#ofCount').textContent = `${m}:${s}`;
+    };
+    render();
+    offerTimer = setInterval(() => {
+      offerLeft--;
+      render();
+      if(offerLeft <= 0){
+        clearInterval(offerTimer);
+        closeSheets();
+        toast('邀约已过期，本单已释放回抢单池');
+      }
+    }, 1000);
+  }
+  function openOffer(id){
+    const o = offers[id]; if(!o) return;
+    currentOffer = id;
+    $('#ofTag').textContent = o.tag; $('#ofTitle').textContent = o.title; $('#ofPlace').textContent = o.place;
+    $('#ofPay').textContent = o.pay; $('#ofPatient').textContent = o.patient; $('#ofReq').textContent = o.req;
+    openSheet('sheetOffer');
+    startOfferTimer();
+  }
+
+  /* 签到 */
+  let signed = false, geoOut = false;
+  function renderNav(){
+    $('#geoError').hidden = !geoOut;
+    $('#signedBox').hidden = !signed;
+    $('#geoTag').textContent = geoOut ? '超出围栏 812m' : (signed ? '已签到 · 42m' : '已进入 500m 围栏');
+    $('#geoTag').className = 'tag ' + (geoOut ? 'red' : 'teal');
+    const btn = $('#checkinBtn');
+    if(signed){ btn.textContent = '开始任务清单'; btn.dataset.goto = 'tasklist'; }
+    else { btn.textContent = geoOut ? '重新定位后再签到' : '到达并签到'; btn.removeAttribute('data-goto'); }
+  }
+  $('#checkinBtn').addEventListener('click', function(e){
+    if(signed) return; /* 已签到时让事件冒泡，由 data-goto 切到任务清单 */
+    e.stopPropagation();
+    if(geoOut){ geoOut = false; renderNav(); toast('已重新定位到青禾县人民医院（186m）'); return; }
+    signed = true; renderNav();
+    $('#sysbar .num').textContent = '09:12';
+    toast('签到成功 · 已通知家属与运营');
+  });
+  $('#simGeo').addEventListener('click', () => { geoOut = true; signed = false; renderNav(); });
+  $('#geoRetry').addEventListener('click', () => { geoOut = false; renderNav(); toast('已重新定位：距服务地点 186m'); });
+
+  /* 任务清单 */
+  const times = ['09:18','09:26','09:42','11:20','11:48','11:55','12:08'];
+  function refreshProgress(){
+    const rows = $$('#taskRows .task-row');
+    const done = rows.filter(r => r.classList.contains('done')).length;
+    $('#progressTag').textContent = `已完成 ${done} / ${rows.length}`;
+    $('#handoverDone').textContent = done;
+    const hint = $('#taskHint');
+    if(hint) hint.innerHTML = done === rows.length ? '7 项全部完成 · 可以提交交接单' : `已完成 <span class="num">${done}</span> / 7 项 · 还剩 ${rows.length - done} 项`;
+  }
+  $$('#taskRows .task-row').forEach((row, i) => row.addEventListener('click', () => {
+    const on = row.classList.toggle('done');
+    const t = $('.task-time', row);
+    if(on){ t.textContent = times[i]; }
+    else { t.textContent = '待办'; }
+    refreshProgress();
+    if(dayAllDone()) toast('7 项任务全部完成，可以提交交接单了');
+  }));
+  function dayAllDone(){ return $$('#taskRows .task-row').every(r => r.classList.contains('done')); }
+  refreshProgress();
+
+  /* 拍照 */
+  $('#shootBtn').addEventListener('click', () => {
+    const grid = $('#photoGrid');
+    const tile = document.createElement('div');
+    tile.className = 'photo-tile';
+    tile.innerHTML = '<em>10:06 现场</em>';
+    grid.insertBefore(tile, grid.querySelector('.photo-add'));
+    const n = $$('.photo-tile', grid).length;
+    $('#photoCount').textContent = n;
+    closeSheets();
+    toast('照片已上传（带时间水印）');
+  });
+
+  /* 收益切换 */
+  $$('#earnSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#earnSeg button').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false'));
+    $$('#earnPanels [data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.earn);
+  }));
+
+  /* 大厅筛选 */
+  $$('#offerFilter .chip').forEach(c => c.addEventListener('click', () => {
+    $$('#offerFilter .chip').forEach(x => x.setAttribute('aria-pressed', x === c ? 'true' : 'false'));
+    let shown = 0;
+    $$('.offer').forEach(o => { const ok = c.dataset.offerFilter === 'all' || o.dataset.cat === c.dataset.offerFilter; o.hidden = !ok; if(ok) shown++; });
+    $('#offerCount').textContent = `${shown} 单可接`;
+  }));
+
+  /* 排班 */
+  function refreshScheduleSummary(){
+    let days = 0;
+    $$('#dayList .day-row').forEach(row => {
+      const on = $('.day-opt[aria-pressed="true"]', row);
+      if(on && on.dataset.dayval !== 'off') days++;
+    });
+    $('#scheduleSummary').textContent = '已选 ' + days + ' 天可接单';
+  }
+  $$('#dayList .day-opt').forEach(b => b.addEventListener('click', () => {
+    $$('.day-opt', b.closest('.day-row')).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    refreshScheduleSummary();
+  }));
+  $('#scheduleSave').addEventListener('click', () => toast('排班已保存 · 调度将按新时段派单'));
+
+  /* 更新资质弹层 */
+  let credPicked = false;
+  $('#credUpload').addEventListener('click', () => { credPicked = false; $('#credPick').classList.remove('picked'); $('#credPickText').textContent = '拍照或从相册上传'; $('#credExp').value = ''; openSheet('sheetCred'); });
+  $('#credPick').addEventListener('click', function(){
+    credPicked = true; this.classList.add('picked'); $('#credPickText').textContent = '已选择：证照原件.jpg';
+  });
+  $('#credSubmit').addEventListener('click', () => {
+    if(!$('#credExp').value.trim()){ toast('请填写证照有效期'); $('#credExp').focus(); return; }
+    if(!credPicked){ toast('请先上传证照原件照片'); return; }
+    closeSheets();
+    toast('已提交人工核验 · 县站会在 1 个工作日内处理');
+  });
+
+  /* ---------- 登录 / 激活账号 / 找回密码 ---------- */
+  let cgTab = 'code';
+  function setCgTab(tab){
+    cgTab = tab;
+    $$('[data-cg-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.cgTab === tab ? 'true' : 'false'));
+    $('#cgCodeForm').hidden = tab !== 'code';
+    $('#cgPwdForm').hidden = tab !== 'pwd';
+    $('#cgLoginSubmit').textContent = tab === 'pwd' ? '登录并开始接单' : '登录并开始接单';
+  }
+  function resetCgLoginForm(){
+    setCgTab('code');
+    $('#cgPwd').value = ''; $('#cgPwd').type = 'password'; $('#cgPwdToggle').textContent = '显示';
+    $('#cgCode').value = '';
+    const cb = $('#codeBtn'); if(cb){ cb.disabled = false; cb.textContent = '获取验证码'; }
+  }
+  $$('[data-cg-tab]').forEach(b => b.addEventListener('click', () => setCgTab(b.dataset.cgTab)));
+  $('#cgPwdToggle').addEventListener('click', function(){
+    const i = $('#cgPwd'); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
+  });
+  $('#cgLoginSubmit').addEventListener('click', () => {
+    if(cgTab === 'pwd'){
+      const v = $('#cgPwd').value.trim();
+      if(!v){ toast('请输入登录密码'); $('#cgPwd').focus(); return; }
+      if(v.length < 6){ toast('账号或密码不正确，请重试'); return; }
+    } else {
+      const c = ($('#cgCode').value || '').replace(/\D/g,'');
+      if(c.length !== 6){ toast('请输入 6 位短信验证码（演示可输任意 6 位）'); $('#cgCode').focus(); return; }
+    }
+    toast('登录成功 · 周春梅');
+    go('hall');
+  });
+  function cgDigits(v){ return (v || '').replace(/\D/g,''); }
+  function cgValidPwd(v){ return v.length >= 8 && v.length <= 20 && /[A-Za-z]/.test(v) && /\d/.test(v); }
+  function cgPwdScore(v){ let sc = 0; if(v.length >= 8) sc++; if(/[A-Za-z]/.test(v) && /\d/.test(v)) sc++; if(v.length >= 12 && /[A-Z]/.test(v) && /[a-z]/.test(v) && /[^A-Za-z0-9]/.test(v)) sc++; return Math.min(sc, 3); }
+  function cgStartSms(btn){
+    if(!btn || btn.disabled) return;
+    let n = 60; btn.disabled = true; btn.textContent = `${n}s 后重发`;
+    toast('验证码已发送至 139****8842');
+    const t = setInterval(() => {
+      n--;
+      if(n <= 0){ clearInterval(t); btn.disabled = false; btn.textContent = '获取验证码'; }
+      else btn.textContent = `${n}s 后重发`;
+    }, 1000);
+  }
+  $('#actSend').addEventListener('click', function(){ cgStartSms(this); });
+  $('#cgFpSend').addEventListener('click', function(){ cgStartSms(this); });
+  $$('[data-eye]').forEach(b => b.addEventListener('click', function(){
+    const i = $('#' + this.dataset.eye); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
+  }));
+  function resetActivateForm(){
+    if(!$('#actCode')) return;
+    $('#actCode').value = ''; $('#actPwd').value = ''; $('#actPwd2').value = '';
+    $('#actPwd').type = 'password'; const eye = $('[data-eye="actPwd"]'); if(eye) eye.textContent = '显示';
+    const send = $('#actSend'); if(send){ send.disabled = false; send.textContent = '获取验证码'; }
+  }
+  $('#actSubmit').addEventListener('click', () => {
+    if(cgDigits($('#actCode').value).length !== 6){ toast('请输入 6 位短信验证码（演示可输任意 6 位）'); $('#actCode').focus(); return; }
+    const p1 = $('#actPwd').value, p2 = $('#actPwd2').value;
+    if(!cgValidPwd(p1)){ toast('登录密码需 8–20 位，且同时包含字母与数字'); $('#actPwd').focus(); return; }
+    if(p1 !== p2){ toast('两次输入的密码不一致，请重新确认'); $('#actPwd2').focus(); return; }
+    toast('账号已激活 · 已进入接单大厅');
+    go('hall');
+  });
+  function setCgFpStep(n){
+    $$('#cgFpSteps span').forEach(s => { const k = +s.dataset.step; s.classList.toggle('done', k < n); s.classList.toggle('on', k === n); });
+    $('#cgFp1').hidden = n !== 1; $('#cgFp2').hidden = n !== 2; $('#cgFpDone').hidden = n !== 3;
+  }
+  function resetCgForgot(){
+    if(!$('#cgFpSteps')) return;
+    setCgFpStep(1);
+    $('#cgFpCode').value = ''; $('#cgFpPwd1').value = ''; $('#cgFpPwd2').value = '';
+    $('#cgFpStrength').className = 'strength';
+    $('#cgFpPwd1').type = 'password'; const eye = $('[data-eye="cgFpPwd1"]'); if(eye) eye.textContent = '显示';
+    const send = $('#cgFpSend'); if(send){ send.disabled = false; send.textContent = '获取验证码'; }
+  }
+  $('#cgFpPwd1').addEventListener('input', () => {
+    const v = $('#cgFpPwd1').value;
+    $('#cgFpStrength').className = 'strength' + (v ? ' s' + cgPwdScore(v) : '');
+  });
+  $('#cgFpNext').addEventListener('click', () => {
+    if(cgDigits($('#cgFpPhone').value).length !== 11){ toast('请填写县站登记的 11 位手机号'); $('#cgFpPhone').focus(); return; }
+    if(cgDigits($('#cgFpCode').value).length !== 6){ toast('请输入 6 位短信验证码（演示可输任意 6 位）'); $('#cgFpCode').focus(); return; }
+    setCgFpStep(2);
+    $('#cgFpPwd1').focus();
+  });
+  $('#cgFpReset').addEventListener('click', () => {
+    const p1 = $('#cgFpPwd1').value, p2 = $('#cgFpPwd2').value;
+    if(!cgValidPwd(p1)){ toast('新密码需 8–20 位，且同时包含字母与数字'); $('#cgFpPwd1').focus(); return; }
+    if(p1 !== p2){ toast('两次输入的新密码不一致，请重新确认'); $('#cgFpPwd2').focus(); return; }
+    setCgFpStep(3);
+    toast('密码已重置 · 请用新密码登录');
+  });
+
+  /* 委托点击 */
+  document.addEventListener('click', e => {
+    const offerOpen = e.target.closest('[data-offer-open]');
+    if(offerOpen){ openOffer(offerOpen.dataset.offerOpen); return; }
+    const sheet = e.target.closest('[data-sheet]');
+    if(sheet){ openSheet(sheet.dataset.sheet === 'camera' ? 'sheetCamera' : sheet.dataset.sheet); return; }
+    if(e.target.closest('#ofAccept')){ closeSheets(); toast('已接受指派 · 已加入我的任务'); go('tasks'); return; }
+    if(e.target.closest('#ofReject')){ closeSheets(); toast('已婉拒，本单回到抢单池'); return; }
+    if(e.target.closest('#sosOpen')){ openSheet('sheetSos'); return; }
+    if(e.target.closest('#sosConfirm')){ closeSheets(); toast('SOS 已上报 · 值班调度与家属已收到，当前定位已附带'); return; }
+    if(e.target.closest('#incSubmit')){ toast('异常已上报 · 已建事故工单，本单结算已冻结'); return; }
+    const close = e.target.closest('[data-close]');
+    if(close){ closeSheets(); return; }
+    const goto = e.target.closest('[data-goto]');
+    if(goto){ e.preventDefault(); go(goto.dataset.goto); return; }
+    const toastBtn = e.target.closest('[data-toast]');
+    if(toastBtn){ toast(toastBtn.dataset.toast); return; }
+    const chip = e.target.closest('[data-chipgroup] .chip');
+    if(chip){ $$('.chip', chip.closest('[data-chipgroup]')).forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false')); return; }
+    if(e.target.closest('.sheet-mask') && !e.target.closest('.sheet')) closeSheets();
+  });
+
+  /* 登录验证码 */
+  $('#codeBtn').addEventListener('click', function(){ cgStartSms(this); });
+
+  renderNav();
+  window.addEventListener('hashchange', () => {
+    const h = (location.hash || '').replace('#', '');
+    if(h && h !== current && views.some(v => v.dataset.view === h)) go(h);
+  });
+  const initial = (location.hash || '').replace('#','');
+  go(views.some(v => v.dataset.view === initial) ? initial : 'hall');
+})();
+</script>
+</body>
+</html>

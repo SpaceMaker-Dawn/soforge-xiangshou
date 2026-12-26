@@ -1,0 +1,26 @@
+{
+  "name": "guard-care",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/admin-web",
+    "apps/website",
+    "packages/ts/*"
+  ],
+  "scripts": {
+    "build": "npm run build:packages && npm run build:web",
+    "build:packages": "npm run build -w @guard-care/contracts && npm run build -w @guard-care/domain-rules && npm run build -w @guard-care/api-client",
+    "build:web": "npm run build:admin && npm run build:website",
+    "build:admin": "npm run build -w @guard-care/admin-web",
+    "build:website": "npm run build -w @guard-care/website",
+    "dev:admin": "npm run dev -w @guard-care/admin-web",
+    "dev:website": "npm run dev -w @guard-care/website",
+    "test:rules": "npm run test -w @guard-care/domain-rules",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

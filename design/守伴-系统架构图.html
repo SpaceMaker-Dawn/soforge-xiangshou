@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>守伴 · 系统架构图</title>
+<style>
+  :root{
+    --bg:#f4f3ee; --card:#ffffff; --ink:#1c2b27; --muted:#5e6d67; --line:#d8ded9;
+    --teal:#0e6b5c; --teal-soft:#e6f2ee; --amber:#9a5a08; --amber-soft:#fbf0dd;
+    --blue:#1f4f82; --blue-soft:#e8f0f9; --red:#a33a2a; --red-soft:#faeae6;
+    --violet:#57457a; --violet-soft:#efeaf7; --gray-soft:#eef1ef;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--bg)}
+  body{
+    margin:0; color:var(--ink); background:var(--bg);
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:1320px; margin:0 auto; padding:36px 28px 48px}
+  .hero{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:24px;
+    padding:8px 4px 24px; border-bottom:1px solid var(--line); margin-bottom:26px;
+  }
+  .eyebrow{margin:0 0 8px; color:var(--teal); font-size:12px; letter-spacing:.14em; font-weight:600}
+  h1{margin:0; font-size:38px; line-height:1.15; letter-spacing:-.01em; font-weight:700}
+  h1 span{color:var(--teal)}
+  .lede{margin:10px 0 0; color:var(--muted); font-size:15px}
+  .meta{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end}
+  .meta span{
+    border:1px solid var(--line); background:var(--card); border-radius:999px;
+    padding:4px 12px; font-size:12px; color:var(--muted); white-space:nowrap;
+  }
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:24px 24px 26px; margin-bottom:22px; break-inside:avoid;
+  }
+  .section-head{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:18px}
+  .section-head .no{
+    font-size:12px; font-weight:700; letter-spacing:.1em; color:var(--teal);
+    border:1px solid currentColor; border-radius:6px; padding:2px 7px; transform:translateY(-1px);
+  }
+  .section-head h2{margin:0; font-size:19px; font-weight:600; letter-spacing:0}
+  .section-head p{margin:0; color:var(--muted); font-size:13px}
+  .layer{display:grid; grid-template-columns:104px 1fr; gap:16px; align-items:stretch}
+  .layer-label{
+    display:flex; flex-direction:column; justify-content:center; gap:2px;
+    color:var(--muted); font-size:12px; font-weight:600; letter-spacing:.06em;
+    border-left:3px solid var(--line); padding-left:12px;
+  }
+  .layer-label small{font-weight:400; letter-spacing:0; color:#87938e; font-size:11px}
+  .flow{display:flex; justify-content:center; align-items:center; height:26px; position:relative}
+  .flow::before{content:""; width:1px; height:18px; background:#b8c4be}
+  .flow::after{
+    content:""; position:absolute; top:17px; width:7px; height:7px;
+    border-right:1.5px solid #9aa8a2; border-bottom:1.5px solid #9aa8a2;
+    transform:rotate(45deg);
+  }
+  .pill-row{display:flex; flex-wrap:wrap; gap:8px}
+  .pill{
+    border:1px solid var(--line); background:#fbfcfa; border-radius:999px;
+    padding:5px 12px; font-size:12px; color:var(--ink); white-space:nowrap;
+  }
+  .pill em{font-style:normal; color:var(--muted); margin-left:4px}
+  .entry-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+  .entry{
+    border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fcfdfb;
+    position:relative;
+  }
+  .entry .name{font-weight:600; font-size:13.5px; margin-bottom:3px}
+  .entry .desc{font-size:12px; color:var(--muted)}
+  .tag{
+    position:absolute; top:10px; right:10px; font-size:10.5px; font-weight:600;
+    padding:1px 6px; border-radius:999px; background:var(--teal-soft); color:var(--teal);
+  }
+  .tag.p2{background:var(--amber-soft); color:var(--amber)}
+  .access{
+    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    border:1px solid #c9d9d3; background:var(--teal-soft); border-radius:12px; padding:11px 16px;
+  }
+  .access b{font-weight:600; font-size:13px; color:#0c5448}
+  .access span{font-size:12px; color:#3f635a}
+  .core{
+    border:1.5px solid #bccec7; border-radius:16px; padding:16px; background:#fbfdfc;
+  }
+  .core-head{display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:baseline; margin-bottom:12px}
+  .core-head b{font-size:15px; font-weight:600}
+  .core-head small{color:var(--muted); font-size:12px}
+  .domains{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+  .domain{border:1px solid var(--line); border-top:3px solid var(--teal); border-radius:10px; padding:10px 10px 11px; background:#fff}
+  .domain.d2{border-top-color:var(--blue)}
+  .domain.d3{border-top-color:var(--red)}
+  .domain.d4{border-top-color:var(--amber)}
+  .domain h3{margin:0 0 8px; font-size:12px; font-weight:700; letter-spacing:.04em; color:var(--muted); text-transform:uppercase}
+  .mods{display:flex; flex-wrap:wrap; gap:6px}
+  .mod{
+    font-size:12px; line-height:1.3; padding:4px 8px; border-radius:6px;
+    background:var(--gray-soft); color:#263a34; white-space:nowrap;
+  }
+  .mod.hot{background:var(--red-soft); color:#7c2d21; font-weight:600}
+  .mod.warn{background:var(--amber-soft); color:#6f4207}
+  .data-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .stack{border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fcfdfb}
+  .stack b{display:block; font-size:13px; margin-bottom:6px; font-weight:600}
+  .stack p{margin:0; color:var(--muted); font-size:12px; line-height:1.75}
+  .stack code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px;
+    background:#eef2ef; color:#2b413a; border-radius:4px; padding:1px 5px;
+  }
+  .state-wrap{overflow-x:auto; padding-bottom:4px}
+  .state-wrap svg{display:block; width:100%; min-width:1080px; height:auto}
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse; width:100%; min-width:820px; font-size:13px}
+  th,td{text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{font-size:11.5px; letter-spacing:.06em; color:var(--muted); font-weight:600; background:#fafbf9; white-space:nowrap}
+  td:first-child{font-weight:600; white-space:nowrap}
+  td .sub{display:block; color:var(--muted); font-size:12px; font-weight:400; margin-top:2px}
+  tr:last-child td{border-bottom:none}
+  .chips{display:flex; flex-wrap:wrap; gap:5px}
+  .chip{font-size:11.5px; background:var(--gray-soft); border-radius:5px; padding:2px 7px; white-space:nowrap}
+  .topo{display:grid; grid-template-columns:1fr 28px 1.2fr 28px 1.2fr 28px 1fr; gap:0; align-items:stretch}
+  .topo-arrow{display:flex; align-items:center; justify-content:center; color:#95a39d; font-size:18px; font-weight:600}
+  .topo-box{border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fcfdfb}
+  .topo-box h3{margin:0 0 8px; font-size:12px; color:var(--muted); letter-spacing:.05em; font-weight:700}
+  .topo-box ul{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px}
+  .topo-box li{font-size:12px; line-height:1.45; padding-left:11px; position:relative; color:#2a3c36}
+  .topo-box li::before{content:""; width:4px; height:4px; border-radius:50%; background:#9db2aa; position:absolute; left:0; top:7px}
+  .topo-box.zone{background:var(--teal-soft); border-color:#c3d8d1}
+  .topo-box.zone li::before{background:var(--teal)}
+  .topo-box.data{background:var(--blue-soft); border-color:#c6d5e7}
+  .topo-box.data li::before{background:var(--blue)}
+  .slo-row{display:flex; flex-wrap:wrap; gap:10px; margin-top:14px}
+  .slo{flex:1 1 160px; border:1px solid var(--line); border-radius:10px; padding:9px 12px; background:#fbfcfa}
+  .slo b{display:block; font-size:15px; font-weight:700; color:var(--teal)}
+  .slo span{font-size:11.5px; color:var(--muted)}
+  .adr-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:10px}
+  .adr{border:1px solid var(--line); border-radius:12px; padding:13px 14px; background:#fcfdfb}
+  .adr .id{font-size:11px; font-weight:700; color:var(--teal); letter-spacing:.08em; margin-bottom:5px}
+  .adr b{display:block; font-size:13px; font-weight:600; line-height:1.4; margin-bottom:5px}
+  .adr p{margin:0; font-size:12px; color:var(--muted); line-height:1.65}
+  .note{
+    margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--amber-soft);
+    color:#6a4008; font-size:12px; line-height:1.7;
+  }
+  footer{display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; color:#7b8984; font-size:12px; padding:6px 4px 0}
+  @media (max-width:1060px){
+    .entry-grid,.domains{grid-template-columns:repeat(2,1fr)}
+    .topo{grid-template-columns:1fr; gap:8px}
+    .topo-arrow{transform:rotate(90deg); height:22px}
+    .adr-grid{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:640px){
+    .page{padding:22px 14px 32px}
+    .hero{flex-direction:column; align-items:flex-start}
+    h1{font-size:30px}
+    .layer{grid-template-columns:1fr; gap:8px}
+    .layer-label{border-left:none; border-top:3px solid var(--line); padding:8px 0 0}
+    .entry-grid,.domains,.data-grid,.adr-grid{grid-template-columns:1fr}
+  }
+  @media print{
+    @page{size:A3 landscape; margin:12mm}
+    body{background:#fff}
+    .page{max-width:none; padding:0}
+    .card{border:1px solid #ccc; break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <header class="hero">
+    <div>
+      <p class="eyebrow">乡守 · 县域就医陪护服务平台 / XIANG SHOU</p>
+      <h1><span>守伴</span> 系统架构图</h1>
+      <p class="lede">模块化单体 + 五端共享契约 · 单县起步，把合规写进代码</p>
+    </div>
+    <div class="meta">
+      <span>v1.0</span>
+      <span>2026-12-25</span>
+      <span>配套：../docs/守伴-项目架构文档.md</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="section-head">
+      <span class="no">01</span>
+      <h2>总体架构</h2>
+      <p>入口按阶段建，服务端一个模块化单体；交易、履约、信任、增长四个域边界清晰</p>
+    </div>
+
+    <div class="layer">
+      <div class="layer-label">角色<small>谁在平台里</small></div>
+      <div class="pill-row">
+        <span class="pill">在外子女 / 委托人 <em>付费</em></span>
+        <span class="pill">患者 / 老人 <em>被服务</em></span>
+        <span class="pill">陪诊员 / 护理员 <em>接单</em></span>
+        <span class="pill">运营调度 / 财务 <em>县站</em></span>
+        <span class="pill">医院 / 合规车队 / 食堂 <em>合作方</em></span>
+      </div>
+    </div>
+
+    <div class="flow"></div>
+
+    <div class="layer">
+      <div class="layer-label">入口<small>五端是五个入口，不是五个系统</small></div>
+      <div class="entry-grid">
+        <div class="entry"><span class="tag">P1</span><div class="name">微信小程序</div><div class="desc">子女下单 · 签约 · 支付 · 进度 · 评价</div></div>
+        <div class="entry"><span class="tag">P1</span><div class="name">运营后台 Web</div><div class="desc">调度 · 审核 · 售后 · 结算 · 看板</div></div>
+        <div class="entry"><span class="tag">P1</span><div class="name">接单端 H5</div><div class="desc">抢单 · 签到 · 任务清单 · 上传</div></div>
+        <div class="entry"><span class="tag p2">P2</span><div class="name">子女 App / 接单 App</div><div class="desc">推送 · 后台定位 · 离线队列 · SOS</div></div>
+      </div>
+    </div>
+
+    <div class="flow"></div>
+
+    <div class="layer">
+      <div class="layer-label">接入层<small>统一入口</small></div>
+      <div class="access">
+        <b>HTTPS · WAF · CLB · API Gateway</b>
+        <span>鉴权（JWT / 微信会话） · 限流 · 幂等键 · RequestId · 渠道裁剪（mini / app / caregiver / admin）</span>
+      </div>
+    </div>
+
+    <div class="flow"></div>
+
+    <div class="layer">
+      <div class="layer-label">服务端<small>唯一权威 · 硬校验在这里</small></div>
+      <div class="core">
+        <div class="core-head">
+          <b>守伴服务端 · 模块化单体（NestJS / Node 22）</b>
+          <small>模块只能通过 api 接口互相调用；禁止跨模块查表</small>
+        </div>
+        <div class="domains">
+          <div class="domain">
+            <h3>交易域</h3>
+            <div class="mods">
+              <span class="mod">服务目录 / 医院</span>
+              <span class="mod">价目表版本</span>
+              <span class="mod">报价与价格快照</span>
+              <span class="mod">订单 / 状态机</span>
+              <span class="mod">支付 / 退款</span>
+              <span class="mod">对账</span>
+            </div>
+          </div>
+          <div class="domain d2">
+            <h3>履约域</h3>
+            <div class="mods">
+              <span class="mod">派单 / 抢单池</span>
+              <span class="mod">改派 / 超时</span>
+              <span class="mod">GPS 签到</span>
+              <span class="mod">任务清单 / 留痕</span>
+              <span class="mod">交接 / 事故</span>
+              <span class="mod">陪护员档案</span>
+              <span class="mod">合作方 / 车辆</span>
+            </div>
+          </div>
+          <div class="domain d3">
+            <h3>信任域</h3>
+            <div class="mods">
+              <span class="mod hot">资质门禁</span>
+              <span class="mod hot">合同 / 同意书</span>
+              <span class="mod">保险保单</span>
+              <span class="mod hot">高风险单拦截</span>
+              <span class="mod">投诉 / 售后</span>
+              <span class="mod">审计 / 访问日志</span>
+            </div>
+          </div>
+          <div class="domain d4">
+            <h3>增长与基础</h3>
+            <div class="mods">
+              <span class="mod">评价 / 推荐码</span>
+              <span class="mod">村团长</span>
+              <span class="mod">消息通知</span>
+              <span class="mod">经营分析</span>
+              <span class="mod">账户 / 权限</span>
+              <span class="mod">文件 / 配置</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"></div>
+
+    <div class="layer">
+      <div class="layer-label">异步与数据<small>事务之外不堵主链路</small></div>
+      <div class="data-grid">
+        <div class="stack">
+          <b>事件与任务</b>
+          <p><code>Outbox</code> → <code>BullMQ</code> → 幂等消费者：支付后通知、派单超时、证照到期扫描、保险投保、结算批次、日终对账；失败重试后进死信并告警。</p>
+        </div>
+        <div class="stack">
+          <b>数据与存储</b>
+          <p><code>MySQL 8.4</code> 主备（订单 / 账本 / 快照） · <code>Redis 7</code>（缓存 / 队列 / 短锁） · <code>COS 私有桶</code>（合同 / 服务照片，签名 URL） · 物化视图供经营分析。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow"></div>
+
+    <div class="layer">
+      <div class="layer-label">外部能力<small>每个都包一层防腐适配器</small></div>
+      <div class="pill-row">
+        <span class="pill">微信登录 / 支付 / 订阅消息 <em>P1</em></span>
+        <span class="pill">短信 <em>P1</em></span>
+        <span class="pill">腾讯地图 <em>P1</em></span>
+        <span class="pill">电子签 / 存证 <em>P1–P2</em></span>
+        <span class="pill">实名 / 人脸核身 <em>P2</em></span>
+        <span class="pill">保险 <em>P2</em></span>
+        <span class="pill">发票 <em>P2</em></span>
+        <span class="pill">合规车队 / 食堂 / 医院准入 <em>线下签约</em></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-head">
+      <span class="no">02</span>
+      <h2>订单状态机</h2>
+      <p>唯一权威在 order 模块；每次迁移写状态日志，价格、患者、合同版本全部快照</p>
+    </div>
+    <div class="state-wrap">
+      <svg viewBox="0 0 1240 380" role="img" aria-label="订单主状态与异常分支状态机">
+        <title>订单状态机</title>
+        <desc>从草稿、待支付、已支付、派单、已指派、已接单、前往中、服务中、待确认到已完成的主路径，以及取消、退款、售后分支。</desc>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="#7b8a84" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrowDash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="#b0472f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <style>
+            .st{fill:#ffffff; stroke:#c6d2cc; stroke-width:1}
+            .st-paid{fill:#e6f2ee; stroke:#9ec5ba}
+            .st-active{fill:#fbf0dd; stroke:#dfbe8c}
+            .st-done{fill:#0e6b5c; stroke:#0e6b5c}
+            .st-cancel{fill:#eef1ef; stroke:#cbd4cf}
+            .st-refund{fill:#e8f0f9; stroke:#b9cce2}
+            .st-after{fill:#faeae6; stroke:#dbb1a6}
+            .t{font-size:13.5px; font-weight:600; fill:#1c2b27; text-anchor:middle; dominant-baseline:central}
+            .t-light{fill:#ffffff}
+            .code{font-size:10.5px; fill:#6f7f79; text-anchor:middle; dominant-baseline:central; letter-spacing:.04em}
+            .code-light{fill:#cfe9e2}
+            .edge{stroke:#7b8a84; stroke-width:1.4; fill:none; marker-end:url(#arrow)}
+            .edge-dash{stroke:#b0472f; stroke-width:1.3; fill:none; stroke-dasharray:5 5; marker-end:url(#arrowDash)}
+            .lab{font-size:11px; fill:#5e6d67}
+            .lane{font-size:11px; font-weight:700; fill:#7e8c86; letter-spacing:.12em}
+            .rule{font-size:11.5px; fill:#5e6d67}
+            .rule b{font-weight:600; fill:#31463f}
+          </style>
+        </defs>
+
+        <text class="lane" x="40" y="20">MAIN PATH · 主路径</text>
+        <path class="edge" d="M560 54 Q501 22 442 54"/>
+        <text class="lab" x="574" y="40">超时 / 拒单 → 重派</text>
+
+        <g>
+          <rect class="st" x="40" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="88" y="75">草稿</text><text class="code" x="88" y="93">DRAFT</text>
+        </g>
+        <g>
+          <rect class="st" x="158" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="206" y="75">待支付</text><text class="code" x="206" y="93">PENDING_PAY</text>
+        </g>
+        <g>
+          <rect class="st-paid" x="276" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="324" y="75">已支付</text><text class="code" x="324" y="93">PAID</text>
+        </g>
+        <g>
+          <rect class="st" x="394" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="442" y="75">派单中</text><text class="code" x="442" y="93">DISPATCHING</text>
+        </g>
+        <g>
+          <rect class="st" x="512" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="560" y="75">已指派</text><text class="code" x="560" y="93">ASSIGNED</text>
+        </g>
+        <g>
+          <rect class="st" x="630" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="678" y="75">已接单</text><text class="code" x="678" y="93">ACCEPTED</text>
+        </g>
+        <g>
+          <rect class="st" x="748" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="796" y="75">前往中</text><text class="code" x="796" y="93">EN_ROUTE</text>
+        </g>
+        <g>
+          <rect class="st-active" x="866" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="914" y="75">服务中</text><text class="code" x="914" y="93">IN_SERVICE</text>
+        </g>
+        <g>
+          <rect class="st" x="984" y="54" width="96" height="56" rx="10"/>
+          <text class="t" x="1032" y="75">待确认</text><text class="code" x="1032" y="93">PENDING_CONFIRM</text>
+        </g>
+        <g>
+          <rect class="st-done" x="1102" y="54" width="96" height="56" rx="10"/>
+          <text class="t t-light" x="1150" y="75">已完成</text><text class="code code-light" x="1150" y="93">COMPLETED</text>
+        </g>
+
+        <path class="edge" d="M136 82 L158 82"/>
+        <path class="edge" d="M254 82 L276 82"/>
+        <path class="edge" d="M372 82 L394 82"/>
+        <path class="edge" d="M490 82 L512 82"/>
+        <path class="edge" d="M608 82 L630 82"/>
+        <path class="edge" d="M726 82 L748 82"/>
+        <path class="edge" d="M844 82 L866 82"/>
+        <path class="edge" d="M962 82 L984 82"/>
+        <path class="edge" d="M1080 82 L1102 82"/>
+
+        <text class="lane" x="40" y="186">EXCEPTION · 异常分支（冻结结算 · 全程审计）</text>
+
+        <g>
+          <rect class="st-cancel" x="158" y="196" width="96" height="56" rx="10"/>
+          <text class="t" x="206" y="217">已取消</text><text class="code" x="206" y="235">CANCELLED</text>
+        </g>
+        <g>
+          <rect class="st-refund" x="335" y="196" width="96" height="56" rx="10"/>
+          <text class="t" x="383" y="217">退款中</text><text class="code" x="383" y="235">REFUNDING</text>
+        </g>
+        <g>
+          <rect class="st-refund" x="453" y="196" width="96" height="56" rx="10"/>
+          <text class="t" x="501" y="217">已退款</text><text class="code" x="501" y="235">REFUNDED</text>
+        </g>
+        <g>
+          <rect class="st-after" x="984" y="196" width="96" height="56" rx="10"/>
+          <text class="t" x="1032" y="217">售后 / 事故</text><text class="code" x="1032" y="235">AFTER_SALES</text>
+        </g>
+
+        <path class="edge" d="M206 110 L206 196"/>
+        <text class="lab" x="214" y="150">超时未付 / 取消</text>
+
+        <path class="edge" d="M324 110 L368 196"/>
+        <text class="lab" x="302" y="152" text-anchor="end">取消 / 无法履约</text>
+
+        <path class="edge" d="M442 110 L400 196"/>
+        <text class="lab" x="450" y="162">无人接单</text>
+
+        <path class="edge" d="M431 224 L453 224"/>
+
+        <path class="edge" d="M1032 110 L1032 196"/>
+        <text class="lab" x="1040" y="150">拒收 / 投诉</text>
+
+        <path class="edge" d="M1032 252 L1032 306 L501 306 L501 252"/>
+        <text class="lab" x="766" y="298" text-anchor="middle">协商退款 / 赔付结案</text>
+
+        <path class="edge-dash" d="M1080 224 L1150 224 L1150 110"/>
+        <text class="lab" x="1088" y="176">协商完成</text>
+
+        <text class="rule" x="40" y="342"><tspan font-weight="600" fill="#31463f">状态规则：</tspan>状态迁移白名单 · 每次迁移写状态日志 · 完成不删除快照 · 事故/投诉冻结结算 · 退款只走退款单</text>
+        <text class="rule" x="40" y="362"><tspan font-weight="600" fill="#31463f">支付规则：</tspan>陪诊全额预付；陪护首日预付或定金，后续按天续费；任何情况下不得中断已开始的照护。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-head">
+      <span class="no">03</span>
+      <h2>五端职责矩阵</h2>
+      <p>P1 先用小程序 + 后台 + 接单 H5 跑通，P2 再补两个 App，避免五端同时开工</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>端</th><th>主要用户</th><th>核心职责</th><th>阶段</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>微信小程序</td>
+            <td>在外子女、家属、村团长</td>
+            <td>选服务与报价、患者档案、合同与同意书、支付、进度与照片、评价、分享转介绍</td>
+            <td><span class="chip">P1</span></td>
+          </tr>
+          <tr>
+            <td>运营后台 Web</td>
+            <td>调度、客服、财务、管理员</td>
+            <td>订单工作台、人工派单/改派、退款、陪护员与证照审核、合作方资质、价目表、事故工单、结算对账、经营看板</td>
+            <td><span class="chip">P1</span></td>
+          </tr>
+          <tr>
+            <td>陪护接单端</td>
+            <td>陪诊员、护理员</td>
+            <td>P1 H5：抢单/接单、签到、任务清单、拍照上传、交接提交、SOS<br>P2 App：厂商推送、后台定位、离线队列、强提醒</td>
+            <td><span class="chip">H5 P1</span> <span class="chip">App P2</span></td>
+          </tr>
+          <tr>
+            <td>手机客户端（子女）</td>
+            <td>高频复购子女</td>
+            <td>复用小程序能力 + 推送、多患者档案、周期陪诊、订单跟踪；P2 用 RN 承载</td>
+            <td><span class="chip">P2</span></td>
+          </tr>
+          <tr>
+            <td>服务端</td>
+            <td>全部端</td>
+            <td>唯一权威：报价、状态机、资质门禁、支付退款、结算账本、合规留痕；客户端不直连数据库与外部服务</td>
+            <td><span class="chip">P1 起</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-head">
+      <span class="no">04</span>
+      <h2>部署与信任边界</h2>
+      <p>单地域、双可用区优先；托管数据库 + 两台 ECS 起步，先把备份和审计做实</p>
+    </div>
+    <div class="topo">
+      <div class="topo-box">
+        <h3>公网入口</h3>
+        <ul>
+          <li>小程序 / 子女 App</li>
+          <li>接单 App / H5</li>
+          <li>运营后台（MFA + 可选 IP 白名单）</li>
+          <li>微信支付 / 电子签回调</li>
+        </ul>
+      </div>
+      <div class="topo-arrow">→</div>
+      <div class="topo-box zone">
+        <h3>接入与 VPC 应用区</h3>
+        <ul>
+          <li>WAF → CLB → TLS 终止</li>
+          <li>ECS × 2：api 容器（无状态）</li>
+          <li>Worker：Outbox / 定时任务 / 队列</li>
+          <li>堡垒机 / Session Manager 运维</li>
+          <li>KMS 托管密钥 · 密钥不入库</li>
+        </ul>
+      </div>
+      <div class="topo-arrow">→</div>
+      <div class="topo-box data">
+        <h3>数据区（仅内网）</h3>
+        <ul>
+          <li>RDS MySQL 8.4 主备 · 日备 + binlog PITR 7 天</li>
+          <li>Redis 7 主从（缓存 / 队列 / 短锁）</li>
+          <li>COS 私有桶：合同 / 照片 / 交接单</li>
+          <li>审计日志 / 导出审批 / 脱敏视图</li>
+        </ul>
+      </div>
+      <div class="topo-arrow">↔</div>
+      <div class="topo-box">
+        <h3>外部服务</h3>
+        <ul>
+          <li>微信支付 / 登录 / 订阅消息</li>
+          <li>短信 · 腾讯地图 · 电子签</li>
+          <li>实名核身 · 保险 · 发票</li>
+          <li>出站统一走 NAT 网关与白名单</li>
+        </ul>
+      </div>
+    </div>
+    <div class="slo-row">
+      <div class="slo"><b>99.9%</b><span>月度 API 可用性目标</span></div>
+      <div class="slo"><b>P95 &lt; 300ms</b><span>读接口延迟；写接口 &lt; 500ms</span></div>
+      <div class="slo"><b>RPO ≤ 15min</b><span>数据恢复点；RTO ≤ 4h</span></div>
+      <div class="slo"><b>5 分钟</b><span>支付后未派单即触发运营告警</span></div>
+      <div class="slo"><b>30 秒</b><span>服务中位置上报间隔，仅限服务窗口</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-head">
+      <span class="no">05</span>
+      <h2>关键架构决策</h2>
+      <p>每条都写清“得到什么、放弃什么”，完整版见架构文档 ADR 表</p>
+    </div>
+    <div class="adr-grid">
+      <div class="adr">
+        <div class="id">ADR-001</div>
+        <b>模块化单体，不拆微服务</b>
+        <p>得到本地事务与快速交付；放弃独立扩缩容。用模块接口 + Outbox + CI 依赖检查守住边界，达到触发条件再拆边缘服务。</p>
+      </div>
+      <div class="adr">
+        <div class="id">ADR-002</div>
+        <b>TypeScript 全栈 Monorepo</b>
+        <p>五端共享契约与纯函数规则；代价是 RN 原生能力要单独投入（推送、后台定位）。</p>
+      </div>
+      <div class="adr">
+        <div class="id">ADR-003</div>
+        <b>合规写进服务端硬校验</b>
+        <p>资质到期、合同版本、高风险单、定位窗口、结算冻结由服务端把关；不依赖界面按钮与人工自觉。</p>
+      </div>
+      <div class="adr">
+        <div class="id">ADR-004</div>
+        <b>不自营车辆 / 餐饮 / 医疗</b>
+        <p>只接合规合作方，证照到期自动下架；放弃一部分毛利，换掉非法营运、无证餐饮与非法行医风险。</p>
+      </div>
+      <div class="adr">
+        <div class="id">ADR-005</div>
+        <b>平台自营收款，无钱包</b>
+        <p>规避二清与预付卡风险；先月结/周结，规模化后再接微信支付分账或收付通。</p>
+      </div>
+    </div>
+    <div class="note">
+      <b>落地顺序：</b>第 0–2 周人工验证 → 第 3–8 周 P1（小程序 + 后台 + 接单 H5 + 服务端）→ 第 9–16 周 P2（接单 App、自动派单、保险/电子签、自动结算）→ 第 5–8 月复制第二县。时间不够先砍子女 App、自动派单、优惠裂变；<b>不能砍</b>：合同与同意、资质门禁、服务留痕、支付幂等、对账、事故流程、审计日志。
+    </div>
+  </section>
+
+  <footer>
+    <span>守伴 GuardCare · 乡守县域就医陪护服务平台</span>
+    <span>配套文档：../docs/守伴-项目架构文档.md（v1.0）</span>
+  </footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微信小程序 · 守伴五端 UI 设计稿</title>
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* 微信小程序 · miniapp（Taro 4 + React 18 + TS，微信原生组件规范，390×824 视口） */
+  .wx-nav{flex:none;height:44px;display:flex;align-items:center;justify-content:center;padding:0 106px 0 16px;position:relative;background:var(--wall);z-index:6}
+  .wx-nav h1{font-size:17px;font-weight:700;letter-spacing:.01em;line-height:1;white-space:nowrap}
+  .wx-back{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;background:none;display:grid;place-items:center;color:var(--ink)}
+  .wx-back svg{width:22px;height:22px}
+  .wx-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 22px;scrollbar-width:none}
+  .wx-scroll::-webkit-scrollbar{display:none}
+  .wx-tabbar{flex:none;display:flex;background:#fff;border-top:1px solid var(--line);padding:6px 10px 16px}
+  .wx-tab{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0 1px;font-size:10.5px;font-weight:600;color:var(--faint)}
+  .wx-tab svg{width:23px;height:23px;stroke-width:1.7}
+  .wx-tab[aria-current="page"]{color:var(--teal);font-weight:700}
+  .wx-tab .badge-dot{position:relative}
+  .wx-tab .badge-dot::after{content:"";position:absolute;top:-1px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--amber);border:1.5px solid #fff}
+
+  .wx-title-lg{font-size:22px;font-weight:800;line-height:1.3;letter-spacing:-.005em}
+  .wx-sub{font-size:12.5px;color:var(--muted);line-height:1.65}
+  .wx-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .wx-pad{padding:14px}
+  .wx-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:16px 2px 8px}
+  .wx-sec-head h3{font-size:14px;font-weight:800}
+  .wx-sec-head span{font-size:11.5px;color:var(--muted)}
+
+  /* 首页 */
+  .home-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+  .home-top .loc{background:#fff}
+  .wx-duty{background:var(--ink);color:#F2F6F3;border-radius:14px;padding:13px 14px;position:relative;overflow:hidden;width:100%;text-align:left;border:0}
+  .wx-duty::after{content:"";position:absolute;right:-30px;top:-34px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .22),transparent 68%);pointer-events:none}
+  .wx-duty .top{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.04em;color:#A9C2B9;position:relative;z-index:1}
+  .wx-duty .live{display:inline-flex;align-items:center;gap:6px;color:var(--amber)}
+  .wx-duty .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px rgb(231 165 60 / .22)}
+  .wx-duty h4{font-size:16.5px;font-weight:800;margin-top:7px;position:relative;z-index:1}
+  .wx-duty .meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px;font-size:11.5px;color:#C5D5CF;position:relative;z-index:1}
+  .wx-duty .meta b{color:#fff;font-weight:600}
+  .wx-duty .go{display:inline-flex;align-items:center;gap:2px;color:var(--amber);font-weight:700;font-size:11.5px}
+  .wx-duty .go svg{width:12px;height:12px}
+
+  .svc-cell{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;padding:12px 13px;border-bottom:1px solid var(--line)}
+  .svc-cell:last-child{border-bottom:0}
+  .svc-cell:active{background:var(--surface-2)}
+  .svc-cell .ic{width:38px;height:38px;border-radius:10px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;flex:none}
+  .svc-cell .ic svg{width:20px;height:20px}
+  .svc-cell b{display:block;font-size:14px;font-weight:700;line-height:1.4}
+  .svc-cell small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px;line-height:1.45}
+  .svc-cell .price{margin-left:auto;text-align:right;flex:none;font-family:var(--font-num);font-size:13px;font-weight:600;color:var(--teal);white-space:nowrap}
+  .svc-cell .price em{display:block;font-style:normal;font-family:var(--font-ui);font-size:10.5px;color:var(--muted);font-weight:500;margin-top:1px}
+  .svc-cell .chev{width:14px;height:14px;color:var(--faint);flex:none}
+
+  .family-row{display:flex;align-items:center;gap:10px;padding:12px 13px;width:100%;text-align:left;background:none;border:0}
+  .family-row:active{background:var(--surface-2)}
+  .family-row .avatar{width:38px;height:38px;font-size:14px}
+  .family-row b{font-size:13.5px;font-weight:700;display:block}
+  .family-row small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+  .family-row .chev{width:14px;height:14px;color:var(--faint);margin-left:auto;flex:none}
+
+  .share-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;min-height:44px;border-radius:12px;border:1px solid var(--teal-100);background:var(--teal-50);color:var(--teal-800);font-size:13.5px;font-weight:700}
+  .share-btn svg{width:16px;height:16px}
+  .wx-footnote{font-size:11px;color:var(--faint);line-height:1.65;text-align:center;margin-top:14px;padding:0 8px}
+
+  /* 下单 */
+  .wx-chips{display:flex;gap:7px;flex-wrap:wrap}
+  .wx-chips .chip{padding:7px 12px;font-size:12.5px;border-radius:10px;border:1px solid var(--line);background:#fff}
+  .wx-chips .chip[aria-pressed="true"]{background:var(--teal-50);border-color:var(--teal);color:var(--teal-800);box-shadow:0 0 0 1px var(--teal) inset;font-weight:700}
+  .wx-field-label{font-size:12px;font-weight:700;color:var(--muted);margin:14px 2px 7px}
+  .wx-cell{display:flex;align-items:center;gap:10px;width:100%;background:#fff;border:0;border-bottom:1px solid var(--line);padding:13px 13px;text-align:left}
+  .wx-cell:last-child{border-bottom:0}
+  .wx-cell b{font-size:13.5px;font-weight:700;display:block}
+  .wx-cell small{font-size:11.5px;color:var(--muted);display:block;margin-top:1px}
+  .wx-cell .end{margin-left:auto;color:var(--faint);font-size:12px;display:flex;align-items:center;gap:3px;flex:none}
+  .wx-cell .end svg{width:14px;height:14px}
+  .quote-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;font-size:12.5px}
+  .quote-row+.quote-row{border-top:1px dashed var(--line)}
+  .quote-row span:first-child{color:var(--muted)}
+  .quote-row .v{font-weight:700}
+  .quote-row.total{border-top:1px solid var(--line);margin-top:4px;padding-top:11px;font-size:14px}
+  .quote-row.total .v{font-family:var(--font-num);font-size:20px;font-weight:600;color:var(--teal)}
+  .wx-bar{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px 18px;background:#fff;border-top:1px solid var(--line)}
+  .wx-bar .sum{flex:1;min-width:0}
+  .wx-bar .sum small{display:block;font-size:11px;color:var(--muted);font-weight:600;line-height:1.3}
+  .wx-bar .sum b{font-family:var(--font-num);font-size:22px;font-weight:600;line-height:1.15}
+  .wx-bar .btn{min-height:46px;border-radius:12px;font-size:15px}
+
+  /* 订单详情 */
+  .steps{display:flex;align-items:flex-start;justify-content:space-between;padding:4px 2px 2px}
+  .step{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;min-width:0}
+  .step::before{content:"";position:absolute;top:5px;left:-50%;width:100%;height:1.5px;background:var(--line)}
+  .step:first-child::before{display:none}
+  .step.done::before,.step.now::before{background:var(--teal)}
+  .step i{width:11px;height:11px;border-radius:50%;background:#fff;border:1.5px solid var(--line-strong);position:relative;z-index:1}
+  .step.done i{background:var(--teal);border-color:var(--teal)}
+  .step.now i{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 3px rgb(231 165 60 / .24)}
+  .step span{font-size:10px;font-weight:600;color:var(--faint);white-space:nowrap}
+  .step.done span{color:var(--ink)}
+  .step.now span{color:var(--amber-ink);font-weight:800}
+  .wx-person{display:flex;align-items:center;gap:10px;padding:12px 13px}
+  .wx-person .avatar{width:38px;height:38px;font-size:14px}
+  .wx-person b{font-size:13.5px;font-weight:700;display:block}
+  .wx-person small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+  .wx-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+  .wx-tags .tag{font-size:10.5px;padding:1px 7px}
+  .wx-photos{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .wx-photo{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:linear-gradient(140deg,#D7E3DE,#B9CCC5 55%,#9FB6AE);display:flex;align-items:flex-end;padding:5px}
+  .wx-photo::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgb(255 255 255 / .14) 0 2px,transparent 2px 13px)}
+  .wx-photo.em{background:linear-gradient(140deg,#E8DCC4,#CFC4AC 60%,#A99E86)}
+  .wx-photo em{position:relative;font-style:normal;font-family:var(--font-num);font-size:9px;color:#fff;background:rgb(18 33 29 / .62);border-radius:4px;padding:1px 4px}
+  .wx-kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:12.5px;border-bottom:1px dashed var(--line)}
+  .wx-kv:last-child{border-bottom:0}
+  .wx-kv dt{color:var(--muted);flex:none}
+  .wx-kv dd{font-weight:600;text-align:right}
+  .wx-alert{display:flex;gap:8px;align-items:flex-start;background:var(--amber-soft);border:1px solid #EED9AC;border-radius:11px;padding:10px 11px;font-size:11.5px;line-height:1.6;color:var(--amber-ink)}
+  .wx-alert.teal{background:var(--teal-50);border-color:var(--teal-100);color:var(--teal-800)}
+  .wx-alert svg{width:14px;height:14px;flex:none;margin-top:2px}
+
+  /* 订单列表 */
+  .wx-order{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px;margin-top:9px}
+  .wx-order .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .wx-order .no{font-family:var(--font-num);font-size:11px;color:var(--muted);letter-spacing:.03em}
+  .wx-order h4{font-size:14.5px;font-weight:800;margin-top:6px}
+  .wx-order .meta{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+  .wx-order .foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);font-size:12px}
+  .wx-order .foot b{font-family:var(--font-num);font-size:15px;font-weight:600}
+
+  /* 我的 */
+  .me-head{display:flex;align-items:center;gap:12px;padding:14px;background:var(--ink);color:#F2F6F3;border-radius:16px;position:relative;overflow:hidden}
+  .me-head::after{content:"";position:absolute;right:-34px;top:-40px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .2),transparent 68%)}
+  .me-head .avatar{width:48px;height:48px;font-size:17px;background:var(--amber-soft);color:var(--amber-ink)}
+  .me-head h3{font-size:17px;font-weight:800}
+  .me-head .sub{color:#A9C2B9;margin-top:2px}
+  .wx-menu{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:12px}
+  .wx-menu button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 13px;text-align:left;font-size:13.5px;font-weight:600}
+  .wx-menu button:last-child{border-bottom:0}
+  .wx-menu button:active{background:var(--surface-2)}
+  .wx-menu svg.m{width:18px;height:18px;color:var(--muted);flex:none}
+  .wx-menu .val{margin-left:auto;font-size:11.5px;color:var(--faint);font-weight:500}
+  .wx-menu .chev{width:14px;height:14px;color:var(--faint);flex:none;margin-left:auto}
+  .wx-menu button.danger{color:var(--red)}
+
+  /* 弹层（微信底部操作表风格） */
+  .sheet-mask{position:absolute;inset:0;background:rgb(10 24 20 / .5);display:none;align-items:flex-end;z-index:40;border-radius:40px}
+  .sheet-mask.open{display:flex;animation:fadeIn .18s ease}
+  .sheet{width:100%;background:#fff;border-radius:22px 22px 0 0;padding:16px 16px 22px;max-height:86%;overflow-y:auto;animation:sheetUp .26s cubic-bezier(.2,.75,.25,1);scrollbar-width:none}
+  .sheet::-webkit-scrollbar{display:none}
+  .sheet h3{font-size:16.5px;font-weight:800;text-align:center}
+  .sheet .sheet-sub{font-size:12px;color:var(--muted);text-align:center;line-height:1.65;margin-top:6px}
+  .sheet-close{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:700;margin-top:12px}
+  .pay-amount{text-align:center;padding:6px 0 12px;border-bottom:1px solid var(--line);margin-top:10px}
+  .pay-amount .n{font-family:var(--font-num);font-size:38px;font-weight:600;line-height:1.1}
+  .pay-amount .n small{font-size:19px;margin-right:2px}
+  .pay-rows{display:flex;justify-content:space-between;gap:10px;padding:11px 0;font-size:12.5px;border-bottom:1px dashed var(--line)}
+  .pay-rows span:first-child{color:var(--muted)}
+  .pay-rows b{font-weight:700}
+  .stars{display:flex;gap:6px;justify-content:center;margin:12px 0 4px}
+  .star-btn{border:0;background:none;padding:2px;color:var(--line-strong)}
+  .star-btn svg{width:32px;height:32px;fill:currentColor;stroke:none}
+  .star-btn.on{color:var(--amber)}
+  .sheet .btn{min-height:46px;border-radius:12px;font-size:14.5px}
+  .wx-sheet-grip{width:36px;height:4px;border-radius:4px;background:var(--line-strong);margin:0 auto 12px}
+  .form-row{margin-top:10px}
+  .form-row label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
+  .form-row .input{height:42px;border-radius:10px;font-size:14px}
+  .sheet .share-card{background:var(--ink);color:#F2F6F3;border-radius:14px;padding:15px;margin-top:12px;position:relative;overflow:hidden}
+  .sheet .share-card::after{content:"";position:absolute;right:-26px;top:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .22),transparent 68%)}
+  .sheet .share-card b{font-size:15px;font-weight:800;display:block;position:relative;z-index:1}
+  .sheet .share-card p{font-size:11.5px;color:#B9CCC5;line-height:1.7;margin-top:5px;position:relative;z-index:1}
+  .sheet .share-card .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;position:relative;z-index:1}
+  .sheet .share-card .row span{font-size:10.5px;border:1px solid rgb(255 255 255 / .2);border-radius:999px;padding:2px 8px;color:#DCE8E3}
+
+  /* 合同与授权 / 售后 */
+  .doc-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .doc-row:last-child{border-bottom:0}
+  .doc-row b{font-size:13.5px;font-weight:700;display:block;line-height:1.45}
+  .doc-row small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+  .wx-doc{font-size:12.5px;line-height:1.8;color:var(--muted)}
+  .wx-doc h4{font-size:13px;font-weight:800;color:var(--ink);margin:12px 0 4px}
+  .wx-doc h4:first-child{margin-top:0}
+  .wx-upload{width:100%;min-height:46px;border-radius:12px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:13px;font-weight:600}
+  .wx-upload.picked{border-style:solid;border-color:var(--teal);background:var(--teal-50);color:var(--teal-800)}
+  .wx-upload svg{width:17px;height:17px}
+  /* 登录与绑定手机号 */
+  .wx-login-brand{display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 10px 16px}
+  .wx-login-brand svg{width:56px;height:56px;margin-bottom:12px}
+  .wx-login-brand b{font-size:21px;font-weight:800;letter-spacing:.08em;line-height:1.2}
+  .wx-login-brand span{font-size:12px;color:var(--muted);margin-top:5px}
+  .wx-login-avatar{width:40px;height:40px;border-radius:10px;background:var(--amber-soft);color:var(--amber-ink);display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  .wx-login-card .field-label{font-size:11.5px;font-weight:700;color:var(--muted);display:block;margin-bottom:5px}
+  .wx-login-card .input-affix{height:44px;border-radius:11px}
+  .wx-login-card .input-affix input{font-size:14px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+  <symbol id="i-orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6v3H9zM8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-3.6 3.6-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-escort" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.4-3.4 2.6-5.4 5.5-5.4s5.1 2 5.5 5.4"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.3.2 3.8 1.8 4 4.4"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V7M3 13h18v5M21 18v-4.5a2.5 2.5 0 0 0-2.5-2.5H11v4"/><circle cx="7.2" cy="10.4" r="1.7"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 15.5 5.6 10a2 2 0 0 1 1.9-1.4h9a2 2 0 0 1 1.9 1.4L20 15.5v3.5h-2.5V17h-11v2H4Z"/><circle cx="7.6" cy="14" r="1.1"/><circle cx="16.4" cy="14" r="1.1"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0Z"/><path d="M8 8.5c0-1.5 1-2 1-3.5M12 8.5c0-1.5 1-2 1-3.5M16 8.5c0-1.5 1-2 1-3.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4.5h4l1.5 4-2.2 1.6a12 12 0 0 0 5.6 5.6L15.5 14l4 1.5v4a1.5 1.5 0 0 1-1.6 1.5C10 20.6 3.4 14 3 6.1A1.5 1.5 0 0 1 4.5 4.5Z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="m8.8 10.8 6.4-4M8.8 13.2l6.4 4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5Z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h4.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4Z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8Z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v11H4Z"/><circle cx="12" cy="14" r="3.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></symbol>
+</svg>
+
+<div class="proto">
+  <header class="proto-top">
+    <svg class="route-bg" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-40 208 C 240 208 300 74 600 122 S 980 192 1240 62 S 1440 42 1500 32" fill="none" stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+      <circle cx="600" cy="122" r="5" fill="#E7A53C" fill-opacity=".55"/>
+      <circle cx="1240" cy="62" r="5" fill="#E7A53C" fill-opacity=".3"/>
+    </svg>
+    <div class="proto-top-in">
+      <div>
+        <div class="proto-kicker">守伴 GUARDCARE · 五端 UI 设计稿</div>
+        <h1 class="proto-title">微信小程序 —— 不装 App，<br><em>也能替爸妈把号挂上。</em></h1>
+        <p class="proto-desc">给在外子女与村团长的轻量渠道：微信登录、下单支付、查进度、确认交接单、分享给家人。按微信原生组件与 WeUI 风格实现，不复用 soforge-design 的 Web 组件；品牌主色与 App / 官网一致。</p>
+      </div>
+      <div class="proto-meta">
+        <span class="meta-plate"><b>miniapp</b></span>
+        <span class="meta-plate">Taro 4 + React 18 + TS</span>
+        <span class="meta-plate">/api/v1/mini/*</span>
+        <span class="meta-plate">9 个页面 · 可点击</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="proto-body">
+    <aside class="proto-side">
+      <div class="side-card">
+        <div class="side-title">页面索引 · 点击直达</div>
+        <nav class="screen-list" aria-label="小程序页面索引">
+          <button class="screen-btn" data-goto="login"><span>微信登录与绑定</span><span class="n">M0</span></button>
+          <button class="screen-btn" data-goto="home"><span>首页 · 服务与值守</span><span class="n">M1</span></button>
+          <button class="screen-btn" data-goto="create"><span>下单 · 报价与支付</span><span class="n">M2</span></button>
+          <button class="screen-btn" data-goto="orders"><span>订单列表</span><span class="n">M3</span></button>
+          <button class="screen-btn" data-goto="detail"><span>订单详情</span><span class="n">M4</span></button>
+          <button class="screen-btn" data-goto="patient"><span>家人档案</span><span class="n">M5</span></button>
+          <button class="screen-btn" data-goto="mine"><span>我的</span><span class="n">M6</span></button>
+          <button class="screen-btn" data-goto="contracts"><span>合同与授权</span><span class="n">M7</span></button>
+          <button class="screen-btn" data-goto="after-sales"><span>售后与客服</span><span class="n">M8</span></button>
+        </nav>
+      </div>
+      <div class="side-card">
+        <div class="side-title">当前页面 · 设计说明</div>
+        <div class="note-box" id="note" aria-live="polite"></div>
+      </div>
+      <div class="side-card">
+        <div class="side-title">试试点这些</div>
+        <ul class="note-list note-box">
+          <li>首页点任一服务 → 下单页切换服务看报价变化</li>
+          <li>下单页「提交订单」→ 支付弹层 → 确认支付</li>
+          <li>订单详情点「确认交接单」，再点「去评价」</li>
+          <li>首页底部「分享给家人」看转发卡片</li>
+        </ul>
+        <a class="btn btn-ghost btn-sm btn-block mt-12" href="../index.html">← 返回五端总览</a>
+      </div>
+    </aside>
+
+    <main class="proto-stage">
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="sysbar" id="sysbar">
+            <span class="num">09:42</span>
+            <span class="sys-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.2 5.8 8.8a3.2 3.2 0 0 1 4.4 0Z"/><path d="M3.6 6.6a6.3 6.3 0 0 1 8.8 0l-1.4 1.4a4.3 4.3 0 0 0-6 0Z"/><path d="M1.3 4.2a9.6 9.6 0 0 1 13.4 0l-1.4 1.4a7.6 7.6 0 0 0-10.6 0Z"/></svg>
+              <svg viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="3" width="14" height="6" rx="1" fill="currentColor"/><rect x="21.4" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg>
+            </span>
+          </div>
+          <!-- 微信胶囊 -->
+          <div class="wx-capsule" aria-hidden="true">
+            <i><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></i>
+            <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg></i>
+          </div>
+
+          <div class="app" id="app">
+
+            <!-- M0 微信登录与绑定手机号 -->
+            <section class="view" data-view="login" aria-label="登录与绑定手机号">
+              <header class="wx-nav"><h1>登录守伴</h1></header>
+              <div class="wx-scroll">
+                <div class="wx-login-brand">
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                  <b>守伴</b>
+                  <span>你不在场，我们替你在场。</span>
+                </div>
+
+                <div class="wx-card wx-pad wx-login-card">
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span class="wx-login-avatar">燕</span>
+                    <div class="grow"><b style="font-size:14px;font-weight:800">微信用户 · 陈晓燕</b><div class="wx-sub">申请获取你的昵称、头像与手机号</div></div>
+                    <span class="tag teal no-dot">微信授权</span>
+                  </div>
+                  <p class="wx-sub" style="margin-top:10px">手机号仅用于登录、订单通知与客服联系；不会展示给陪护员，也不用于营销外呼。</p>
+                  <button type="button" class="btn btn-primary btn-block" id="wxLoginBtn" style="margin-top:12px">微信手机号快速验证并登录</button>
+                  <button type="button" class="link-btn" id="wxOtherToggle" style="margin-top:11px">使用其他手机号登录</button>
+
+                  <div id="wxPhoneForm" hidden style="margin-top:10px">
+                    <label class="field-label" for="wxPhone">手机号</label>
+                    <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input id="wxPhone" type="tel" inputmode="numeric" placeholder="请输入 11 位手机号" aria-label="手机号"></label>
+                    <label class="field-label" for="wxCode" style="margin-top:9px">短信验证码</label>
+                    <label class="input-affix"><input id="wxCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="验证码"><button type="button" class="code-btn" id="wxSend">获取验证码</button></label>
+                    <button type="button" class="btn btn-ghost btn-block" id="wxPhoneLogin" style="margin-top:9px;min-height:42px">验证并登录</button>
+                    <p class="wx-sub" style="margin-top:7px;font-size:11px">未绑定过的手机号将自动创建守伴账号。</p>
+                  </div>
+                </div>
+
+                <button type="button" class="check" id="wxAgree" style="margin-top:14px;padding:0 4px" aria-pressed="false">
+                  <span class="check-box" aria-hidden="true"></span>
+                  <span>我已阅读并同意《用户协议》《隐私政策》与《敏感个人信息处理规则》</span>
+                </button>
+                <div class="row" style="gap:12px;margin-top:6px;padding:0 4px">
+                  <button type="button" class="link-btn" data-doc="contract">查看用户协议</button>
+                  <button type="button" class="link-btn" data-doc="privacy">查看隐私政策</button>
+                  <button type="button" class="link-btn" data-doc="sensitive">敏感信息规则</button>
+                </div>
+                <p class="wx-footnote">微信登录仅获取昵称、头像与手机号；登录后可随时在「我的」里退出或撤回授权。</p>
+                <div style="height:8px"></div>
+              </div>
+            </section>
+
+            <!-- M1 首页 -->
+            <section class="view active" data-view="home" aria-label="首页">
+              <header class="wx-nav"><h1>守伴陪诊陪护</h1></header>
+              <div class="wx-scroll">
+                <div class="home-top">
+                  <button type="button" class="loc" data-toast="当前已开通：青禾县（演示）"><svg class="ico"><use href="#i-pin"/></svg>青禾县 · 青禾县人民医院</button>
+                  <button type="button" class="iconbtn" aria-label="客服" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-phone"/></svg></button>
+                </div>
+
+                <button type="button" class="wx-duty" data-goto="detail" data-detail-mode="active">
+                  <span class="top"><span class="live">陪诊进行中</span><span class="num" style="letter-spacing:.06em">GC2612250142</span></span>
+                  <h4>门诊楼 3F · 陪同候检</h4>
+                  <span class="meta"><span>李桂兰 <b>半天陪诊</b> · 周春梅陪同</span><span class="go">看进度 <svg class="ico"><use href="#i-chev"/></svg></span></span>
+                </button>
+
+                <div class="wx-sec-head"><h3>需要什么帮助</h3><span>价格以报价为准</span></div>
+                <div class="wx-card">
+                  <button type="button" class="svc-cell" data-svc="escort">
+                    <span class="ic"><svg class="ico"><use href="#i-escort"/></svg></span>
+                    <span><b>陪同就医</b><small>取号、陪同检查、取药取报告、记录医嘱</small></span>
+                    <span class="price">¥128 起<em>半天 / 全天 ¥218</em></span><svg class="ico chev"><use href="#i-chev"/></svg>
+                  </button>
+                  <button type="button" class="svc-cell" data-svc="inpatient">
+                    <span class="ic"><svg class="ico"><use href="#i-bed"/></svg></span>
+                    <span><b>住院陪护</b><small>床边生活照护、夜间陪护、交接记录</small></span>
+                    <span class="price">¥180 起<em>白班 / 夜班 ¥220</em></span><svg class="ico chev"><use href="#i-chev"/></svg>
+                  </button>
+                  <button type="button" class="svc-cell" data-svc="transport">
+                    <span class="ic"><svg class="ico"><use href="#i-car"/></svg></span>
+                    <span><b>合规接送</b><small>代叫合规车辆、行程同步、上下车交接</small></span>
+                    <span class="price">¥12<em>调度费 / 车费实报</em></span><svg class="ico chev"><use href="#i-chev"/></svg>
+                  </button>
+                  <button type="button" class="svc-cell" data-svc="meal">
+                    <span class="ic"><svg class="ico"><use href="#i-bowl"/></svg></span>
+                    <span><b>餐点代办</b><small>代订食堂 / 合作餐馆，备注忌口</small></span>
+                    <span class="price">¥6<em>代订费 / 餐费实报</em></span><svg class="ico chev"><use href="#i-chev"/></svg>
+                  </button>
+                </div>
+
+                <div class="wx-sec-head"><h3>家人档案</h3><button type="button" class="link-btn" data-goto="patient">管理 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev"/></svg></button></div>
+                <div class="wx-card">
+                  <button type="button" class="family-row" data-goto="patient">
+                    <span class="avatar">兰</span>
+                    <span class="grow"><b>李桂兰 <span style="font-weight:500;color:var(--muted);font-size:11.5px">母亲 · 68 岁</span></b><small>耳背，请说方言 · 已签署代办授权</small></span>
+                    <span class="tag teal">默认</span><svg class="ico chev"><use href="#i-chev"/></svg>
+                  </button>
+                </div>
+
+                <button type="button" class="share-btn" data-sheet="share"><svg class="ico"><use href="#i-share"/></svg>分享给家人，一起看进度</button>
+                <p class="wx-footnote">守伴提供就医流程协助与住院生活照护，不提供诊疗服务。<br>每一单都有合同、保险与可追溯的服务记录。</p>
+                <div style="height:8px"></div>
+              </div>
+              <nav class="wx-tabbar" aria-label="底部导航">
+                <button type="button" class="wx-tab" data-goto="home" aria-current="page"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="wx-tab" data-goto="orders"><span class="badge-dot"><svg class="ico"><use href="#i-orders"/></svg></span>订单</button>
+                <button type="button" class="wx-tab" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- M2 下单 -->
+            <section class="view" data-view="create" aria-label="下单">
+              <header class="wx-nav"><button type="button" class="wx-back" aria-label="返回" data-goto="home"><svg class="ico"><use href="#i-back"/></svg></button><h1>预约服务</h1></header>
+              <div class="wx-scroll">
+                <div class="wx-field-label" style="margin-top:2px">选服务</div>
+                <div class="wx-chips" id="svcChips">
+                  <button type="button" class="chip" aria-pressed="true" data-sku="escort">陪同就医</button>
+                  <button type="button" class="chip" aria-pressed="false" data-sku="inpatient">住院陪护</button>
+                  <button type="button" class="chip" aria-pressed="false" data-sku="transport">合规接送</button>
+                  <button type="button" class="chip" aria-pressed="false" data-sku="meal">餐点代办</button>
+                </div>
+
+                <div class="wx-field-label">可选规格</div>
+                <div class="wx-chips" id="skuChips"></div>
+
+                <div class="wx-field-label">给谁下单</div>
+                <div class="wx-card">
+                  <button type="button" class="wx-cell" data-goto="patient">
+                    <span class="avatar sm">兰</span>
+                    <span><b>李桂兰 · 母亲 · 68 岁</b><small>耳背，请说方言 · 已授权代办</small></span>
+                    <span class="end">更换 <svg class="ico"><use href="#i-chev"/></svg></span>
+                  </button>
+                </div>
+
+                <div class="wx-field-label">去哪家医院</div>
+                <div class="wx-chips" data-chipgroup="hospital">
+                  <button type="button" class="chip" aria-pressed="true">青禾县人民医院</button>
+                  <button type="button" class="chip" aria-pressed="false">青禾县中医院</button>
+                </div>
+
+                <div class="wx-field-label">服务日期与时段</div>
+                <div class="wx-chips" data-chipgroup="date" style="margin-bottom:7px">
+                  <button type="button" class="chip" aria-pressed="true">今天 12-25</button>
+                  <button type="button" class="chip" aria-pressed="false">明天 12-26</button>
+                  <button type="button" class="chip" aria-pressed="false">周日 12-27</button>
+                </div>
+                <div class="wx-chips" data-chipgroup="slot">
+                  <button type="button" class="chip" aria-pressed="true">08:30–12:00</button>
+                  <button type="button" class="chip" aria-pressed="false">14:00–17:30</button>
+                </div>
+
+                <div class="wx-field-label">给陪护员的交代（选填）</div>
+                <textarea class="textarea" id="miniRemark" style="min-height:70px;font-size:14px;border-radius:12px" placeholder="例如：老人耳背，请说方言">老人耳背，请说方言。</textarea>
+
+                <div class="wx-field-label">报价明细</div>
+                <div class="wx-card wx-pad">
+                  <div class="quote-row"><span id="qLabel">半天陪诊 × 1 次</span><span class="v num" id="qBase">¥128.00</span></div>
+                  <div class="quote-row"><span id="qNote">平台服务费已包含</span><span class="v" id="qExtra">¥0.00</span></div>
+                  <div class="quote-row total"><span>合计（以服务端报价为准）</span><span class="v" id="qTotal">¥128.00</span></div>
+                </div>
+                <div class="wx-alert teal" style="margin-top:10px"><svg class="ico"><use href="#i-shield"/></svg><div>提交订单前会请你逐项勾选风险告知、敏感信息单独同意与服务合同；支付后进入派单，5 分钟内未指派会告警。</div></div>
+                <div style="height:8px"></div>
+              </div>
+              <div class="wx-bar">
+                <div class="sum"><small>应付合计</small><b id="barTotal">¥128.00</b></div>
+                <button type="button" class="btn btn-primary" style="min-width:150px" id="submitOrder">提交订单</button>
+              </div>
+            </section>
+
+            <!-- M3 订单列表 -->
+            <section class="view" data-view="orders" aria-label="订单列表">
+              <header class="wx-nav"><h1>我的订单</h1></header>
+              <div class="wx-scroll">
+                <div class="chips" id="miniOrderFilter" style="margin-bottom:4px">
+                  <button type="button" class="chip" aria-pressed="true" data-mfilter="all">全部</button>
+                  <button type="button" class="chip" aria-pressed="false" data-mfilter="active">进行中</button>
+                  <button type="button" class="chip" aria-pressed="false" data-mfilter="done">已完成</button>
+                </div>
+
+                <button type="button" class="wx-order" id="newOrderCard" data-morder="active" data-goto="detail" hidden>
+                  <div class="top"><span class="no">GC2612250151</span><span class="tag amber">已支付 · 待派单</span></div>
+                  <h4>半天陪诊 · 李桂兰</h4>
+                  <p class="meta">今天 08:30–12:00 · 青禾县人民医院</p>
+                  <div class="foot"><span class="sub-sm">实付 <b style="color:var(--ink);font-size:13px">¥128.00</b></span><span class="link-btn">查看</span></div>
+                </button>
+
+                <button type="button" class="wx-order" data-morder="active" data-detail-mode="active" data-goto="detail">
+                  <div class="top"><span class="no">GC2612250142</span><span class="tag amber live">陪诊进行中</span></div>
+                  <h4>半天陪诊 · 李桂兰</h4>
+                  <p class="meta">今天 08:30–12:00 · 青禾县人民医院 · 周春梅</p>
+                  <div class="foot"><span class="sub-sm">实付 <b style="color:var(--ink);font-size:13px">¥128.00</b></span><span class="link-btn">查看进度</span></div>
+                </button>
+
+                <button type="button" class="wx-order" data-morder="done" data-toast="演示：历史订单查看当前进行中的订单">
+                  <div class="top"><span class="no">GC2612170038</span><span class="tag teal">已完成</span></div>
+                  <h4>住院陪护（白班）· 李桂兰</h4>
+                  <p class="meta">12-17 08:00–18:00 · 青禾县中医院 · 王建国</p>
+                  <div class="foot"><span class="sub-sm">实付 <b style="color:var(--ink);font-size:13px">¥180.00</b></span><span class="link-btn">已评价 · 5 星</span></div>
+                </button>
+                <div style="height:8px"></div>
+              </div>
+              <nav class="wx-tabbar" aria-label="底部导航">
+                <button type="button" class="wx-tab" data-goto="home"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="wx-tab" data-goto="orders" aria-current="page"><svg class="ico"><use href="#i-orders"/></svg>订单</button>
+                <button type="button" class="wx-tab" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- M4 订单详情 -->
+            <section class="view" data-view="detail" aria-label="订单详情">
+              <header class="wx-nav"><button type="button" class="wx-back" aria-label="返回" data-goto="orders"><svg class="ico"><use href="#i-back"/></svg></button><h1>订单详情</h1></header>
+              <div class="wx-scroll">
+                <!-- 进行中 -->
+                <div id="detailActive">
+                  <div class="wx-duty" style="padding:13px 14px">
+                    <span class="top"><span class="live">陪诊进行中</span><span class="num" style="letter-spacing:.05em">12-25 上午</span></span>
+                    <h4>门诊楼 3F · 陪同候检</h4>
+                    <span class="meta"><span>李桂兰 <b>半天陪诊</b> · 周春梅</span><span class="num" style="font-size:22px;font-weight:600;color:#fff">09:42</span></span>
+                  </div>
+                  <div class="wx-card" style="margin-top:10px;padding:13px 10px 10px">
+                    <div class="steps">
+                      <div class="step done"><i></i><span>已支付</span></div>
+                      <div class="step done"><i></i><span>已派单</span></div>
+                      <div class="step done"><i></i><span>已接单</span></div>
+                      <div class="step done"><i></i><span>已签到</span></div>
+                      <div class="step now"><i></i><span>服务中</span></div>
+                      <div class="step"><i></i><span>待确认</span></div>
+                    </div>
+                  </div>
+                  <div class="wx-card" style="margin-top:10px">
+                    <div class="wx-person">
+                      <span class="avatar">周</span>
+                      <div class="grow"><b>周春梅 <span style="font-weight:500;color:var(--muted);font-size:11.5px">陪诊员 · 护理员</span></b><small>服务 128 单 · 评分 4.9 · 青禾县本地</small><div class="wx-tags"><span class="tag teal no-dot">健康证已核验</span><span class="tag teal no-dot">培训通过</span><span class="tag outline no-dot">本单已投保</span></div></div>
+                      <button type="button" class="iconbtn" aria-label="联系陪护员" data-toast="演示：正在拨打 周春梅 138****2046"><svg class="ico"><use href="#i-phone"/></svg></button>
+                    </div>
+                  </div>
+
+                  <div class="wx-sec-head"><h3>交接记录</h3><span>每 24h 自动确认</span></div>
+                  <div class="wx-card wx-pad" style="padding-top:13px;padding-bottom:6px">
+                    <div class="tl">
+                      <div class="tl-item done"><span class="tl-time">09:12</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">到院签到</div><div class="tl-desc">距服务地点 42m，围栏 500m 内。</div></div></div>
+                      <div class="tl-item done"><span class="tl-time">09:18</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">取号完成</div><div class="tl-desc">内科门诊 A031 · 前面 6 位候诊。</div></div></div>
+                      <div class="tl-item now"><span class="tl-time">09:42</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">陪同至检验科采血</div><div class="tl-desc">采血后按压 5 分钟；2 张记录照片已上传。</div></div></div>
+                    </div>
+                  </div>
+
+                  <div class="wx-sec-head"><h3>服务记录照片</h3><span>带时间水印</span></div>
+                  <div class="wx-photos">
+                    <div class="wx-photo em"><em>09:18 挂号窗</em></div>
+                    <div class="wx-photo"><em>09:42 检验科</em></div>
+                    <div class="wx-photo" style="background:repeating-linear-gradient(135deg,#E4EBE7 0 8px,#D6E1DC 8px 16px);align-items:center;justify-content:center"><em style="background:rgb(18 33 29 / .5)">更多 1 张</em></div>
+                  </div>
+
+                  <div class="wx-sec-head"><h3>订单信息</h3></div>
+                  <div class="wx-card wx-pad" style="padding-top:6px;padding-bottom:6px">
+                    <dl>
+                      <div class="wx-kv"><dt>单号</dt><dd class="num">GC2612250142</dd></div>
+                      <div class="wx-kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
+                      <div class="wx-kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼</dd></div>
+                      <div class="wx-kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
+                      <div class="wx-kv"><dt>实付</dt><dd class="num">¥128.00 · 微信支付</dd></div>
+                    </dl>
+                  </div>
+                  <p class="wx-footnote" style="text-align:left;padding:0 4px">陪诊员只做流程协助与记录，不判读检查结果、不建议用药、不替代家属签字。</p>
+                </div>
+
+                <!-- 新下单：已支付待派单 -->
+                <div id="detailNew" hidden>
+                  <div class="wx-duty">
+                    <span class="top"><span class="live">已支付 · 等待派单</span><span class="num" style="letter-spacing:.05em">刚刚</span></span>
+                    <h4>正在为你匹配陪护员</h4>
+                    <span class="meta"><span>通常 5 分钟内完成指派，超时会自动告警</span></span>
+                  </div>
+                  <div class="wx-alert teal" style="margin-top:10px"><svg class="ico"><use href="#i-shield"/></svg><div>支付后进入派单；若 15 分钟内仍未成功派出，可选择改派或全额退款。派单结果会通过服务通知发给你。</div></div>
+                  <div class="wx-sec-head"><h3>订单信息</h3></div>
+                  <div class="wx-card wx-pad" style="padding-top:6px;padding-bottom:6px">
+                    <dl>
+                      <div class="wx-kv"><dt>单号</dt><dd class="num">GC2612250151</dd></div>
+                      <div class="wx-kv"><dt>服务</dt><dd>半天陪诊 · 李桂兰</dd></div>
+                      <div class="wx-kv"><dt>时间</dt><dd>今天 08:30–12:00</dd></div>
+                      <div class="wx-kv"><dt>医院</dt><dd>青禾县人民医院</dd></div>
+                      <div class="wx-kv"><dt>状态</dt><dd>PAID · 等待人工派单</dd></div>
+                      <div class="wx-kv"><dt>实付</dt><dd class="num">¥128.00 · 微信支付</dd></div>
+                    </dl>
+                  </div>
+                  <div class="row" style="gap:10px;margin-top:14px">
+                    <button type="button" class="btn btn-ghost btn-sm grow" data-toast="演示：已发送派单提醒给值班调度">催一下</button>
+                    <button type="button" class="btn btn-primary btn-sm grow" data-goto="home">返回首页</button>
+                  </div>
+                </div>
+                <div style="height:8px"></div>
+              </div>
+              <div class="wx-bar" id="detailBar">
+                <button type="button" class="btn btn-ghost" style="min-width:86px" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-chat"/></svg>客服</button>
+                <button type="button" class="btn btn-primary grow" id="confirmBtn">确认交接单</button>
+              </div>
+            </section>
+
+            <!-- M5 家人档案 -->
+            <section class="view" data-view="patient" aria-label="家人档案">
+              <header class="wx-nav"><button type="button" class="wx-back" aria-label="返回" data-goto="home"><svg class="ico"><use href="#i-back"/></svg></button><h1>家人档案</h1></header>
+              <div class="wx-scroll">
+                <p class="wx-sub" style="padding:0 2px 10px">只为下单与陪护所必需收集信息；证件号、健康信息加密保存，修改敏感字段需重新授权。</p>
+                <div id="patientList">
+                  <div class="wx-card" style="margin-bottom:10px">
+                    <div class="wx-person">
+                      <span class="avatar">兰</span>
+                      <div class="grow"><b>李桂兰 <span style="font-weight:500;color:var(--muted);font-size:11.5px">母亲 · 68 岁</span></b><small>证件号 <span class="num">330825********2418</span></small><small>备注：耳背，请说方言</small></div>
+                      <span class="tag teal" style="align-self:flex-start">默认</span>
+                    </div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-block" id="addPatientBtn" style="min-height:44px;border-radius:12px;font-size:14px"><svg class="ico"><use href="#i-plus"/></svg>添加家人</button>
+                <div class="wx-card wx-pad" style="margin-top:12px">
+                  <div class="row-between"><b style="font-size:13.5px">当前授权</b><span class="tag teal">有效</span></div>
+                  <p class="wx-sub" style="margin-top:6px">范围：下单、取号、陪同检查、取药、取报告；有效期至 2027-06-30。可随时撤回。</p>
+                  <button type="button" class="link-btn" style="margin-top:8px" data-goto="contracts">查看授权书存证</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- M6 我的 -->
+            <section class="view" data-view="mine" aria-label="我的">
+              <header class="wx-nav"><h1>我的</h1></header>
+              <div class="wx-scroll">
+                <div class="me-head">
+                  <span class="avatar">燕</span>
+                  <div class="grow"><h3>陈晓燕</h3><div class="sub">女儿 · 在杭州工作 · <span class="num">138****6021</span></div></div>
+                </div>
+
+                <div class="wx-sec-head"><h3>我的服务</h3></div>
+                <div class="wx-menu" style="margin-top:0">
+                  <button type="button" data-goto="orders"><svg class="m ico"><use href="#i-orders"/></svg>我的订单<span class="val">3 单</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" data-goto="patient"><svg class="m ico"><use href="#i-user"/></svg>家人档案<span class="val">1 位</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" data-goto="contracts"><svg class="m ico"><use href="#i-doc"/></svg>合同与同意书<span class="val">v2026-12</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                </div>
+
+                <div class="wx-menu">
+                  <button type="button" data-sheet="share"><svg class="m ico"><use href="#i-share"/></svg>分享给家人<span class="val">转发小程序卡片</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" data-goto="after-sales"><svg class="m ico"><use href="#i-chat"/></svg>售后与投诉<span class="val">10 分钟内响应</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" data-toast="演示：正在接通守伴客服 400-000-0000（每日 08:00–20:00）"><svg class="m ico"><use href="#i-phone"/></svg>联系客服<span class="val">400-000-0000</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" data-toast="守伴（GuardCare）· 乡守县域就医陪护服务平台 · v1.0.0（演示）"><svg class="m ico"><use href="#i-shield"/></svg>关于守伴<span class="val">v1.0.0</span><svg class="ico chev"><use href="#i-chev"/></svg></button>
+                  <button type="button" class="danger" id="wxLogout"><svg class="m ico" style="color:var(--red)"><use href="#i-x"/></svg>退出登录<span class="val">当前：陈晓燕 · 138****6021</span></button>
+                </div>
+                <p class="wx-footnote">守伴不提供诊疗服务；服务内容与责任以签署的合同为准。</p>
+                <div style="height:8px"></div>
+              </div>
+              <nav class="wx-tabbar" aria-label="底部导航">
+                <button type="button" class="wx-tab" data-goto="home"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="wx-tab" data-goto="orders"><span class="badge-dot"><svg class="ico"><use href="#i-orders"/></svg></span>订单</button>
+                <button type="button" class="wx-tab" data-goto="mine" aria-current="page"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+
+            <!-- M7 合同与授权 -->
+            <section class="view" data-view="contracts" aria-label="合同与授权">
+              <header class="wx-nav"><button type="button" class="wx-back" aria-label="返回" data-goto="mine"><svg class="ico"><use href="#i-back"/></svg></button><h1>合同与授权</h1></header>
+              <div class="wx-scroll">
+                <p class="wx-sub" style="padding:0 2px 10px">你签署的合同、风险告知、敏感信息单独同意与代办授权书，均按版本留存，随时可查。</p>
+                <div class="wx-card" style="padding:0 14px">
+                  <div class="doc-row"><div><b>服务合同</b><small>v2026-12 · 2026-12-25 08:56 签署</small></div><button type="button" class="link-btn" data-doc="contract">查看</button></div>
+                  <div class="doc-row"><div><b>风险告知与应急预案</b><small>v2026-12 · 2026-12-25 08:56 确认</small></div><button type="button" class="link-btn" data-doc="risk">查看</button></div>
+                  <div class="doc-row"><div><b>隐私政策与敏感信息单独同意</b><small>v2026-12 · 单独同意，不与其他条款捆绑</small></div><button type="button" class="link-btn" data-doc="privacy">查看</button></div>
+                  <div class="doc-row"><div><b>代办授权与取药取报告授权书</b><small>有效期至 2027-06-30 · 可随时撤回</small></div><button type="button" class="link-btn" data-doc="auth">查看</button></div>
+                </div>
+                <div class="wx-card wx-pad" style="margin-top:12px">
+                  <div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0"><span style="color:var(--muted)">签署人</span><b>陈晓燕（女儿 · 代办人）</b></div>
+                  <div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0"><span style="color:var(--muted)">存证方式</span><b>手写签名 + 短信验证码</b></div>
+                  <div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0"><span style="color:var(--muted)">留存期限</span><b>合同与同意书 5 年</b></div>
+                </div>
+                <div class="wx-alert mt-10" style="margin-top:10px"><svg class="ico"><use href="#i-info"/></svg><div>文件更新不回溯修改已签署内容；新版本只用于之后创建的订单。</div></div>
+                <p class="wx-footnote">文书编号与签署时间可在对应订单详情中核对。</p>
+              </div>
+              <div class="wx-bar"><button type="button" class="btn btn-primary grow" data-goto="patient">管理家人授权</button></div>
+            </section>
+
+            <!-- M8 售后与客服 -->
+            <section class="view" data-view="after-sales" aria-label="售后与客服">
+              <header class="wx-nav"><button type="button" class="wx-back" aria-label="返回" data-goto="mine"><svg class="ico"><use href="#i-back"/></svg></button><h1>售后与客服</h1></header>
+              <div class="wx-scroll">
+                <div id="wxAsForm">
+                  <div class="wx-alert"><svg class="ico"><use href="#i-info"/></svg><div>提交后建立售后工单并 <b>暂缓本单结算</b>，客服会在 10 分钟内联系你；紧急情况请直接拨打 <b class="num">400-000-0000</b>。</div></div>
+                  <div class="wx-field-label">关联订单</div>
+                  <div class="wx-card wx-pad">
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span class="avatar sm">兰</span>
+                      <div class="grow"><b style="font-size:13px">GC2612250142 · 半天陪诊</b><div class="wx-sub">李桂兰 · 青禾县人民医院 · 服务中</div></div>
+                      <span class="tag amber no-dot">进行中</span>
+                    </div>
+                  </div>
+                  <div class="wx-field-label">遇到了什么问题</div>
+                  <div class="wx-chips" data-chipgroup="wxAsType">
+                    <button type="button" class="chip" aria-pressed="false">未按时到院</button>
+                    <button type="button" class="chip" aria-pressed="true">服务记录缺失</button>
+                    <button type="button" class="chip" aria-pressed="false">费用争议</button>
+                    <button type="button" class="chip" aria-pressed="false">服务态度</button>
+                    <button type="button" class="chip" aria-pressed="false">其他</button>
+                  </div>
+                  <div class="wx-field-label">具体情况</div>
+                  <textarea class="textarea" id="wxAsText" style="min-height:84px;font-size:14px;border-radius:12px" placeholder="写清时间、发生了什么">09:18 取号后没有看到取号凭证照片，想确认一下是否已经取号成功。</textarea>
+                  <div class="wx-field-label">凭证照片（选填）</div>
+                  <button type="button" class="wx-upload" id="wxAsUpload"><svg class="ico"><use href="#i-camera"/></svg><span id="wxAsUploadText">添加凭证照片</span></button>
+                </div>
+                <div class="wx-card wx-pad" id="wxAsDone" hidden style="text-align:center;padding:24px 16px">
+                  <div style="width:52px;height:52px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin:0 auto 12px;box-shadow:0 0 0 8px var(--teal-50)"><svg class="ico" style="width:24px;height:24px;stroke-width:2.4"><use href="#i-check"/></svg></div>
+                  <h3 style="font-size:17px;font-weight:800">售后工单已建立</h3>
+                  <p class="wx-sub" style="margin-top:6px">工单号 <b class="num" style="color:var(--ink)">AS-261225-01</b>，本单结算已暂缓。<br>客服会在 10 分钟内通过服务通知或电话联系你。</p>
+                  <div class="row" style="gap:10px;margin-top:16px;justify-content:center">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto="detail" data-detail-mode="active" style="min-height:40px">查看订单</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-goto="home" style="min-height:40px">返回首页</button>
+                  </div>
+                </div>
+                <p class="wx-footnote" style="text-align:left;padding:10px 4px 0">提交售后不影响你查看服务记录；陪护员看不到你的手机号。</p>
+                <div style="height:8px"></div>
+              </div>
+              <div class="wx-bar" id="wxAsBar"><button type="button" class="btn btn-primary btn-block" id="wxAsSubmit">提交售后申请</button></div>
+            </section>
+
+          </div><!-- /app -->
+
+          <!-- 支付弹层 -->
+          <div class="sheet-mask" id="sheetPay" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="确认支付">
+              <div class="wx-sheet-grip"></div>
+              <h3>确认支付</h3>
+              <div class="pay-amount"><div class="wx-sub" id="payDesc">半天陪诊 · 李桂兰</div><div class="n"><small>¥</small><span id="payAmt">128.00</span></div></div>
+              <div class="pay-rows"><span>支付方式</span><b>微信支付</b></div>
+              <div class="pay-rows"><span>收款方</span><b>青禾县守伴陪护服务有限公司</b></div>
+              <div class="pay-rows" style="border-bottom:0"><span>说明</span><b style="font-weight:500;color:var(--muted);text-align:right">平台自营收款并开具发票<br>支付后进入派单，15 分钟未派出可改派或全额退款</b></div>
+              <button type="button" class="btn btn-primary btn-block" id="payConfirm" style="margin-top:12px">确认支付</button>
+              <button type="button" class="sheet-close" data-close>再想想</button>
+            </div>
+          </div>
+
+          <!-- 确认交接单弹层 -->
+          <div class="sheet-mask" id="sheetConfirm" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="确认交接单">
+              <div class="wx-sheet-grip"></div>
+              <h3>确认完成这次服务？</h3>
+              <p class="sheet-sub">确认后订单完成，费用按规则进入陪护员应得结算；24 小时内未确认将自动确认。有异议请先联系客服，我们会暂缓结算并核实。</p>
+              <div class="row" style="gap:10px;margin-top:16px">
+                <button type="button" class="btn btn-ghost grow" id="disputeBtn">有异议</button>
+                <button type="button" class="btn btn-primary grow" id="confirmOk">确认完成</button>
+              </div>
+              <button type="button" class="sheet-close" data-close>再看看交接记录</button>
+            </div>
+          </div>
+
+          <!-- 评价弹层 -->
+          <div class="sheet-mask" id="sheetReview" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="评价本次服务">
+              <div class="wx-sheet-grip"></div>
+              <h3>给这次服务打个分</h3>
+              <p class="sheet-sub">周春梅 · 半天陪诊 · 12-25 上午</p>
+              <div class="stars" id="miniStars" role="radiogroup" aria-label="评分">
+                <button type="button" class="star-btn on" data-star="1" aria-label="1 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                <button type="button" class="star-btn on" data-star="2" aria-label="2 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                <button type="button" class="star-btn on" data-star="3" aria-label="3 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                <button type="button" class="star-btn on" data-star="4" aria-label="4 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                <button type="button" class="star-btn on" data-star="5" aria-label="5 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+              </div>
+              <textarea class="textarea" style="min-height:70px;font-size:14px;border-radius:12px;margin-top:10px" placeholder="说两句（选填）">妈妈耳背，春梅一直用方言跟她讲；每做完一项都发消息告诉我。</textarea>
+              <button type="button" class="btn btn-primary btn-block" id="reviewSubmit" style="margin-top:12px">提交评价</button>
+            </div>
+          </div>
+
+          <!-- 分享弹层 -->
+          <div class="sheet-mask" id="sheetShare" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="分享给家人">
+              <div class="wx-sheet-grip"></div>
+              <h3>分享给家人</h3>
+              <div class="share-card">
+                <b>守伴 · 你不在场，我们替你在场。</b>
+                <p>青禾县人民医院 · 母亲今天的陪诊，春梅已经到院了。点开看实时进度与交接记录。</p>
+                <div class="row"><span>持证上岗</span><span>到院签到</span><span>每单投保</span></div>
+              </div>
+              <div class="row" style="gap:10px;margin-top:14px">
+                <button type="button" class="btn btn-ghost grow" id="sharePoster">生成分享卡片</button>
+                <button type="button" class="btn btn-primary grow" id="shareSend">发送给家人</button>
+              </div>
+              <button type="button" class="sheet-close" data-close>取消</button>
+            </div>
+          </div>
+
+          <!-- 添加家人弹层 -->
+          <div class="sheet-mask" id="sheetPatient" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="添加家人">
+              <div class="wx-sheet-grip"></div>
+              <h3>添加家人</h3>
+              <div class="form-row"><label for="npName">姓名</label><input class="input" id="npName" placeholder="与证件一致"></div>
+              <div class="form-row"><label for="npRel">与你的关系</label><input class="input" id="npRel" placeholder="例如：父亲"></div>
+              <div class="form-row"><label for="npYear">出生年份</label><input class="input" id="npYear" inputmode="numeric" placeholder="例如：1955"></div>
+              <div class="form-row"><label for="npNote">给陪护员的备注</label><input class="input" id="npNote" placeholder="例如：行动缓慢，需轮椅协助"></div>
+              <p class="sheet-sub" style="text-align:left;margin-top:10px">保存后需签署代办授权书，敏感信息会加密存储。</p>
+              <button type="button" class="btn btn-primary btn-block" id="patientSave" style="margin-top:12px">保存并去授权</button>
+              <button type="button" class="sheet-close" data-close>取消</button>
+            </div>
+          </div>
+
+          <!-- 文件摘录弹层 -->
+          <div class="sheet-mask" id="sheetDoc" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="文件摘录">
+              <div class="wx-sheet-grip"></div>
+              <div class="row-between"><h3 id="wxDocTitle" style="text-align:left">文件摘录</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <div class="wx-doc mt-12" id="wxDocBody"></div>
+              <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-close>知道了</button>
+            </div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="sub-sm" style="max-width:420px;text-align:center">小程序是独立渠道：不使用 soforge-design，走 /api/v1/mini/*，登录态为微信会话 + 手机号绑定。</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const views = $$('[data-view]');
+  const screen = $('#screen');
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.classList.remove('show'), 2300); }
+
+  const notes = {
+    home: '<p><strong>首页</strong>：微信小程序原生导航与胶囊；「值守条」压缩成一张深墨卡，先告诉家属母亲现在在哪。下面才是四项服务与家人档案。</p><ul class="note-list"><li>点任一服务直达下单页并预选。</li><li>「分享给家人」用微信转发卡片，不诱导分享。</li></ul>',
+    create: '<p><strong>下单</strong>：选服务 → 选规格 → 患者 → 医院 → 日期时段 → 报价明细，一屏到底；切换服务时下方报价实时变化。</p><ul class="note-list"><li>车费、餐费写清「实报实销」，不混进服务费。</li><li>点「提交订单」走微信支付弹层。</li></ul>',
+    orders: '<p><strong>订单列表</strong>：按全部 / 进行中 / 已完成筛选；新支付的订单会带着「已支付 · 待派单」出现在最上面（去下单页支付试试）。</p>',
+    detail: '<p><strong>订单详情</strong>：进行中订单展示进度、陪护员、交接记录与记录照片；底部可点「确认交接单」→ 确认 → 「去评价」。</p><ul class="note-list"><li>从首页或订单列表进入显示进行中订单；新支付订单显示「已支付待派单」。</li></ul>',
+    patient: '<p><strong>家人档案</strong>：最小必要信息 + 脱敏证件号 + 授权范围；「添加家人」用底部弹层表单，保存后追加到列表。</p>',
+    mine: '<p><strong>我的</strong>：订单、家人、合同、分享、售后、客服入口；「分享给家人」与首页共用同一个转发卡片弹层；底部退出登录会回到微信登录页。</p>',
+    login: '<p><strong>微信登录与绑定手机号</strong>：小程序唯一入口。微信头像昵称授权 + 手机号快速验证，协议默认不勾选，未勾选点登录会提示；也可展开「使用其他手机号」走短信验证码。点「查看用户协议 / 隐私政策」可弹摘录。</p>',
+    contracts: '<p><strong>合同与授权</strong>：四份已签署文书按版本留存，点「查看」弹出摘录；同时给出签署人、存证方式与留存期限，底部可直达家人授权管理。</p>',
+    'after-sales': '<p><strong>售后与客服</strong>：关联订单、问题类型、经过与凭证一屏填完；提交后展示工单号与「本单结算已暂缓」，并给出查看订单与返回首页两个出口。</p>'
+  };
+
+  let current = 'home';
+  function go(id){
+    const target = $(`[data-view="${id}"]`); if(!target) return;
+    current = id;
+    views.forEach(v => v.classList.toggle('active', v.dataset.view === id));
+    $$('.screen-btn').forEach(b => { if(b.dataset.goto === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+    $$('.tab-btn, .wx-tab', target).forEach(t => { if(t.dataset.goto === id) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
+    if(id === 'home'){ const t = $('.wx-tab[data-goto="home"]'); if(t) t.setAttribute('aria-current','page'); }
+    $('#note').innerHTML = notes[id] || '';
+    closeSheets();
+    const sc = $('.wx-scroll', target); if(sc) sc.scrollTop = 0;
+    if(id === 'after-sales') resetWxAs();
+    if(id === 'login') resetWxLogin();
+    try { history.replaceState(null, '', '#' + id); } catch(err){}
+  }
+  function resetWxLogin(){
+    const a = $('#wxAgree'); if(!a) return;
+    a.setAttribute('aria-pressed','false');
+    $('#wxPhoneForm').hidden = true;
+    $('#wxPhone').value = ''; $('#wxCode').value = '';
+    const t = $('#wxOtherToggle'); if(t) t.textContent = '使用其他手机号登录';
+    const snd = $('#wxSend'); if(snd){ snd.disabled = false; snd.textContent = '获取验证码'; }
+  }
+  function wxDigits(v){ return (v || '').replace(/\D/g,''); }
+  function wxLoginSuccess(phone){
+    toast('登录成功 · 已绑定手机号 ' + phone);
+    go('home');
+  }
+  function resetWxAs(){
+    const f = $('#wxAsForm'), d = $('#wxAsDone'), b = $('#wxAsBar');
+    if(f && d && b){ f.hidden = false; d.hidden = true; b.hidden = false; }
+  }
+
+  /* 文书摘录数据 */
+  const wxDocs = {
+    contract: { title:'服务合同（v2026-12）· 摘录', body:'<h4>服务内容</h4><p>半天陪诊（4 小时内）：取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报；全天陪诊含代办出入院。</p><h4>费用与退款</h4><p>服务费按提交订单时的服务端报价与价目表快照结算；取消按距服务开始时间阶梯试算，退款只走退款单原路退回。</p><h4>不包含</h4><p>不判读检查结果、不提供医疗建议、不调整用药、不替代家属签署医疗文书；住院陪护仅提供生活照护与交接记录。</p>' },
+    risk: { title:'风险告知与应急预案（v2026-12）· 摘录', body:'<h4>我们会怎么做</h4><p>老人出现头晕、跌倒、胸闷等情况时，陪护员第一时间呼叫现场医护人员，不擅自搬动或给药；随后同步家属与县站值班调度，并在 10 分钟内提交异常记录。</p><h4>应急联系</h4><p>县站值班 400-000-0000 转 2；紧急情况请同时拨打 120。</p>' },
+    privacy: { title:'隐私政策与敏感信息单独同意（v2026-12）· 摘录', body:'<h4>单独同意</h4><p>健康信息、行踪轨迹属敏感个人信息，单独同意、不与其他条款捆绑；字段加密存储，仅本单陪护员与值班调度在服务期间可查看。</p><h4>你的权利</h4><p>可随时撤回同意、申请更正或删除；查看与导出均记录访问日志。</p>' },
+    auth: { title:'代办授权与取药取报告授权书 · 摘录', body:'<h4>授权范围</h4><p>仅限：下单、取号、陪同检查、代取药、代取检查报告；不包含签署医疗文书、代为决定诊疗方案。</p><h4>有效期</h4><p>2026-12-25 至 2027-06-30，可随时在家人档案中撤回；授权书编号与签署时间一并留存。</p>' },
+    sensitive: { title:'敏感个人信息处理规则（v2026-12）· 摘录', body:'<h4>单独同意</h4><p>健康信息与行踪轨迹属敏感个人信息，单独同意、不与其他条款捆绑；不勾选不影响浏览服务说明，但无法下单。</p><h4>怎么用</h4><p>字段加密存储；仅本单陪护员与值班调度在服务期间可查看；定位只在已接单、前往、服务中开启。</p><h4>你的权利</h4><p>可随时撤回同意、申请更正或删除；查看与导出均记录访问日志。</p>' }
+  };
+  function openWxDoc(key){
+    const d = wxDocs[key] || wxDocs.contract;
+    $('#wxDocTitle').textContent = d.title;
+    $('#wxDocBody').innerHTML = d.body;
+    openSheet('Doc');
+  }
+
+  function closeSheets(){ $$('.sheet-mask').forEach(m => { m.classList.remove('open'); m.setAttribute('aria-hidden','true'); }); }
+  function openSheet(name){ const m = $('#sheet' + name); if(!m) return; m.classList.add('open'); m.setAttribute('aria-hidden','false'); }
+
+  /* 下单数据 */
+  const catalog = {
+    escort: {
+      name:'陪同就医',
+      skus: [ {id:'escort_half', label:'半天陪诊（4 小时内）', line:'半天陪诊 × 1 次', price:12800, note:'平台服务费已包含', extra:0}, {id:'escort_full', label:'全天陪诊（8 小时内）', line:'全天陪诊 × 1 次', price:21800, note:'平台服务费已包含', extra:0} ]
+    },
+    inpatient: {
+      name:'住院陪护',
+      skus: [ {id:'inpatient_day', label:'白班 08:00–18:00', line:'住院陪护（白班）× 1 班', price:18000, note:'平台服务费已包含', extra:0}, {id:'inpatient_night', label:'夜班 20:00–08:00', line:'住院陪护（夜班）× 1 班', price:22000, note:'夜间补贴已包含', extra:0} ]
+    },
+    transport: {
+      name:'合规接送',
+      skus: [ {id:'transport', label:'客运站 → 县人民医院（示例）', line:'合规接送代办 × 1 次', price:1200, note:'车费按实际行程另计（实报实销）', extra:0} ]
+    },
+    meal: {
+      name:'餐点代办',
+      skus: [ {id:'meal', label:'午餐代订（合作食堂）', line:'餐点代办 × 1 单', price:600, note:'餐费按合作食堂实价另计', extra:0} ]
+    }
+  };
+  let curCat = 'escort', curSku = catalog.escort.skus[0];
+  const yuan = c => '¥' + (c/100).toFixed(2);
+  function renderSkus(cat){
+    curCat = cat;
+    $$('#svcChips .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.sku === cat ? 'true' : 'false'));
+    $('#skuChips').innerHTML = catalog[cat].skus.map((s, i) => `<button type="button" class="chip" data-skuid="${s.id}" aria-pressed="${i === 0 ? 'true' : 'false'}">${s.label}</button>`).join('');
+    curSku = catalog[cat].skus[0];
+    renderQuote();
+    $$('#skuChips .chip').forEach(b => b.addEventListener('click', () => {
+      $$('#skuChips .chip').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      curSku = catalog[curCat].skus.find(s => s.id === b.dataset.skuid);
+      renderQuote();
+    }));
+  }
+  function renderQuote(){
+    $('#qLabel').textContent = curSku.line;
+    $('#qBase').textContent = yuan(curSku.price);
+    $('#qNote').textContent = curSku.note;
+    $('#qExtra').textContent = yuan(curSku.extra);
+    $('#qTotal').textContent = yuan(curSku.price + curSku.extra);
+    $('#barTotal').textContent = yuan(curSku.price + curSku.extra);
+    $('#payAmt').textContent = ((curSku.price + curSku.extra)/100).toFixed(2);
+    $('#payDesc').textContent = curSku.line.replace('× 1 次','').replace('× 1 班','').replace('× 1 单','') + ' · 李桂兰';
+  }
+  $$('#svcChips .chip').forEach(c => c.addEventListener('click', () => renderSkus(c.dataset.sku)));
+  renderSkus('escort');
+
+  /* 新订单卡片 & 详情模式 */
+  let detailMode = 'active';
+  function setDetailMode(mode){
+    detailMode = mode;
+    $('#detailActive').hidden = mode !== 'active';
+    $('#detailNew').hidden = mode !== 'new';
+    $('#detailBar').hidden = mode !== 'active';
+    if(mode === 'new'){
+      const t = $('#sysbar .num'); if(t) t.textContent = '09:42';
+    }
+  }
+  $('#submitOrder').addEventListener('click', () => { openSheet('Pay'); });
+  $('#payConfirm').addEventListener('click', () => {
+    closeSheets();
+    $('#newOrderCard').hidden = false;
+    setDetailMode('new');
+    go('detail');
+    toast('支付成功 · 已进入派单');
+  });
+
+  /* 确认交接单 -> 评价 */
+  let confirmed = false;
+  $('#confirmBtn').addEventListener('click', function(){
+    if(detailMode !== 'active') return;
+    if(!confirmed){ openSheet('Confirm'); return; }
+    if(!this.dataset.reviewed){ openSheet('Review'); return; }
+  });
+  $('#confirmOk').addEventListener('click', () => {
+    confirmed = true;
+    closeSheets();
+    $('#confirmBtn').textContent = '去评价';
+    toast('已确认完成 · 费用进入待结算');
+  });
+  $('#disputeBtn').addEventListener('click', () => { closeSheets(); toast('已记录异议，客服会在 10 分钟内联系你，结算已暂缓'); });
+  $$('#miniStars .star-btn').forEach(s => s.addEventListener('click', () => {
+    const v = +s.dataset.star;
+    $$('#miniStars .star-btn').forEach(x => x.classList.toggle('on', +x.dataset.star <= v));
+  }));
+  $('#reviewSubmit').addEventListener('click', () => {
+    closeSheets();
+    const b = $('#confirmBtn'); b.textContent = '已完成'; b.disabled = true; b.dataset.reviewed = '1';
+    toast('评价已提交，感谢你的信任');
+  });
+
+  /* 分享 */
+  $('#shareSend').addEventListener('click', () => { closeSheets(); toast('已调起微信转发（演示）'); });
+  $('#sharePoster').addEventListener('click', () => { closeSheets(); toast('分享卡片已保存到相册（演示）'); });
+
+  /* 添加家人 */
+  $('#addPatientBtn').addEventListener('click', () => openSheet('Patient'));
+  $('#patientSave').addEventListener('click', () => {
+    const name = $('#npName').value.trim(); const rel = $('#npRel').value.trim() || '家人'; const year = $('#npYear').value.trim(); const note = $('#npNote').value.trim();
+    if(!name){ toast('请填写家人姓名'); $('#npName').focus(); return; }
+    const card = document.createElement('div');
+    card.className = 'wx-card';
+    card.style.marginBottom = '10px';
+    card.innerHTML = `<div class="wx-person"><span class="avatar" style="background:var(--amber-soft);color:var(--amber-ink)">${name.slice(0,1)}</span><div class="grow"><b>${name} <span style="font-weight:500;color:var(--muted);font-size:11.5px">${rel}${year ? ' · ' + (2026 - Number(year)) + ' 岁' : ''}</span></b><small>证件号待授权后补充</small><small>${note ? '备注：' + note : '暂无备注'}</small></div><span class="tag outline" style="align-self:flex-start">待授权</span></div>`;
+    $('#patientList').appendChild(card);
+    closeSheets();
+    $('#npName').value = ''; $('#npRel').value = ''; $('#npYear').value = ''; $('#npNote').value = '';
+    toast('已保存 · 待签署代办授权书');
+  });
+
+  /* 微信登录与绑定手机号 */
+  $('#wxAgree').addEventListener('click', function(){
+    const on = this.getAttribute('aria-pressed') === 'true'; this.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+  $('#wxOtherToggle').addEventListener('click', function(){
+    const f = $('#wxPhoneForm'); const show = f.hidden;
+    f.hidden = !show; this.textContent = show ? '收起其他手机号' : '使用其他手机号登录';
+    if(show) $('#wxPhone').focus();
+  });
+  $('#wxSend').addEventListener('click', function(){
+    const phone = wxDigits($('#wxPhone').value);
+    if(phone.length !== 11){ toast('请先填写 11 位手机号'); $('#wxPhone').focus(); return; }
+    if(this.disabled) return;
+    let n = 60; this.disabled = true; this.textContent = `${n}s 后重发`;
+    toast('验证码已发送至 ' + phone.slice(0,3) + '****' + phone.slice(7));
+    const t = setInterval(() => {
+      n--;
+      if(n <= 0){ clearInterval(t); this.disabled = false; this.textContent = '获取验证码'; }
+      else this.textContent = `${n}s 后重发`;
+    }, 1000);
+  });
+  $('#wxLoginBtn').addEventListener('click', () => {
+    if($('#wxAgree').getAttribute('aria-pressed') !== 'true'){ toast('请先阅读并同意用户协议与隐私政策'); return; }
+    wxLoginSuccess('138****6021');
+  });
+  $('#wxPhoneLogin').addEventListener('click', () => {
+    if($('#wxAgree').getAttribute('aria-pressed') !== 'true'){ toast('请先阅读并同意用户协议与隐私政策'); return; }
+    const phone = wxDigits($('#wxPhone').value);
+    if(phone.length !== 11){ toast('请填写 11 位手机号'); $('#wxPhone').focus(); return; }
+    if(wxDigits($('#wxCode').value).length !== 6){ toast('请填写 6 位短信验证码（演示可输任意 6 位）'); $('#wxCode').focus(); return; }
+    wxLoginSuccess(phone.slice(0,3) + '****' + phone.slice(7));
+  });
+  $('#wxLogout').addEventListener('click', () => { toast('已退出登录'); go('login'); });
+
+  /* 售后申请 */
+  let wxAsPicked = false;
+  $('#wxAsUpload').addEventListener('click', function(){
+    wxAsPicked = !wxAsPicked;
+    this.classList.toggle('picked', wxAsPicked);
+    $('#wxAsUploadText').textContent = wxAsPicked ? '已添加：凭证 1 张' : '添加凭证照片';
+    if(wxAsPicked) toast('已添加 1 张凭证照片（演示）');
+  });
+  $('#wxAsSubmit').addEventListener('click', () => {
+    if(!$('#wxAsText').value.trim()){ toast('请填写具体情况，方便客服核实'); $('#wxAsText').focus(); return; }
+    $('#wxAsForm').hidden = true; $('#wxAsDone').hidden = false; $('#wxAsBar').hidden = true;
+    toast('售后工单已建立 · 本单结算已暂缓');
+  });
+
+  /* 订单列表筛选 */
+  $$('#miniOrderFilter .chip').forEach(c => c.addEventListener('click', () => {
+    $$('#miniOrderFilter .chip').forEach(x => x.setAttribute('aria-pressed', x === c ? 'true' : 'false'));
+    const f = c.dataset.mfilter;
+    $$('.wx-order').forEach(o => { const show = f === 'all' || o.dataset.morder === f; o.hidden = !show; });
+  }));
+
+  /* 全局点击 */
+  document.addEventListener('click', e => {
+    const detailBtn = e.target.closest('[data-detail-mode]');
+    if(detailBtn){ setDetailMode(detailBtn.dataset.detailMode); }
+    const svcBtn = e.target.closest('.svc-cell[data-svc]');
+    const goto = e.target.closest('[data-goto]');
+    if(goto){
+      e.preventDefault();
+      if(goto.dataset.goto === 'detail' && !goto.dataset.detailMode && goto.id === 'newOrderCard') setDetailMode('new');
+      go(goto.dataset.goto);
+      return;
+    }
+    if(svcBtn){ renderSkus(svcBtn.dataset.svc); go('create'); return; }
+    const docBtn = e.target.closest('[data-doc]');
+    if(docBtn){ openWxDoc(docBtn.dataset.doc); return; }
+    const sheetBtn = e.target.closest('[data-sheet]');
+    if(sheetBtn){ openSheet(sheetBtn.dataset.sheet === 'share' ? 'Share' : sheetBtn.dataset.sheet); return; }
+    if(e.target.closest('[data-close]')){ closeSheets(); return; }
+    const chip = e.target.closest('[data-chipgroup] .chip');
+    if(chip){ $$('.chip', chip.closest('[data-chipgroup]')).forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false')); return; }
+    const tb = e.target.closest('[data-toast]');
+    if(tb){ toast(tb.dataset.toast); return; }
+    if(e.target.closest('.sheet-mask') && !e.target.closest('.sheet')) closeSheets();
+  });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeSheets(); });
+
+  window.addEventListener('hashchange', () => {
+    const h = (location.hash || '').replace('#', '');
+    if(h && h !== current && views.some(v => v.dataset.view === h)) go(h);
+  });
+  const initial = (location.hash || '').replace('#','');
+  if(initial === 'new'){ /* 直达新订单详情 */ }
+  go(views.some(v => v.dataset.view === initial) ? initial : 'home');
+  setDetailMode('active');
+})();
+</script>
+</body>
+</html>

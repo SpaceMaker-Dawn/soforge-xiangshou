@@ -1,0 +1,105 @@
+# 本地/联调依赖编排（PostgreSQL 16 + Redis 7 + RustFS + 守伴服务端）
+# 依赖：docker compose up -d postgres redis rustfs
+# 完整：docker compose --profile app up -d --build
+name: guard-care
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: guard_care
+      POSTGRES_USER: guard_care
+      POSTGRES_PASSWORD: guard_care
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guard_care -d guard_care"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  server:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      GC_CONFIG_DIR: /app/config
+      GC_CONFIG_FILE: config.yaml
+      GC_DATABASE_DSN: postgres://guard_care:guard_care@postgres:5432/guard_care?sslmode=disable
+      GC_REDIS_ADDR: redis:6379
+      GC_RUSTFS_ENDPOINT: http://rustfs:9000
+      GC_JWT_SECRET: local-dev-only-change-me-32-bytes-minimum
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/app/worker"]
+    environment:
+      GC_CONFIG_DIR: /app/config
+      GC_CONFIG_FILE: config.yaml
+      GC_DATABASE_DSN: postgres://guard_care:guard_care@postgres:5432/guard_care?sslmode=disable
+      GC_REDIS_ADDR: redis:6379
+      GC_RUSTFS_ENDPOINT: http://rustfs:9000
+      GC_JWT_SECRET: local-dev-only-change-me-32-bytes-minimum
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  redis_data:
+  rustfs_data:

@@ -1,0 +1,71 @@
+package infrastructure
+
+import (
+	"context"
+	"encoding/json"
+
+	"gorm.io/gorm"
+
+	catalogapp "guard-care/internal/modules/catalog/application"
+)
+
+type Repo struct{ DB *gorm.DB }
+
+func NewRepo(db *gorm.DB) *Repo { return &Repo{DB: db} }
+
+func (r *Repo) GetPublishedPrice(ctx context.Context, countyID, skuCode string) (*catalogapp.PriceQuote, error) {
+	var rows []struct {
+		PriceBookID      string `gorm:"column:price_book_id"`
+		PriceBookVersion string `gorm:"column:price_book_version"`
+		SkuCode          string `gorm:"column:sku_code"`
+		SkuName          string `gorm:"column:sku_name"`
+		Category         string `gorm:"column:category"`
+		Unit             string `gorm:"column:unit"`
+		PriceCents       int64  `gorm:"column:price_cents"`
+		RequiresCareAide bool   `gorm:"column:requires_care_aide"`
+		Included         string `gorm:"column:included"`
+		Excluded         string `gorm:"column:excluded"`
+	}
+	const q = `
+SELECT pb.id AS price_book_id, pb.version AS price_book_version,
+       s.code AS sku_code, s.name AS sku_name, s.category, s.unit,
+       i.price_cents, s.requires_care_aide,
+       i.included::text AS included, i.excluded::text AS excluded
+FROM price_books pb
+JOIN price_book_items i ON i.price_book_id = pb.id AND i.deleted_at = 0
+JOIN service_skus s ON s.code = i.sku_code AND s.deleted_at = 0 AND s.status = 'ACTIVE'
+WHERE pb.county_id = ? AND pb.status = 'PUBLISHED' AND pb.deleted_at = 0 AND i.sku_code = ?
+ORDER BY pb.published_at DESC, pb.created_at DESC
+LIMIT 1`
+	if err := r.DB.WithContext(ctx).Raw(q, countyID, skuCode).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	row := rows[0]
+	quote := &catalogapp.PriceQuote{
+		PriceBookID: row.PriceBookID, PriceBookVersion: row.PriceBookVersion,
+		SkuCode: row.SkuCode, SkuName: row.SkuName, Category: row.Category, Unit: row.Unit,
+		PriceCents: row.PriceCents, RequiresCareAide: row.RequiresCareAide,
+	}
+	_ = json.Unmarshal([]byte(row.Included), &quote.Included)
+	_ = json.Unmarshal([]byte(row.Excluded), &quote.Excluded)
+	return quote, nil
+}
+
+func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, error) {
+	var rows []struct {
+		RequiresCareAide bool `gorm:"column:requires_care_aide"`
+	}
+	err := r.DB.WithContext(ctx).
+		Raw("SELECT requires_care_aide FROM service_skus WHERE code = ? AND deleted_at = 0 AND status = 'ACTIVE' LIMIT 1", skuCode).
+		Scan(&rows).Error
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	return rows[0].RequiresCareAide, nil
+}

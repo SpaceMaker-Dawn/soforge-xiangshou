@@ -1,0 +1,80 @@
+# guard-care 文档索引
+
+> 软件名称：**守伴**（GuardCare） · 项目名称：**乡守 · 县域就医陪护服务平台**
+> 本目录是 guard-care 的唯一权威文档源；文档与代码冲突时，以文档为准，先改文档再改代码。
+> **当前状态：文档已按最新口径定稿（2026-12-26：补齐 admin 认证端点、`20xxx` 错误码、`refresh_tokens`、操作者身份与 `cmd/bootstrap` 初始化、Web 路由组织约定、订单工作台/人工派单实现口径、认证加固口径）；已获授权实施两批切片：① 认证闭环（`health` + `iam` + `audit` + `analytics` + `admin-web` 后台壳）；② 订单工作台与人工派单（`order` + `caregiver` 资格校验 + `admin-web` 订单/派单页 + `cmd/seed` 演示数据）。均已通过构建/单测/冒烟；③ 安卓 Kotlin 客户端（`apps/customer-android` 委托人端 + `apps/caregiver-android` 接单端 + `packages/android/{core,designsystem,data}`）按 `design/client`、`design/caregiver` 美术样式还原，首版走演示模式（`android.demoMode=true`）跑通完整业务闭环；④ 安卓运营客服端 `apps/ops-android` 按 `design/console/ops.html` 还原（登录+MFA/找回密码/待派调度台+指派弹层/订单时间线/值班消息/事故上报/我的与权限范围），远程仓库对接已上线的 `/api/v1/admin/*`，默认同样走演示模式。真实 `/app/*`、`/caregiver/*` 接口、miniapp、支付 / 结算 / 事故 / 价目表管理等待后续迭代。**
+
+## 1. 阅读顺序
+
+| 顺序 | 文档 | 内容 |
+|---|---|---|
+| 1 | [守伴-项目架构文档.md](./守伴-项目架构文档.md) | **v3.0**：业务、合规、总体架构、6 个 UI 工程、模块边界、Casbin 权限、config 配置、ADR、路线图 |
+| 2 | [工程规范与约定.md](./工程规范与约定.md) | 强制约定：ULID、毫秒时间戳、`{code,message,body}`、错误码、金额、软删除、分页、幂等、Casbin、端技术边界、DoD |
+| 3 | [后端DDD架构.md](./后端DDD架构.md) | Go（Gin + GORM + Redis + RustFS + PostgreSQL）四层 DDD、模块划分、BaseModel、Casbin 接入、config 加载、Outbox、测试 |
+| 4 | [Monorepo工程指南.md](./Monorepo工程指南.md) | **v2.1**：目录、npm workspaces、Gradle 共享模块、`config/` 两份 yaml、命令、CI、新增清单 |
+| 5 | [数据库设计.md](./数据库设计.md) | PostgreSQL 表结构、`casbin_rule`、索引、账本、outbox、保留期限、加密字段 |
+| 6 | [API契约与接口清单.md](./API契约与接口清单.md) | `/api/v1` 端点、渠道、Casbin 权限矩阵、请求/响应示例、幂等、回调 |
+| 7 | [竞品与市场格局.md](./竞品与市场格局.md) | **v1.0（2026-12-25 快照）**：需求读数、四层竞品、直接对标、价格锚点、政策与支付方、空位与风险、本地验证动作（支撑定位与定价） |
+
+设计稿与配置样例：
+
+- `design/index.html`：**五端 UI 设计稿总览**（可交互 HTML 原型入口；`design/console` 运营工作台、`design/client` 委托人端、`design/caregiver` 陪护接单端、`design/website` 官网 / H5、`design/miniapp` 微信小程序；说明见 `design/README.md`）
+- `design/守伴-系统架构图.dio`：draw.io 源文件（3 页：总体架构 / Monorepo 工程结构 / 订单状态机与请求链路）
+- `design/守伴-系统架构图.html`：早期 HTML 预览（以 `.dio` 与本目录文档为准）
+- `config/README.md`：项目级配置说明（`config.yaml`/`config.local.yaml` + `casbin/`）
+- `.agents/skills/`：代理协作规则（项目管理、后端、Web+soforge-design、Android、小程序）
+
+## 2. 本次定稿的技术口径（全部已写入文档）
+
+| 主题 | 定稿口径 | 出处 |
+|---|---|---|
+| 权限框架 | **Casbin**（`sub, dom, obj, act` + `keyMatch2`；角色继承 `g`）；模型/策略种子在 `config/casbin/`，用户绑定在 `casbin_rule`；Go 中间件执行，应用层再校验县区/归属 | 架构 §8、规范 §7、DDD §5.2/§9.3、API §1.4 |
+| 操作者身份 | 统一 `actor_type` 四类：`STAFF`（超管/经理/运营/客服/财务，`ops_read` 只读底座）、`CUSTOMER`（用户端/委托人）、`CAREGIVER`（守护端/接单人）、`SYSTEM`（系统岗位 `system_actors`：`sys.init/review/verify/notify/timeout/expire/settle/pay`）；系统身份无登录、无 JWT、不进 Casbin；日志/审计记 `actor_type/actor_id/actor_name` 快照；系统身份与首个超管由 `cmd/bootstrap` 初始化创建（幂等） | 规范 §7.1–§7.3、数据库 §3.5、架构 §8、DDD §4.4/§10 |
+| 配置目录 | **项目级配置只落两份 yaml**：`config/config.yaml` + `config/config.local.yaml`（服务端/Web/小程序/Android 各自成段）；权限独立 `config/casbin/`；`docker-compose.yml` 与 `gradle/libs.versions.toml` 在仓库根 | 架构 §9、Monorepo §1/§2.3、DDD §9 |
+| Web UI | 全部 Web 端（`admin-web` 运营后台、`website` 官网/H5 官网）使用 **React 全家桶 + 自研 `soforge-design`**（`npm i soforge-design`，0.3.1）；`ThemeProvider`、`SoButton`、`SoTable`、`SoCard`、`SoTag`、`SoAlert`、`SoInput` 等 | 架构 §4/§7、规范 §6、Monorepo §2.3 |
+| App 端 | **全部 App 端使用 Kotlin（Android + Jetpack Compose）**：`customer-android`（委托人）、`caregiver-android`（陪护/接单）、`ops-android`（运营/客服）；共享 `packages/android/{core,designsystem,data}`，版本号权威源 `config/config.yaml` 的 `android.versions`（派生仓库根 `gradle/libs.versions.toml`） | 架构 §4/§7、Monorepo §3 |
+| 小程序 | 保留独立渠道 `apps/miniapp`（Taro 4 + React 18，不使用 `soforge-design` DOM 组件） | 架构 §0/§7、Monorepo §2.4 |
+| 移除项 | `apps/caregiver-h5`（接单改 Kotlin App）、`@guard-care/design-tokens`（Web 用 `soforge-design` token、Android 用 Compose `designsystem`） | 架构 §4.2、Monorepo §1 |
+| 后端 | Go + Gin + GORM + Redis + RustFS + PostgreSQL；DDD 四层；模块化单体；Outbox | 架构 §4/§5、后端DDD |
+| 数据/接口 | ULID 主键、毫秒时间戳、`{code,message,body}` 统一响应 | 规范 §1–§3、API |
+| 竞品与市场 | 2026-12 快照：四层竞品（驻院陪护商 / 全国陪诊平台下沉 / 大厂入口 / 支付方与本地散工）；无全国垄断品牌；单县、机构合规、陪诊+陪护+合规接送+餐点打包是不与 125 元/日免陪照护硬碰的差异化；竞品/价格锚点以本县复验为准 | 竞品与市场格局 §1–§10、架构 §0/§2 |
+
+## 3. 基线默认值（如无异议，落码按此执行）
+
+1. **Go module**：`guard-care`（仓库根即 Go module 根：`go.mod`、`cmd/`、`internal/`、`migrations/`、`Dockerfile` 均在根；如后续上远端仓库再统一替换）。
+2. **首版后端范围（两批已实施）**：① `health` + `iam`（Casbin 接入、运营后台认证闭环、账号与角色管理）+ `audit` + `analytics`（经营概览）；② `order`（后台订单列表/详情/时间线、人工指派/改派/强制完成、订单状态机）+ `caregiver`（上岗资格校验）+ `catalog`（已发布价目查询接口，供后续下单复用）+ `cmd/seed`（dev/staging 演示数据）。客户下单、支付/退款、结算、事故、价目表管理、陪护员管理等后续模块按参考实现补齐。
+3. **小程序**：Taro 4 + React 18 + TS；`apps/miniapp`。
+4. **Android**：`applicationId` 分别为 `com.guardcare.customer`、`com.guardcare.caregiver`、`com.guardcare.ops`；`minSdk 26`、`compileSdk/targetSdk 35`；版本号权威源在 `config/config.yaml` 的 `android.versions`（占位：AGP 8.9.0、Kotlin 2.1.0、Compose BOM 2025.02.00，落码前可按本机 SDK 调整），同步派生到仓库根 `gradle/libs.versions.toml`；SDK 版本与 `applicationId` 同样登记在 `android` 段。
+5. **异步**：Outbox → Redis Streams → Worker（不先引 asynq）。
+6. **支付/结算**：平台自营收款 + 线下周结/月结（不接分账、不建钱包）。
+
+## 4. 仓库现状与本次落码范围
+
+- 2026-12-26 已获授权实施「认证闭环 + 后台壳」切片并落码：
+  - **后端**（仓库根即 Go module 根，`module guard-care`）：`cmd/{api,worker,bootstrap,seed}`、`internal/{bootstrap,shared,modules/{iam,audit,analytics,health}}`、`migrations/000001_init.{up,down}.sql`、根 `Dockerfile`；`go vet ./... && go test ./... && go build ./...` 通过。
+  - **前端**：`apps/admin-web`（React 19 + Vite + TS + React Router + `soforge-design@0.4.0`；Vue 3 风格集中路由表 + 全局守卫 + 页面级/页面板块组件拆分）、`packages/ts/{contracts,domain-rules,api-client}`（npm workspaces，共用根 `node_modules` 与 `package-lock.json`）；`npm run build` / `npm run test:rules` 通过。
+  - **已实现页面**：员工登录（图形验证码 + MFA 绑定/校验）、找回密码 3 步、首次改密、经营总览、账号与权限（列表 / 新建 / 调整角色 + 权限矩阵摘要）、审计日志（含 `SYSTEM` 身份展示）；订单工作台、派单调度、陪护员与资质、合作方、结算、事故、价目表、合同模板为占位路由视图。
+- **website 第一版方案定稿（2026-12-26，待实施）**：`apps/website` 接入 `soforge-design`（入口装配与 admin-web 同构：`createTheme` 品牌色 `#0E6B5C` + `defineLocale` + `ThemeProvider/LocaleProvider/MessageProvider/SoMessageHost`）；页面按 `design/website/index.html` 一源双端（桌面 1280 / H390 响应式，≤760px 断点）实现单页：导航、Hero+值守牌、数字带、服务 tabs、流程、价格公示、服务边界、合规保障、合作申请、FAQ、页脚、下单方式弹窗、合规文书弹窗；路由为单页 + 锚点（`src/router/routes.tsx` 集中路由表预留扩展）；价格/FAQ/服务说明用静态 `src/content/` 模块（口径对齐 config 价目，后端公开接口后续迭代再切换）；合作申请表单第一版为前端校验 + 占位提交（不新增表/迁移/后端接口）；配置读 `__SITE_CONFIG__`（siteName/contactPhone/appDownloadUrl）；设计稿 demo-bar 不进真实站点。
+- **尚未实施**：`apps/website`（官网/H5 业务页面；2026-12-26 已按 monorepo 规范纳入 npm workspaces：包名 `@guard-care/website`、根锁文件唯一、Vite 构建期读 `config.web.website` 注入 `__SITE_CONFIG__`、dev :5175，当前仅 Vite 脚手架占位）、`apps/miniapp`；客户下单 / 支付 / 接单签到 / 事故 / 结算 / 价目表管理等后端业务模块接口（Android 端目前以演示仓库还原 UI 与业务闭环；切 `android.demoMode=false` 后 `ops-android` 走已上线的 `/api/v1/admin/*` 真实接口，`customer-android`/`caregiver-android` 仅已定稿的 `/app/*`、`/caregiver/*` 远程接口可调用，其余返回 `50100`；`POST /admin/orders/:id/incidents` 文档已登记但后端尚未实现，远程模式调用会返回服务端错误）；`cmd/worker` 的 Outbox / Streams 消费任务（仅空转保活）；真实短信网关（dev 环境回显验证码并写日志）；RustFS 业务上传接口。
+- 2026-12-26 第二批（订单工作台与人工派单）已落码：
+  - **迁移**：`migrations/000002_order_dispatch.{up,down}.sql`（12 张表）。
+  - **后端**：`modules/order`（状态机白名单 + 查询 + 派单/改派/强制完成事务）、`modules/caregiver`（上岗资格校验）、`modules/catalog`（已发布价目查询）、`internal/devseed` + `cmd/seed`；新增错误码 `42001/42002/42003/43001/43002`；`GET/POST /admin/orders*` 六个端点全部经 Casbin + 应用层 DataScope。
+  - **前端**：`admin-web` 订单工作台 `/orders`、派单调度 `/dispatch` 接入真实接口（筛选、超时筛选、游标分页、详情抽屉、时间线、指派/改派/强制完成），`packages/ts/contracts`、`domain-rules` 同步订单类型与权限/状态纯函数。
+  - **认证加固（同批审查修复）**：受保护接口实时回查数据库主体（停用/调角色/改密即时生效）；审计日志与经营概览按县区 DataScope 过滤；`refreshToken` 原子轮换 + 重放吊销会话族；`mfaToken` 一次性消费 + 连续 5 次错误作废 + TOTP 时间步防重放；`resetToken` 一次性；短信验证码连续 5 次错误作废；`cmd/bootstrap` 已有内置超管时不再要求 `GC_BOOTSTRAP_ADMIN_PASSWORD`；账号创建失败补偿 + 唯一冲突映射 `40900`；账号列表分页按 `created_at DESC, id DESC`。
+  - **验证**：`go vet/test/build` 通过；后端冒烟 **63/63** 通过（覆盖认证加固、DataScope、订单/指派/改派/强制完成、资格拒绝、审计）；前端 `npm run build` / `typecheck` / 无头浏览器冒烟（见根 README 与 memory）。
+- 2026-12-26 同步修改了根 `package.json` / `package-lock.json` / `tsconfig.base.json` 与 `apps/admin-web`、`packages/ts/*`；`cmd/server` 遗留空入口已移除。
+
+- 2026-12-26 第三批（Android 委托人端与接单端）已落码：
+  - **共享模块**：`packages/android/core`（`ApiEnvelope` / `ApiException` / `ApiResult` / `safeApiCall` / `GuardApiClient` / 毫秒时间 / 金额分 / ULID / 脱敏 / 错误码映射，9 项单测）；`packages/android/designsystem`（`GuardCareTheme` 对齐 `design/assets/guardcare.css` 色板与圆角：品牌 `#0E6B5C`、深墨 `#12211D`、墙面白 `#EFF2ED`、守夜灯 `#E7A53C`、警示朱 `#B4452F`；`DutyBar`、`GuardActionBar`、`GuardPlate`、`GuardOptionCard`、`GuardStarRow`、`GuardTimelineItem`、`GuardAvatar`、`GuardPhotoTile` 等）；`packages/android/data`（客户/接单 DTO、Retrofit `CustomerApi`/`CaregiverApi`、`DemoCustomerRepository`/`DemoCaregiverRepository`、`RemoteCustomerRepository`/`RemoteCaregiverRepository`、`LocationPolicy`/`DraftPlanner`/`Validators`，6 项单测）。
+  - **`apps/customer-android`**（`com.guardcare.customer`，`minSdk 26`、`compileSdk/targetSdk 35`，AGP 8.9.0 / Kotlin 2.1.0 / Compose BOM 2025.02.00 / Navigation 2.8.7）：登录（验证码/密码切换、协议勾选）、注册、找回密码 3 步、首页（位置、值守条、4 类服务、信任说明、家人档案）、我的订单（全部/进行中/已完成）、预约与报价（SKU/就诊人/医院/日期/时段/备注/边界/合计）、告知与签署（3 项勾选 + 文书摘录弹层）、确认支付、订单详情（进度步骤/陪护员/时间线/订单信息/照片）、服务交接单（纸面样式、确认完成/有异议）、评价（星级/标签/文本）、完成、我的、家人档案、消息中心、合同与同意书、发票申请、售后与客服、历史订单详情。
+  - **`apps/caregiver-android`**（`com.guardcare.caregiver`）：登录、激活账号、找回密码 3 步、接单大厅（资质卡、统计、进行中任务、可抢单池筛选、邀约弹层 90 秒倒计时/接受/婉拒/刷新）、我的任务、上岗检查（6 项）、前往与签到（示意地图、500m 围栏、超围栏 `43010` 提示与人工复核）、服务任务清单（逐项勾选、拍照占位、备注）、提交交接单（家属知晓方式/签名）、提交成功、异常与 SOS（SOS 二次确认、异常类型/级别、冻结结算提示）、我的收益（待结算/已冻结/已结算）、收益明细、我的、资质与证照（更新资质弹层）、可接单时段（排班/偏好/提醒）。
+  - **视觉还原**：以 `design/assets/guardcare.css` 与 `design/client`、`design/caregiver` 为唯一视觉源，保留「值守导视」签名元素（深墨值守条/任务卡、琥珀守夜灯、交接单纸面、导视牌、等宽数字）；页面加载/空/错误/成功态由 designsystem 统一提供。
+  - **配置与构建**：`config/config.yaml` 新增 `android.demoMode`（默认 `true`）与 `android.versions.navigationCompose`，同步 `gradle/libs.versions.toml`；`gradle/guardcare-config.gradle` 构建期解析 `config.yaml` + `config.local.yaml` 注入 SDK/applicationId/label/API baseUrl/demoMode；两 App 各自带 Gradle wrapper（8.11.1）并相对路径 include 三个共享模块。
+  - **验证**：`customer-android` 与 `caregiver-android` 分别执行 `:app:assembleDebug`、`:app:testDebugUnitTest` 及共享模块单测均通过；已在本机无头模拟器（`Medium_Phone_API_37.0`，Android 17 / API 37）安装运行并截图复核委托人端登录/首页/订单详情/预约/告知签署/支付/支付后订单/交接单/评价/我的/添加家人，以及接单端登录/接单大厅/邀约弹层/我的任务/前往与签到（含 `43010` 超围栏与人工复核）/服务任务清单/拍照弹层/提交交接单/我的收益页面（视觉对齐 `design/client`、`design/caregiver`）；真机与后端真实 `/app/*`、`/caregiver/*` 接口联调未执行（接口尚未上线，当前 `android.demoMode=true`）。
+  - **完善（2026-12-26 追加）**：委托人端登录页新增「邮箱登录」入口（邮箱 + 密码，演示仓库与远程 `POST /api/v1/app/auth/email/login` 契约同步，个人页展示脱敏邮箱；后端委托人认证切片尚未落码，远程调用待后端补齐）；委托人端新增「添加家人」完整表单与授权说明、预约页支持多就诊人选择并自动选中新增家人；`data` 抽取 `OrderProgress` / `TaskProgress` / `EarningsSummary` 纯函数（订单步骤与状态标签、任务进度摘要与签到判定、收益汇总口径）并补单测；designsystem 修正主按钮禁用态文字色、状态标签圆点色；接单端签到示意地图医院名/院区随订单动态展示。
+
+- 2026-12-26 第四批（Android 运营客服端 `ops-android`）已落码：
+  - **工程**：`apps/ops-android`（`com.guardcare.ops`、label「守伴运营端」、Gradle wrapper 8.11.1、include 三个共享模块、`BuildConfig.API_BASE_URL/DEMO_MODE` 构建期注入）；`packages/android/data` 新增 `OpsModels`、`OpsApi`（`/api/v1/admin/*`：captcha/login/mfa/refresh/logout/forgot/me/overview/orders/assign/reassign/force-complete/incidents/caregivers）、`OpsRepository`、`DemoOpsRepository`、`RemoteOpsRepository`、`OpsPolicy`（`SlaRules` 5 分钟告警/15 分钟改派退款线、`OpsDisplay`、`OpsEligibility` 可派判断、`OpsPermissions` 按 Casbin 角色列出可做/不可做）；`designsystem` 新增 `GuardSwitch` 与底栏 `GuardTab.badge` 红点。
+  - **页面（对齐 `design/console/ops.html`）**：员工登录（账号密码 → 6 位动态码 MFA，远程模式附加图形验证码与首次绑定 TOTP 密钥提示）、找回密码 3 步（账号+短信码 → 新密码强度 → 完成）、待派单调度台（深墨头部、待派/超时/未超时筛选、SLA 卡红色竖条+进度条+剩余时间、候选人可派判断与不可派原因、指派/改派弹层与原因）、订单时间线（深墨头部、状态日志时间线、待办节点、联系人与现场、指派记录、强制完成仅负责人/超管可见）、值班消息（未读红点、全部已读、点消息跳订单时间线）、事故上报（关联订单切换、类型/级别、经过、提交建工单并冻结应得、成功态）、我的（值班开关、Casbin 权限范围、值班电话/调度手册/退出登录）。
+  - **验证**：`ops-android :app:assembleDebug :app:testDebugUnitTest` 通过；`android-data` 单测增至 13 项（原 8 + `OpsDataTest` 5：SLA/可派判断/权限/登录 MFA 与派单改派强制完成事故/展示口径）；`customer-android`、`caregiver-android` 回归构建与单测通过；已在本机无头模拟器（`Medium_Phone_API_37.0`）安装运行并截图复核运营端登录、MFA、待派台、指派弹层、指派后待派数量变化、订单时间线、值班消息、事故上报与工单成功态、我的页面；真实后端联调（`android.demoMode=false`）与真机未执行。
+

@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>守伴 GuardCare · 官网 / H5 官网（五端 UI 设计稿）</title>
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* 官网 / H5 官网 · website（React 19 + Vite + TS + soforge-design，一源双端） */
+  body{background:#E3E8E3}
+  .demo-bar{position:sticky;top:0;z-index:60;background:var(--ink);color:#DCE8E3;display:flex;align-items:center;gap:14px;padding:9px 22px;font-size:12px}
+  .demo-bar b{color:#fff;font-weight:700;letter-spacing:.02em}
+  .demo-bar .sp{flex:1}
+  .mode-switch{display:inline-flex;background:rgb(255 255 255 / .09);border-radius:8px;padding:2px;gap:2px}
+  .mode-switch button{border:0;background:none;color:#B6C9C2;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:6px}
+  .mode-switch button[aria-pressed="true"]{background:var(--amber);color:#2B1D05}
+  .demo-bar a{color:#DCE8E3;text-decoration:none;font-weight:600;border:1px solid rgb(255 255 255 / .2);border-radius:7px;padding:4px 10px}
+  .demo-bar a:hover{background:rgb(255 255 255 / .08)}
+
+  .site-frame{margin:0 auto;width:100%;transition:width .25s ease}
+  .site{container-type:inline-size;container-name:site;background:var(--wall);color:var(--ink);overflow-x:clip}
+  .h5-mode .site-frame{width:390px;margin:22px auto 48px;height:788px;overflow-y:auto;border-radius:38px;box-shadow:0 0 0 9px #0D1916,0 0 0 11px #263A34,0 34px 70px rgb(18 33 29 / .24);scrollbar-width:thin}
+  .h5-mode .site{border-radius:30px}
+
+  .wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 36px}
+
+  /* 顶部导航 */
+  .site-nav{position:sticky;top:0;z-index:40;background:rgb(239 242 237 / .93);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .nav-in{display:flex;align-items:center;gap:26px;height:66px}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex:none}
+  .brand svg{width:34px;height:34px}
+  .brand b{font-size:19px;font-weight:800;letter-spacing:.06em;line-height:1;display:block}
+  .brand small{display:block;font-family:var(--font-num);font-size:9.5px;letter-spacing:.2em;color:var(--muted);font-weight:600;margin-top:3px}
+  .nav-links{display:flex;gap:24px;margin-left:14px}
+  .nav-links a{font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}
+  .nav-links a:hover{color:var(--ink);border-bottom-color:var(--teal)}
+  .nav-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+  .nav-tel{font-family:var(--font-num);font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--ink);text-decoration:none;white-space:nowrap}
+  .nav-tel small{display:block;font-family:var(--font-ui);font-size:10.5px;color:var(--muted);font-weight:500;letter-spacing:0;line-height:1.3}
+  .btn-nav{min-height:38px;padding:0 16px;font-size:13.5px;border-radius:10px}
+  .iphone-only{display:none}
+  .m-nav{display:none}
+
+  /* 首屏 */
+  .hero{padding:58px 0 54px}
+  .hero-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:52px;align-items:center}
+  .hero .plate{margin-bottom:20px}
+  .hero h1{font-size:clamp(46px,5.1vw,70px);line-height:1.08;letter-spacing:-.02em;font-weight:800}
+  .hero h1 span{display:block}
+  .hero h1 em{font-style:normal;color:var(--teal);position:relative;white-space:nowrap}
+  .hero h1 em::after{content:"";position:absolute;left:0;right:.12em;bottom:.06em;height:.1em;background:var(--amber);opacity:.55;border-radius:2px;z-index:-1}
+  .hero-lede{margin-top:22px;font-size:16px;line-height:1.85;color:var(--muted);max-width:46ch}
+  .hero-cta{display:flex;gap:12px;margin-top:28px;flex-wrap:wrap}
+  .hero-cta .btn{min-height:52px;padding:0 24px;font-size:15.5px;border-radius:13px}
+  .hero-trust{display:flex;gap:18px;flex-wrap:wrap;margin-top:24px}
+  .hero-trust span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .hero-trust svg{width:15px;height:15px;color:var(--teal)}
+
+  /* 值守牌（首屏右侧签名元素） */
+  .sign-wrap{position:relative}
+  .sign-wrap::before{content:"";position:absolute;inset:16px -12px -12px 18px;border-radius:24px;background:var(--amber);opacity:.95}
+  .signboard{position:relative;background:var(--ink);color:#F2F6F3;border-radius:22px;padding:24px 24px 20px;box-shadow:0 24px 50px rgb(18 33 29 / .22);overflow:hidden}
+  .signboard::after{content:"";position:absolute;right:-50px;top:-64px;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .24),transparent 68%);pointer-events:none}
+  .sign-top{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+  .sign-top .k{font-size:11px;letter-spacing:.14em;color:#9FB8AF;font-weight:700}
+  .sign-live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--amber);letter-spacing:.03em}
+  .sign-live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgb(231 165 60 / .22)}
+  .sign-title{font-size:26px;font-weight:800;line-height:1.3;margin-top:16px;letter-spacing:-.005em;position:relative;z-index:1}
+  .sign-title small{display:block;font-size:13px;font-weight:600;color:#C5D5CF;margin-top:5px;letter-spacing:0}
+  .sign-dir{margin-top:18px;border-top:1px dashed rgb(255 255 255 / .2);position:relative;z-index:1}
+  .sign-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid rgb(255 255 255 / .1);font-size:13px}
+  .sign-row b{font-weight:700;white-space:nowrap}
+  .sign-row i{flex:1;height:1px;background-image:linear-gradient(to right,rgb(255 255 255 / .34) 35%,transparent 0);background-size:7px 1px;background-repeat:repeat-x}
+  .sign-row span{font-family:var(--font-num);font-size:14px;font-weight:600;color:#fff;white-space:nowrap;letter-spacing:.01em}
+  .sign-row span em{font-style:normal;font-family:var(--font-ui);font-size:11px;color:#A9C2B9;font-weight:500;margin-left:3px}
+  .sign-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px;position:relative;z-index:1}
+  .sign-foot .q{font-size:12.5px;font-weight:700;color:#F2F6F3;letter-spacing:.02em}
+  .sign-foot .t{font-family:var(--font-num);font-size:30px;font-weight:600;line-height:1;letter-spacing:.02em}
+
+  /* 数字带 */
+  .stat-strip{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .stat-in{display:grid;grid-template-columns:repeat(4,1fr)}
+  .stat{display:flex;align-items:baseline;gap:10px;padding:20px 24px;border-right:1px solid var(--line)}
+  .stat:first-child{padding-left:0}
+  .stat:last-child{border-right:0}
+  .stat b{font-family:var(--font-num);font-size:30px;font-weight:600;line-height:1;letter-spacing:.01em;white-space:nowrap}
+  .stat b small{font-family:var(--font-ui);font-size:12px;font-weight:600;color:var(--muted);margin-left:3px}
+  .stat span{font-size:12.5px;color:var(--muted);line-height:1.5}
+
+  /* 章节通用 */
+  .section{padding:68px 0 0}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:28px}
+  .sec-head .plate{margin-bottom:14px}
+  .sec-head h2{font-size:clamp(28px,3vw,38px);font-weight:800;line-height:1.24;letter-spacing:-.015em}
+  .sec-head h2 em{font-style:normal;color:var(--teal)}
+  .sec-head p{max-width:42ch;font-size:13.5px;line-height:1.8;color:var(--muted);padding-bottom:4px}
+  .foot-link{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:0;color:var(--teal);font-weight:700;font-size:13.5px}
+  .foot-link svg{width:14px;height:14px}
+  .foot-link:hover{text-decoration:underline}
+
+  /* 服务 tabs */
+  .svc-grid{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;align-items:start}
+  .svc-rail{display:flex;flex-direction:column;gap:8px}
+  .svc-tab{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:13px;padding:14px 15px;transition:background .15s,border-color .15s,color .15s;position:relative}
+  .svc-tab:hover{border-color:var(--line-strong)}
+  .svc-tab .no{font-family:var(--font-num);font-size:11px;color:var(--faint);font-weight:600;letter-spacing:.04em;flex:none}
+  .svc-tab b{font-size:15px;font-weight:800;display:block;line-height:1.35}
+  .svc-tab small{font-size:11.5px;color:var(--muted);display:block;margin-top:2px;line-height:1.4}
+  .svc-tab .arr{margin-left:auto;font-family:var(--font-num);font-size:16px;color:var(--faint);flex:none}
+  .svc-tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .svc-tab[aria-selected="true"] .no{color:var(--amber)}
+  .svc-tab[aria-selected="true"] small{color:#B9CCC5}
+  .svc-tab[aria-selected="true"] .arr{color:var(--amber)}
+  .svc-panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px 28px 22px}
+  .svc-panel-top{display:flex;align-items:flex-start;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .svc-big-ico{width:48px;height:48px;border-radius:13px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;flex:none}
+  .svc-big-ico svg{width:25px;height:25px}
+  .svc-panel-top h3{font-size:22px;font-weight:800;line-height:1.3}
+  .svc-panel-top .sub{margin-top:4px;font-size:13px}
+  .svc-price{margin-left:auto;text-align:right;flex:none}
+  .svc-price .v{font-family:var(--font-num);font-size:34px;font-weight:600;line-height:1.05;letter-spacing:.01em}
+  .svc-price .v small{font-family:var(--font-ui);font-size:12.5px;font-weight:600;color:var(--muted);margin-left:3px}
+  .svc-price .n{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .svc-cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0 6px}
+  .svc-list h4{font-size:11.5px;font-weight:800;letter-spacing:.1em;color:var(--muted);margin-bottom:10px}
+  .svc-list li{display:flex;align-items:flex-start;gap:8px;font-size:13.5px;line-height:1.65;padding:3px 0;color:var(--ink)}
+  .svc-list li svg{width:15px;height:15px;flex:none;margin-top:4px}
+  .svc-list.do li svg{color:var(--teal)}
+  .svc-list.dont li{color:var(--muted)}
+  .svc-list.dont li svg{color:var(--red)}
+  .svc-panel-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:14px;border-top:1px dashed var(--line);flex-wrap:wrap}
+  .svc-panel-foot p{font-size:12px;color:var(--muted)}
+  .svc-panel-foot p b{color:var(--ink)}
+
+  /* 流程 */
+  .flow-track{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding-top:8px}
+  .flow-track::before{content:"";position:absolute;left:8px;right:8px;top:14px;height:2px;background-image:linear-gradient(to right,var(--line-strong) 55%,transparent 0);background-size:10px 2px;background-repeat:repeat-x}
+  .flow-stop{position:relative;padding-top:34px}
+  .flow-stop::before{content:"";position:absolute;left:0;top:7px;width:16px;height:16px;border-radius:50%;background:var(--wall);border:2.5px solid var(--teal)}
+  .flow-stop:last-child::before{background:var(--amber);border-color:var(--amber)}
+  .flow-stop .time{font-family:var(--font-num);font-size:11.5px;font-weight:600;color:var(--teal);letter-spacing:.05em}
+  .flow-stop h3{font-size:16px;font-weight:800;margin-top:5px;line-height:1.4}
+  .flow-stop p{font-size:13px;line-height:1.75;color:var(--muted);margin-top:7px;max-width:27ch}
+  .flow-stop p b,.flow-stop p strong{color:var(--ink);font-weight:600}
+
+  /* 价格公示 */
+  .price-card{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  .price-table{width:100%;border-collapse:collapse;font-size:13.5px}
+  .price-table th{text-align:left;font-size:11.5px;letter-spacing:.08em;color:var(--muted);font-weight:700;padding:13px 20px;background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
+  .price-table td{padding:14px 20px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.65}
+  .price-table tr:last-child td{border-bottom:0}
+  .price-table .svc-name{font-weight:800}
+  .price-table .svc-name small{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-top:2px}
+  .price-table .p{font-family:var(--font-num);font-size:19px;font-weight:600;white-space:nowrap;letter-spacing:.01em}
+  .price-table .p small{font-family:var(--font-ui);font-size:11.5px;color:var(--muted);font-weight:500;margin-left:3px}
+  .price-table td.note{color:var(--muted);font-size:12.5px}
+  .price-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;background:var(--surface-2);border-top:1px solid var(--line);flex-wrap:wrap}
+  .price-foot p{font-size:12px;color:var(--muted);line-height:1.65;max-width:66ch}
+  .price-details{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 18px}
+  .price-details summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0;font-size:13px;font-weight:700}
+  .price-details summary::-webkit-details-marker{display:none}
+  .price-details summary::after{content:"+";font-family:var(--font-num);font-size:19px;color:var(--teal);line-height:1}
+  .price-details[open] summary::after{content:"–"}
+  .price-details .body{padding:0 0 15px;font-size:12.5px;Color:var(--muted);line-height:1.85;border-top:1px dashed var(--line);padding-top:12px}
+  .price-details .body b{color:var(--ink)}
+
+  /* 边界（深色大块，页面唯一用力的地方之二） */
+  .boundary{padding:68px 0 0}
+  .boundary-panel{background:var(--ink);color:#F2F6F3;border-radius:26px;padding:42px 44px 40px;position:relative;overflow:hidden}
+  .boundary-panel::after{content:"";position:absolute;right:-80px;bottom:-110px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .16),transparent 66%);pointer-events:none}
+  .boundary-head{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:28px;position:relative;z-index:1}
+  .boundary-head .plate{background:rgb(255 255 255 / .08);margin-bottom:14px}
+  .boundary-head h2{font-size:clamp(28px,3vw,38px);font-weight:800;line-height:1.24;letter-spacing:-.015em}
+  .boundary-head h2 em{font-style:normal;color:var(--amber)}
+  .boundary-head p{max-width:40ch;font-size:13.5px;line-height:1.8;color:#B9CCC5}
+  .boundary-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;position:relative;z-index:1}
+  .b-col{border-radius:16px;padding:22px 24px;background:rgb(255 255 255 / .055);border:1px solid rgb(255 255 255 / .1)}
+  .b-col h3{font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px}
+  .b-col h3 span{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+  .b-col.do h3 span{background:rgb(14 107 92 / .5);color:#BFE6DB}
+  .b-col.dont h3 span{background:rgb(180 69 47 / .35);color:#F6C9BD}
+  .b-col ul{margin-top:14px;display:grid;gap:11px}
+  .b-col li{display:flex;align-items:flex-start;gap:9px;font-size:13.5px;line-height:1.7;color:#DCE8E3}
+  .b-col li b{color:#fff;font-weight:700}
+  .b-col li svg{width:16px;height:16px;flex:none;margin-top:4px}
+  .b-col.do li svg{color:var(--amber)}
+  .b-col.dont li svg{color:#F08A72}
+  .b-col.dont li{color:#B9CCC5}
+
+  /* 合规与保障 */
+  .trust-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .trust-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 20px 18px}
+  .trust-card .ti{width:38px;height:38px;border-radius:10px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;margin-bottom:14px}
+  .trust-card .ti svg{width:19px;height:19px}
+  .trust-card h3{font-size:15px;font-weight:800;line-height:1.4}
+  .trust-card p{font-size:12.5px;line-height:1.75;color:var(--muted);margin-top:6px}
+
+  /* 合作申请 */
+  .partner-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:36px;align-items:start}
+  .partner-copy h2{font-size:clamp(26px,2.7vw,34px);font-weight:800;line-height:1.28;letter-spacing:-.015em}
+  .partner-copy h2 em{font-style:normal;color:var(--teal)}
+  .partner-copy p{font-size:13.5px;line-height:1.85;color:var(--muted);margin-top:14px;max-width:40ch}
+  .partner-list{margin-top:20px;display:grid;gap:10px}
+  .partner-list li{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.65}
+  .partner-list li svg{width:15px;height:15px;color:var(--teal);flex:none;margin-top:4px}
+  .partner-tel{margin-top:26px;padding:16px 18px;border-left:4px solid var(--amber);background:#fff;border-radius:0 12px 12px 0;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .partner-tel small{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+  .partner-tel b{display:block;font-family:var(--font-num);font-size:24px;font-weight:600;letter-spacing:.02em;margin-top:2px}
+  .partner-form{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px 26px 26px}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .partner-form .field{margin-top:14px}
+  .partner-form .field:first-child{margin-top:0}
+  .partner-form .field-label{font-size:12px}
+  .partner-form .input,.partner-form .select{height:44px;font-size:14px;border-radius:10px}
+  .partner-form .textarea{font-size:14px;border-radius:10px;min-height:82px}
+  .form-msg{font-size:12px;color:var(--red);font-weight:600;margin-top:10px;min-height:18px}
+  .partner-ok{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 0 8px}
+  .partner-ok .ok-ic{width:48px;height:48px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin-bottom:6px}
+  .partner-ok h3{font-size:19px;font-weight:800}
+  .partner-ok p{font-size:13px;line-height:1.8;color:var(--muted);max-width:44ch}
+
+  /* FAQ */
+  .faq-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .faq-item{background:#fff;border:1px solid var(--line);border-radius:13px;padding:0 18px}
+  .faq-item summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;font-size:14px;font-weight:700;line-height:1.5}
+  .faq-item summary::-webkit-details-marker{display:none}
+  .faq-item summary::after{content:"+";font-family:var(--font-num);font-size:20px;color:var(--teal);font-weight:600;flex:none}
+  .faq-item[open] summary::after{content:"–"}
+  .faq-item .a{padding:0 0 16px;border-top:1px dashed var(--line);padding-top:12px;font-size:12.5px;color:var(--muted);line-height:1.85}
+
+  /* 页脚 */
+  .site-foot{background:var(--ink);color:#F2F6F3;margin-top:68px;padding:42px 0 26px}
+  .foot-top{display:flex;align-items:flex-start;justify-content:space-between;gap:28px;flex-wrap:wrap}
+  .foot-brand .brand b{color:#fff}
+  .foot-brand .brand small{color:#9FB8AF}
+  .foot-slogan{font-size:15px;font-weight:700;margin-top:14px;color:#F2F6F3;letter-spacing:.02em}
+  .foot-cols{display:flex;gap:52px;flex-wrap:wrap}
+  .foot-cols h4{font-size:11px;letter-spacing:.14em;color:#8FAAA1;font-weight:700;margin-bottom:10px}
+  .foot-cols a,.foot-cols span{display:block;font-size:12.5px;color:#C5D5CF;text-decoration:none;line-height:2}
+  .foot-cols a:hover{color:#fff}
+  .foot-bottom{margin-top:30px;padding-top:16px;border-top:1px solid rgb(255 255 255 / .12);display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#8FAAA1;line-height:1.7}
+  .foot-bottom p{max-width:76ch}
+
+  /* 下单方式弹窗 */
+  .modal-mask{position:fixed;inset:0;background:rgb(18 33 29 / .46);display:none;align-items:center;justify-content:center;padding:20px;z-index:90}
+  .modal-mask.open{display:flex;animation:fadeIn .16s ease}
+  .channel-modal{width:min(680px,100%);background:#fff;border-radius:20px;padding:26px;box-shadow:var(--shadow-float);animation:popIn .2s cubic-bezier(.2,.75,.25,1);max-height:92vh;overflow-y:auto}
+  .cm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+  .cm-head h3{font-size:21px;font-weight:800}
+  .cm-head p{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.6}
+  .cm-head .iconbtn{width:32px;height:32px;flex:none}
+  .cm-grid{display:grid;grid-template-columns:1.15fr .9fr .9fr;gap:12px;margin-top:18px}
+  .cm-card{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:flex-start}
+  .cm-card.reco{background:var(--teal-50);border-color:var(--teal-100)}
+  .cm-card h4{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:6px}
+  .cm-card p{font-size:12px;color:var(--muted);line-height:1.65;margin-top:5px;flex:1}
+  .cm-card .btn{margin-top:14px;width:100%;min-height:38px;font-size:13px;border-radius:9px}
+  .cm-qr{width:76px;height:76px;border-radius:10px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;margin-top:12px}
+  .cm-note{margin-top:14px;font-size:11.5px;color:var(--muted);line-height:1.7}
+
+  /* 合规文书弹窗 */
+  .foot-legal-links{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;justify-content:flex-end}
+  .foot-legal-links button,.foot-legal-links a{border:0;background:none;padding:0;color:#C5D5CF;font-size:11.5px;text-decoration:underline;text-underline-offset:2px}
+  .foot-legal-links button:hover,.foot-legal-links a:hover{color:#fff}
+  .legal-modal{width:min(720px,100%);background:#fff;border-radius:20px;padding:24px 26px 26px;box-shadow:var(--shadow-float);max-height:90vh;overflow-y:auto;animation:popIn .2s cubic-bezier(.2,.75,.25,1)}
+  .legal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+  .legal-head h3{font-size:21px;font-weight:800}
+  .legal-head p{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .legal-head .iconbtn{width:32px;height:32px;flex:none}
+  .legal-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;border-bottom:1px solid var(--line);padding-bottom:12px}
+  .legal-tab{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font-size:13px;font-weight:700;color:var(--muted)}
+  .legal-tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .legal-body{margin-top:16px;font-size:13.5px;line-height:1.85;color:var(--muted);max-height:46vh;overflow-y:auto;padding-right:8px}
+  .legal-body h4{font-size:13.5px;font-weight:800;color:var(--ink);margin:14px 0 4px}
+  .legal-body h4:first-child{margin-top:0}
+  .legal-body b{color:var(--ink)}
+
+  /* ============ H5 / 窄容器适配（一源双端） ============ */
+  @container site (max-width: 960px){
+    .wrap{padding:0 18px}
+    .nav-in{height:58px;gap:10px}
+    .nav-links,.nav-tel{display:none}
+    .brand svg{width:30px;height:30px}
+    .brand b{font-size:17px}
+    .btn-nav{min-height:36px;padding:0 14px;font-size:13px}
+    .m-nav{display:flex;gap:6px;overflow-x:auto;padding:9px 18px 10px;border-top:1px solid var(--line);scrollbar-width:none}
+    .m-nav::-webkit-scrollbar{display:none}
+    .m-nav a{flex:none;font-size:12.5px;font-weight:700;color:var(--muted);text-decoration:none;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+    .hero{padding:30px 0 34px}
+    .hero-grid{grid-template-columns:1fr;gap:34px}
+    .hero .plate{margin-bottom:16px}
+    .hero h1{font-size:38px;line-height:1.14;letter-spacing:-.015em}
+    .hero-lede{font-size:14.5px;margin-top:16px;line-height:1.8}
+    .hero-cta{margin-top:22px}
+    .hero-cta .btn{flex:1;min-height:48px;font-size:14.5px;padding:0 14px}
+    .hero-trust{gap:10px 14px;margin-top:18px}
+    .hero-trust span{font-size:11.5px}
+    .signboard{padding:20px 18px 16px;border-radius:18px}
+    .sign-wrap::before{border-radius:18px;inset:12px -8px -9px 12px}
+    .sign-title{font-size:21px;margin-top:12px}
+    .sign-title small{font-size:12px}
+    .sign-row{font-size:12.5px;padding:9px 0;gap:8px}
+    .sign-row span{font-size:13px}
+    .sign-foot .t{font-size:25px}
+    .stat-in{grid-template-columns:1fr 1fr}
+    .stat{padding:14px 14px;border-right:0;border-bottom:1px solid var(--line);align-items:center;gap:8px}
+    .stat:nth-child(odd){border-right:1px solid var(--line);padding-left:0}
+    .stat:nth-child(3),.stat:nth-child(4){border-bottom:0}
+    .stat b{font-size:24px}
+    .stat span{font-size:11.5px}
+    .section{padding:42px 0 0}
+    .sec-head{flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:20px}
+    .sec-head h2{font-size:25px}
+    .sec-head p{font-size:12.5px;max-width:100%;padding-bottom:0}
+    .svc-grid{grid-template-columns:1fr;gap:12px}
+    .svc-rail{flex-direction:row;overflow-x:auto;gap:8px;padding-bottom:2px;scrollbar-width:none}
+    .svc-rail::-webkit-scrollbar{display:none}
+    .svc-tab{flex:0 0 auto;padding:10px 13px;border-radius:11px;min-width:0}
+    .svc-tab .no,.svc-tab small,.svc-tab .arr{display:none}
+    .svc-tab b{font-size:13px;white-space:nowrap}
+    .svc-tab[aria-selected="true"]{background:var(--ink);color:#fff}
+    .svc-panel{padding:18px 16px 16px;border-radius:16px}
+    .svc-panel-top{gap:11px;padding-bottom:14px;flex-wrap:wrap}
+    .svc-big-ico{width:40px;height:40px;border-radius:11px}
+    .svc-panel-top h3{font-size:18px}
+    .svc-price{margin-left:0;width:100%;text-align:left;display:flex;align-items:baseline;gap:8px;padding-top:2px}
+    .svc-price .v{font-size:27px}
+    .svc-price .n{margin-top:0}
+    .svc-cols{grid-template-columns:1fr;gap:16px;padding:14px 0 4px}
+    .svc-list li{font-size:13px;padding:2px 0}
+    .svc-panel-foot{padding-top:12px}
+    .flow-track{grid-template-columns:1fr;gap:20px;padding-top:0}
+    .flow-track::before{left:7px;right:auto;top:12px;bottom:12px;width:2px;height:auto;background-image:linear-gradient(to bottom,var(--line-strong) 55%,transparent 0);background-size:2px 10px;background-repeat:repeat-y}
+    .flow-stop{padding:0 0 0 32px}
+    .flow-stop::before{left:0;top:4px;width:15px;height:15px}
+    .flow-stop h3{font-size:15px}
+    .flow-stop p{max-width:100%;font-size:12.5px;margin-top:5px}
+    .price-card{border-radius:14px;overflow-x:auto}
+    .price-table{min-width:560px;font-size:12.5px}
+    .price-table th,.price-table td{padding:11px 13px}
+    .price-table .svc-name small{display:none}
+    .price-foot{padding:12px 14px}
+    .boundary{padding:42px 0 0}
+    .boundary-panel{padding:24px 18px 20px;border-radius:20px}
+    .boundary-head{flex-direction:column;align-items:flex-start;gap:10px;margin-bottom:20px}
+    .boundary-head h2{font-size:25px}
+    .boundary-head p{font-size:12.5px}
+    .boundary-cols{grid-template-columns:1fr;gap:10px}
+    .b-col{padding:16px 15px;border-radius:13px}
+    .b-col li{font-size:12.5px;gap:8px;line-height:1.65}
+    .trust-grid{grid-template-columns:1fr 1fr;gap:10px}
+    .trust-card{padding:14px 13px;border-radius:13px}
+    .trust-card .ti{width:33px;height:33px;margin-bottom:10px}
+    .trust-card h3{font-size:13.5px}
+    .trust-card p{font-size:11.5px;line-height:1.65;margin-top:4px}
+    .partner-grid{grid-template-columns:1fr;gap:22px}
+    .partner-copy h2{font-size:24px}
+    .partner-copy p{font-size:12.5px}
+    .partner-tel{margin-top:18px;padding:13px 14px}
+    .partner-tel b{font-size:21px}
+    .partner-form{padding:18px 16px}
+    .form-row{grid-template-columns:1fr;gap:0}
+    .faq-grid{grid-template-columns:1fr;gap:10px}
+    .faq-item summary{font-size:13px;padding:13px 0}
+    .site-foot{margin-top:42px;padding:30px 0 22px}
+    .foot-cols{gap:26px}
+    .foot-slogan{font-size:13.5px}
+    .foot-bottom{margin-top:22px}
+  }
+  @media (max-width: 760px){
+    .cm-grid{grid-template-columns:1fr}
+    .demo-bar{font-size:11px;padding:8px 12px;gap:8px}
+    .demo-bar b{display:none}
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-escort" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.4-3.4 2.6-5.4 5.5-5.4s5.1 2 5.5 5.4"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.3.2 3.8 1.8 4 4.4"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V7M3 13h18v5M21 18v-4.5a2.5 2.5 0 0 0-2.5-2.5H11v4"/><circle cx="7.2" cy="10.4" r="1.7"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 15.5 5.6 10a2 2 0 0 1 1.9-1.4h9a2 2 0 0 1 1.9 1.4L20 15.5v3.5h-2.5V17h-11v2H4Z"/><circle cx="7.6" cy="14" r="1.1"/><circle cx="16.4" cy="14" r="1.1"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0Z"/><path d="M8 8.5c0-1.5 1-2 1-3.5M12 8.5c0-1.5 1-2 1-3.5M16 8.5c0-1.5 1-2 1-3.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v11H4Z"/><circle cx="12" cy="14" r="3.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5Z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h4.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4.5h4l1.5 4-2.2 1.6a12 12 0 0 0 5.6 5.6L15.5 14l4 1.5v4a1.5 1.5 0 0 1-1.6 1.5C10 20.6 3.4 14 3 6.1A1.5 1.5 0 0 1 4.5 4.5Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+</svg>
+
+<div class="demo-bar" role="region" aria-label="设计稿预览控制">
+  <b>守伴官网 / H5 官网 · 交互设计稿</b>
+  <span>website · React 19 + Vite + TS + soforge-design · 一源双端</span>
+  <span class="sp"></span>
+  <div class="mode-switch" role="group" aria-label="预览宽度">
+    <button type="button" id="modeDesktop" aria-pressed="true">桌面 1280</button>
+    <button type="button" id="modeH5" aria-pressed="false">手机 H5 390</button>
+  </div>
+  <a href="../index.html">← 五端总览</a>
+</div>
+
+<div class="site-frame" id="siteFrame">
+<div class="site" id="site">
+  <header class="site-nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#top" aria-label="守伴 GuardCare 首页">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+        <span><b>守伴</b><small>GUARDCARE</small></span>
+      </a>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#services">服务与边界</a>
+        <a href="#flow">怎么服务</a>
+        <a href="#price">价格公示</a>
+        <a href="#trust">合规与保障</a>
+        <a href="#partner">合作申请</a>
+      </nav>
+      <div class="nav-right">
+        <a class="nav-tel" href="tel:4000000000">400-000-0000<small>每日 08:00–20:00 · 县站客服</small></a>
+        <button type="button" class="btn btn-primary btn-nav" data-open-channel="half">开始下单</button>
+      </div>
+    </div>
+    <nav class="m-nav" aria-label="移动端快捷导航">
+      <a href="#services">服务</a><a href="#flow">流程</a><a href="#price">价格公示</a><a href="#boundary">边界</a><a href="#trust">保障</a><a href="#partner">合作</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- 首屏 -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="plate">县域就医陪护 · 青禾县 <small>已开通 1 个县</small></span>
+          <h1><span>你不在场，</span><span><em>我们替你在场。</em></span></h1>
+          <p class="hero-lede">守伴在青禾县，替在外工作的子女陪父母看病、住院照护、叫合规的车、订一口热饭。每一单有合同、有保险、有签到和照片；做什么、不做什么，都写在明处。</p>
+          <div class="hero-cta">
+            <button type="button" class="btn btn-primary" data-open-channel="half">选择下单方式<svg class="ico" style="width:16px;height:16px"><use href="#i-chev-r"/></svg></button>
+            <a class="btn btn-ghost" href="#price" style="text-decoration:none">先看服务与价格公示</a>
+          </div>
+          <div class="hero-trust">
+            <span><svg class="ico"><use href="#i-shield"/></svg>持证上岗 · 每单投保</span>
+            <span><svg class="ico"><use href="#i-pin"/></svg>到院 500m 内签到</span>
+            <span><svg class="ico"><use href="#i-camera"/></svg>记录带时间水印</span>
+          </div>
+        </div>
+
+        <div class="sign-wrap" aria-label="值守牌示意">
+          <div class="signboard">
+            <div class="sign-top">
+              <span class="k">守伴值守牌 · 今日</span>
+              <span class="sign-live">陪诊进行中</span>
+            </div>
+            <div class="sign-title">门诊楼 3F · 陪同候检
+              <small>李桂兰 半天陪诊 · 陪护员 周春梅 · 09:12 已到院签到（42m）</small>
+            </div>
+            <div class="sign-dir">
+              <div class="sign-row"><b>陪同就医</b><i></i><span>¥128<em>起 / 半天</em></span></div>
+              <div class="sign-row"><b>住院陪护</b><i></i><span>¥180<em>起 / 天</em></span></div>
+              <div class="sign-row"><b>合规接送</b><i></i><span>调度费 ¥12<em>车费实报</em></span></div>
+              <div class="sign-row"><b>餐点代办</b><i></i><span>代订费 ¥6<em>/ 单</em></span></div>
+            </div>
+            <div class="sign-foot">
+              <span class="q">你不在场，我们替你在场。</span>
+              <span class="t num">09:42</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 数字带 -->
+    <div class="stat-strip">
+      <div class="wrap stat-in">
+        <div class="stat"><b>1<small>个县</small></b><span>首站青禾县<br>已开通服务</span></div>
+        <div class="stat"><b>2<small>家</small></b><span>已签书面准入<br>合作医院</span></div>
+        <div class="stat"><b>12<small>人</small></b><span>在册持证<br>陪诊员 / 护理员</span></div>
+        <div class="stat"><b>100<small>%</small></b><span>订单投保<br>合同与同意书版本化</span></div>
+      </div>
+    </div>
+
+    <!-- 服务 -->
+    <section class="section" id="services">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="plate">提供什么</span>
+            <h2>四项服务，<em>各有各的边界。</em></h2>
+          </div>
+          <p>点左边切换服务，看每一项包含什么、不做什么、参考价多少。具体以服务当日价目表与签署的合同为准。</p>
+        </div>
+        <div class="svc-grid">
+          <div class="svc-rail" role="tablist" aria-label="服务列表">
+            <button type="button" class="svc-tab" role="tab" aria-selected="true" data-svc="escort">
+              <span class="no">A</span><span><b>陪同就医</b><small>取号、陪同检查、取药取报告、记录医嘱</small></span><span class="arr">→</span>
+            </button>
+            <button type="button" class="svc-tab" role="tab" aria-selected="false" data-svc="inpatient">
+              <span class="no">B</span><span><b>住院陪护</b><small>床边生活照护、夜间陪护、交接记录</small></span><span class="arr">→</span>
+            </button>
+            <button type="button" class="svc-tab" role="tab" aria-selected="false" data-svc="transport">
+              <span class="no">C</span><span><b>合规接送</b><small>代叫合规车辆、行程同步、上下车交接</small></span><span class="arr">→</span>
+            </button>
+            <button type="button" class="svc-tab" role="tab" aria-selected="false" data-svc="meal">
+              <span class="no">D</span><span><b>餐点代办</b><small>代订医院食堂 / 合作餐馆、忌口备注</small></span><span class="arr">→</span>
+            </button>
+          </div>
+          <div class="svc-panel" id="svcPanel" role="tabpanel" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 流程 -->
+    <section class="section" id="flow">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="plate">怎么服务</span>
+            <h2>从下单到确认，<em>四站路。</em></h2>
+          </div>
+          <p>每一步都有记录：谁派的单、几点到的院、做了什么、拍了什么、谁确认的。你在外地，也能沿着这条路线看完全程。</p>
+        </div>
+        <div class="flow-track">
+          <div class="flow-stop">
+            <span class="time">第 1 站 · 约 3 分钟</span>
+            <h3>选服务，签明白</h3>
+            <p>选服务、患者与时间，拿到<strong>服务端报价</strong>；逐项阅读并签署风险告知、敏感信息单独同意与服务合同，再支付。</p>
+          </div>
+          <div class="flow-stop">
+            <span class="time">第 2 站 · 5 分钟内</span>
+            <h3>派单，找对的人</h3>
+            <p>运营人工派单与本地陪护员抢单池并行。上岗前系统硬校验<strong>健康证、培训、护理员证、保险与休息间隔</strong>，不达标派不出去。</p>
+          </div>
+          <div class="flow-stop">
+            <span class="time">第 3 站 · 服务进行中</span>
+            <h3>到院签到，全程留痕</h3>
+            <p>到院 500 米内才能签到；任务清单逐项打勾，照片自动带时间地点水印，定位只在服务窗口开启。</p>
+          </div>
+          <div class="flow-stop">
+            <span class="time">第 4 站 · 服务结束</span>
+            <h3>交接单，等你确认</h3>
+            <p>陪护员提交交接单，你核对记录照片后确认；24 小时未确认自动确认，有异议转客服并暂缓结算。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 价格公示 -->
+    <section class="section" id="price">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="plate">价格公示 · v2026.12</span>
+            <h2>价格写在明处，<em>加价也有规矩。</em></h2>
+          </div>
+          <p>以下为青禾县当前生效价目表的公示价。车费、餐费由平台按合规承运方与合作食堂实价代收代付，不加价。</p>
+        </div>
+        <div class="price-card">
+          <table class="price-table">
+            <thead><tr><th>服务</th><th>计价单位</th><th>公示价</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td class="svc-name">半天陪诊<small>ESCORT_HALF</small></td><td>次 · 4 小时内</td><td class="p">¥128.00</td><td class="note">取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报。</td></tr>
+              <tr><td class="svc-name">全天陪诊<small>ESCORT_FULL</small></td><td>次 · 8 小时内</td><td class="p">¥218.00</td><td class="note">半天陪诊内容，加代办出入院与全天检查陪同。</td></tr>
+              <tr><td class="svc-name">住院陪护 · 白班<small>INPATIENT_DAY</small></td><td>班 · 08:00–18:00</td><td class="p">¥180.00</td><td class="note">床边生活照护、翻身擦洗、喂食如厕、异常报告护士、交接记录。</td></tr>
+              <tr><td class="svc-name">住院陪护 · 夜班<small>INPATIENT_NIGHT</small></td><td>班 · 20:00–08:00</td><td class="p">¥220.00</td><td class="note">夜间陪护、定时翻身、异常报告护士、次日晨间交接。</td></tr>
+              <tr><td class="svc-name">合规接送代办<small>TRANSPORT</small></td><td>次</td><td class="p">¥12.00<small>调度费</small></td><td class="note">代叫合规网约车 / 出租 / 包车，行程同步与上下车交接；车费按实际行程另计。</td></tr>
+              <tr><td class="svc-name">餐点代办<small>MEAL</small></td><td>单</td><td class="p">¥6.00<small>代订费</small></td><td class="note">代订医院食堂或合作餐馆，忌口备注与送达确认；餐费按实价另计。</td></tr>
+            </tbody>
+          </table>
+          <div class="price-foot">
+            <p>公示价含平台服务费。提交订单时服务端重新报价并写入价格快照，已有订单不受价目表更新影响。</p>
+            <button type="button" class="foot-link" data-toast="客服电话：400-000-0000，每日 08:00–20:00（演示）">对价格有疑问？问县站客服 →</button>
+          </div>
+        </div>
+        <details class="price-details">
+          <summary>加价与退款规则（哪些情况会加价、取消怎么退）</summary>
+          <div class="body">
+            <b>法定节假日：</b>按服务开始日判断，服务费 +30%。<b>夜间急单：</b>20:00–06:00 下单并当日服务，+20%。<b>超时等候：</b>超过约定开始时间 30 分钟后，按 ¥20/小时计。<b>跨县服务：</b>首版未开通。<br>
+            <b>取消与退款：</b>服务开始前取消，由服务端按合同约定试算退款金额，原路退回；服务开始后不中断已开始的照护，争议走售后与事故工单流程。平台自营收款并开具发票，不设可提现余额。
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 边界（深色块） -->
+    <section class="boundary" id="boundary">
+      <div class="wrap">
+        <div class="boundary-panel">
+          <div class="boundary-head">
+            <div>
+              <span class="plate">我们的边界</span>
+              <h2>边界清楚，<em>才敢托付。</em></h2>
+            </div>
+            <p>陪诊不是看病，陪护不是护理，接送不是救护车，订餐不是厨房。我们把「不做什么」写进合同，也写进每一次培训考核。</p>
+          </div>
+          <div class="boundary-cols">
+            <div class="b-col do">
+              <h3>我们做的 <span>写进服务清单</span></h3>
+              <ul>
+                <li><svg class="ico"><use href="#i-check"/></svg><span><b>陪同就医：</b>取号引导、陪同检查、取药取报告、记录医嘱、代办出入院、向家属汇报。</span></li>
+                <li><svg class="ico"><use href="#i-check"/></svg><span><b>住院陪护：</b>翻身擦洗、喂食如厕、夜间陪护、异常报告护士、书面交接。</span></li>
+                <li><svg class="ico"><use href="#i-check"/></svg><span><b>合规接送：</b>只代叫持证合规的网约车、出租车、包车，行程同步、上下车交接。</span></li>
+                <li><svg class="ico"><use href="#i-check"/></svg><span><b>餐点代办：</b>只代订医院食堂与证照齐全的合作餐馆，备注忌口、确认送达。</span></li>
+              </ul>
+            </div>
+            <div class="b-col dont">
+              <h3>我们不做的 <span>不承诺、不接单</span></h3>
+              <ul>
+                <li><svg class="ico"><use href="#i-x"/></svg><span><b>不判读检查结果</b>、不给医疗建议、不调整用药、不替代家属签字。</span></li>
+                <li><svg class="ico"><use href="#i-x"/></svg><span><b>不做医疗护理：</b>吸痰、导尿、换药等由医护人员完成，护工不做。</span></li>
+                <li><svg class="ico"><use href="#i-x"/></svg><span><b>不接私家车载客</b>、不接担架或卧式转运、不接救护车转运。</span></li>
+                <li><svg class="ico"><use href="#i-x"/></svg><span><b>不自制病号餐</b>、不宣传食疗功效、不和无证厨房合作。</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 合规与保障 -->
+    <section class="section" id="trust">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="plate">合规与保障</span>
+            <h2>敢托付，<em>靠的是这些硬约束。</em></h2>
+          </div>
+          <p>不是靠一句「放心」。资质、保险、定位、隐私与留痕，都由服务端硬校验与留档来保证。</p>
+        </div>
+        <div class="trust-grid">
+          <div class="trust-card">
+            <span class="ti"><svg class="ico"><use href="#i-shield"/></svg></span>
+            <h3>先过审，再派单</h3>
+            <p>健康证、岗前培训考核、医疗护理员证、保险，任一项过期或失效，系统自动停止派单与接单。</p>
+          </div>
+          <div class="trust-card">
+            <span class="ti"><svg class="ico"><use href="#i-pin"/></svg></span>
+            <h3>到院 500 米内签到</h3>
+            <p>签到校验位置围栏；定位只在已接单、前往、服务中三个状态开启，页面常驻提示，结束后停止采集。</p>
+          </div>
+          <div class="trust-card">
+            <span class="ti"><svg class="ico"><use href="#i-camera"/></svg></span>
+            <h3>记录带时间水印</h3>
+            <p>任务逐项打勾，服务照片自动附加时间地点水印，上传到私有存储，仅授权家属与值班调度可查看。</p>
+          </div>
+          <div class="trust-card">
+            <span class="ti"><svg class="ico"><use href="#i-lock"/></svg></span>
+            <h3>敏感信息单独同意</h3>
+            <p>健康信息与行踪轨迹属敏感个人信息，单独同意、加密存储、最小权限，查看与导出均留访问日志。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 合作申请 -->
+    <section class="section" id="partner">
+      <div class="wrap partner-grid">
+        <div class="partner-copy">
+          <span class="plate">合作申请</span>
+          <h2 style="margin-top:14px">医院、合规车队、食堂餐馆，<br><em>一起把服务做扎实。</em></h2>
+          <p>守伴不自营车辆、餐饮与医疗。我们只和有资质的伙伴合作：医院签书面准入，车队三证齐全，食堂餐馆证照有效；证照到期自动下架。</p>
+          <ul class="partner-list">
+            <li><svg class="ico"><use href="#i-check"/></svg><span><b>医院 / 病区：</b>书面准入协议、陪护证与进出管理、服务留痕对接</span></li>
+            <li><svg class="ico"><use href="#i-check"/></svg><span><b>合规车队：</b>道路运输资质、车辆与驾驶员证照、保险有效</span></li>
+            <li><svg class="ico"><use href="#i-check"/></svg><span><b>食堂 / 餐馆：</b>食品经营许可、明码标价、备餐与送达时效</span></li>
+          </ul>
+          <div class="partner-tel">
+            <small>县站合作直线</small>
+            <b class="num">400-000-0000 转 1</b>
+          </div>
+        </div>
+        <div class="partner-form">
+          <form id="partnerForm" novalidate>
+            <div class="form-row">
+              <label class="field"><span class="field-label">机构类型</span>
+                <select class="select" id="pType"><option>医院 / 医疗机构</option><option>合规车队 / 客运公司</option><option>食堂 / 餐馆</option><option>其他合作</option></select>
+              </label>
+              <label class="field"><span class="field-label">机构名称</span>
+                <input class="input" id="pName" placeholder="请填写证照上的全称" autocomplete="organization">
+              </label>
+            </div>
+            <div class="form-row" style="margin-top:14px">
+              <label class="field"><span class="field-label">联系人</span>
+                <input class="input" id="pContact" placeholder="姓名与职务" autocomplete="name">
+              </label>
+              <label class="field"><span class="field-label">联系电话</span>
+                <input class="input" id="pPhone" inputmode="tel" placeholder="手机或座机" autocomplete="tel">
+              </label>
+            </div>
+            <label class="field"><span class="field-label">想怎么合作（选填）</span>
+              <textarea class="textarea" id="pNote" placeholder="例如：我院有 2 个病区希望引入陪护服务；我队有 8 辆合规网约车。"></textarea>
+            </label>
+            <div class="form-msg" id="formMsg" role="alert"></div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:4px">提交合作申请</button>
+            <p class="sub-sm" style="margin-top:10px">提交即表示你同意我们仅为本次合作联系使用以上信息，不会用于其他用途。</p>
+          </form>
+          <div class="partner-ok" id="partnerOk" hidden>
+            <span class="ok-ic"><svg class="ico"><use href="#i-check"/></svg></span>
+            <h3>已收到，感谢你愿意一起做。</h3>
+            <p id="partnerOkText">县站合作负责人会在 2 个工作日内联系你，沟通资质材料与准入流程。</p>
+            <button type="button" class="btn btn-ghost btn-sm" id="partnerReset" style="margin-top:10px">再提交一份</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 常见问题 -->
+    <section class="section" id="faq">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="plate">常见问题</span>
+            <h2>下单前，<em>你可能想问。</em></h2>
+          </div>
+        </div>
+        <div class="faq-grid">
+          <details class="faq-item"><summary>陪诊员可以代替我签字或做决定吗？</summary><div class="a">不可以。陪诊员只做流程协助、陪同与记录，不替代家属签署任何医疗文书，也不做检查结果判读、医疗建议或调整用药。需要家属决定的事，陪护员会第一时间联系你。</div></details>
+          <details class="faq-item"><summary>服务当天，我怎么知道陪护员到了没有？</summary><div class="a">陪护员到院 500 米内才能签到；签到后你的 App / 小程序会显示到院时间与距离，之后每完成一项任务都会留下时间、记录，照片带时间地点水印。</div></details>
+          <details class="faq-item"><summary>老人服务中突然不舒服怎么办？</summary><div class="a">陪护员会先呼叫现场医护人员，不擅自搬动或给药；随后同步家属与县站值班调度，并在规定时间内提交异常记录。重大情况会立案并冻结结算，同时启动保险报案。</div></details>
+          <details class="faq-item"><summary>下单后想取消，钱怎么退？</summary><div class="a">服务开始前可在订单里申请取消，系统按合同约定与距离服务开始的时间试算退款金额，退款只走退款单原路退回。服务开始后不中断已开始的照护，有争议可联系客服走售后流程。</div></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <div class="foot-top">
+        <div class="foot-brand">
+          <a class="brand" href="#top" aria-label="守伴 GuardCare">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+            <span><b>守伴</b><small>GUARDCARE</small></span>
+          </a>
+          <div class="foot-slogan">你不在场，我们替你在场。</div>
+        </div>
+        <div class="foot-cols">
+          <div><h4>服务</h4><a href="#services">陪同就医</a><a href="#services">住院陪护</a><a href="#services">合规接送</a><a href="#services">餐点代办</a></div>
+          <div><h4>了解守伴</h4><a href="#flow">服务流程</a><a href="#price">价格公示</a><a href="#boundary">服务边界</a><a href="#partner">合作申请</a></div>
+          <div><h4>联系我们</h4><span class="num">400-000-0000</span><span>每日 08:00–20:00</span><span>青禾县站 · 解放北路 88 号</span></div>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <p>守伴（GuardCare）· 乡守县域就医陪护服务平台 · 运营主体：青禾县守伴陪护服务有限公司（筹）。守伴提供就医流程协助与住院生活照护，不提供诊疗服务；具体服务内容与责任以签署的合同为准。</p>
+        <div style="text-align:right">
+          <span>© 2026 守伴 GuardCare · ICP 备案号（上线前办理）</span>
+          <div class="foot-legal-links">
+            <button type="button" data-legal="privacy">隐私政策</button>
+            <button type="button" data-legal="sensitive">敏感个人信息处理规则</button>
+            <button type="button" data-legal="terms">用户协议</button>
+            <button type="button" data-legal="complaint">投诉与售后</button>
+            <a href="../console/index.html#login">员工入口 →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+</div>
+</div>
+
+<!-- 下单方式 -->
+<div class="modal-mask" id="channelModal" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="channel-modal">
+    <div class="cm-head">
+      <div><h3 id="cmTitle">选择下单方式</h3><p id="cmSub">推荐用委托人 App 或微信小程序，全程能看到陪护员到院、服务记录与交接单。</p></div>
+      <button type="button" class="iconbtn" data-close-modal aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="cm-grid">
+      <div class="cm-card reco">
+        <h4>委托人 App <span class="tag teal no-dot" style="font-size:10px;padding:1px 6px">推荐</span></h4>
+        <p>Android 版，适合常在外地的子女。看实时进度、记录照片、确认交接单、开发票都在这里。</p>
+        <button type="button" class="btn btn-primary btn-sm" data-toast="演示：将跳转应用商店 / 下载页（appDownloadUrl 来自 config.yaml）">下载 App</button>
+      </div>
+      <div class="cm-card">
+        <h4>微信小程序</h4>
+        <p>不用装应用，适合转发给家里人一起看进度。</p>
+        <div class="cm-qr" aria-label="小程序码示意（上线后替换）">
+          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><rect width="56" height="56" rx="6" fill="#fff"/><g fill="#12211D"><rect x="6" y="6" width="14" height="14" rx="2"/><rect x="10" y="10" width="6" height="6" fill="#fff"/><rect x="36" y="6" width="14" height="14" rx="2"/><rect x="40" y="10" width="6" height="6" fill="#fff"/><rect x="6" y="36" width="14" height="14" rx="2"/><rect x="10" y="40" width="6" height="6" fill="#fff"/><rect x="25" y="8" width="6" height="6"/><rect x="25" y="18" width="6" height="6"/><rect x="8" y="26" width="6" height="6"/><rect x="18" y="26" width="6" height="6"/><rect x="28" y="27" width="10" height="10" rx="2" fill="#0E6B5C"/><rect x="40" y="26" width="8" height="6"/><rect x="26" y="43" width="8" height="6"/><rect x="38" y="40" width="10" height="10" rx="2"/></g></svg>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-toast="演示：将展示小程序码（上线后替换为真实码）">查看小程序码</button>
+      </div>
+      <div class="cm-card">
+        <h4>电话找县站客服</h4>
+        <p>不习惯用手机操作的老人家属，可以直接打电话，客服协助代客建单。</p>
+        <div style="margin-top:12px;font-family:var(--font-num);font-size:19px;font-weight:600;letter-spacing:.02em">400-000-0000</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-toast="演示：正在拨打守伴客服 400-000-0000（每日 08:00–20:00）">拨打客服</button>
+      </div>
+    </div>
+    <p class="cm-note">官网不直接收款下单：所有订单都进入委托人 App / 微信小程序或由客服代建，便于签署合同、单独同意与查看服务留痕。</p>
+  </div>
+</div>
+
+<div class="modal-mask" id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle">
+  <div class="legal-modal">
+    <div class="legal-head">
+      <div><h3 id="legalTitle">隐私政策</h3><p>守伴 GuardCare · 当前版本 v2026-12 · 生效 2026-12-01</p></div>
+      <button type="button" class="iconbtn" id="legalClose" aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="legal-tabs" role="tablist" aria-label="合规文书" id="legalTabs">
+      <button type="button" class="legal-tab" role="tab" data-legal-tab="privacy" aria-selected="true">隐私政策</button>
+      <button type="button" class="legal-tab" role="tab" data-legal-tab="sensitive" aria-selected="false">敏感个人信息处理规则</button>
+      <button type="button" class="legal-tab" role="tab" data-legal-tab="terms" aria-selected="false">用户协议</button>
+      <button type="button" class="legal-tab" role="tab" data-legal-tab="complaint" aria-selected="false">投诉与售后</button>
+    </div>
+    <div class="legal-body" id="legalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+
+  /* Toast */
+  const toastEl = $('#toast'); let tt;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    // 当 H5 预览时把 toast 定位到视口中间偏下
+    toastEl.style.position = 'fixed'; toastEl.style.bottom = '28px'; toastEl.style.zIndex = 99;
+    clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  /* 桌面 / H5 切换 */
+  const siteFrame = $('#siteFrame');
+  $('#modeDesktop').addEventListener('click', () => {
+    document.body.classList.remove('h5-mode');
+    $('#modeDesktop').setAttribute('aria-pressed','true'); $('#modeH5').setAttribute('aria-pressed','false');
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  $('#modeH5').addEventListener('click', () => {
+    document.body.classList.add('h5-mode');
+    $('#modeH5').setAttribute('aria-pressed','true'); $('#modeDesktop').setAttribute('aria-pressed','false');
+    $('#siteFrame').scrollTop = 0;
+  });
+
+  /* 服务数据 */
+  const svcs = {
+    escort: {
+      ico:'i-escort', name:'陪同就医', sub:'半天 ¥128 / 全天 ¥218 · 按次计费', price:'¥128', unit:'起 / 半天', note:'全天 ¥218 · 08:00–18:00 内 8 小时',
+      doList:['取号引导、陪同候诊','陪同检查、取药取报告','记录医嘱并拍照上传','代办出入院、向家属汇报','半天 4 小时内 / 全天 8 小时内'],
+      dontList:['不判读检查结果、不给医疗建议','不调整用药、不替代家属签字','不吸痰、导尿、换药等医疗护理'],
+      foot:'适用户外复诊、检查、取报告、出入院等需要有人跑前跑后的场景。', sku:'half'
+    },
+    inpatient: {
+      ico:'i-bed', name:'住院陪护', sub:'白班 ¥180 / 夜班 ¥220 · 按班计费', price:'¥180', unit:'起 / 白班', note:'夜班 ¥220 · 20:00–08:00',
+      doList:['翻身擦洗、喂食如厕等生活照护','夜间陪护、定时查看','异常情况第一时间报告护士','书面交接单 + 家属线上确认'],
+      dontList:['不做吸痰、导尿、换药等医疗护理','不接 ICU 特护','不替代护士执行护理操作'],
+      foot:'仅安排持医疗护理员证或培训合格的护理员；24h 班后强制休息不少于 8 小时。', sku:'inpatient'
+    },
+    transport: {
+      ico:'i-car', name:'合规接送', sub:'调度费 ¥12 / 次 · 车费实报', price:'¥12', unit:'调度费 / 次', note:'车费按合规承运方实际行程另计',
+      doList:['代叫合规网约车 / 出租 / 包车','行程同步给家属，上下车有人交接','核对车辆与司机证照、车牌','协助搬拿行李、交接给院方'],
+      dontList:['不接私家车收费载客','不接担架、卧式转运','不接救护车转运'],
+      foot:'只调用已签约、三证齐全的合规承运方，平台不自营车辆。', sku:'escort'
+    },
+    meal: {
+      ico:'i-bowl', name:'餐点代办', sub:'代订费 ¥6 / 单 · 餐费实报', price:'¥6', unit:'代订费 / 单', note:'餐费按合作食堂 / 餐馆实价另计',
+      doList:['代订医院食堂或合作餐馆','记录忌口、软烂等备注','确认送达并反馈给家属','合作餐馆证照到期自动下架'],
+      dontList:['不自制病号餐','不宣传食疗功效','不与无证厨房合作'],
+      foot:'平台不自建厨房，只做代订与送达确认。', sku:'escort'
+    }
+  };
+  function renderSvc(key){
+    const s = svcs[key]; if(!s) return;
+    $$('.svc-tab').forEach(t => t.setAttribute('aria-selected', t.dataset.svc === key ? 'true' : 'false'));
+    $('#svcPanel').innerHTML = `
+      <div class="svc-panel-top">
+        <span class="svc-big-ico"><svg class="ico"><use href="#${s.ico}"/></svg></span>
+        <div><h3>${s.name}</h3><div class="sub">${s.sub}</div></div>
+        <div class="svc-price"><div class="v">${s.price}<small>${s.unit}</small></div><div class="n">${s.note}</div></div>
+      </div>
+      <div class="svc-cols">
+        <div class="svc-list do"><h4>包含在内的</h4><ul>${s.doList.map(x => `<li><svg class="ico"><use href="#i-check"/></svg><span>${x}</span></li>`).join('')}</ul></div>
+        <div class="svc-list dont"><h4>不包含、也不做的</h4><ul>${s.dontList.map(x => `<li><svg class="ico"><use href="#i-x"/></svg><span>${x}</span></li>`).join('')}</ul></div>
+      </div>
+      <div class="svc-panel-foot">
+        <p>${s.foot}</p>
+        <button type="button" class="btn btn-primary btn-sm" data-open-channel="escort" data-svc-name="${s.name}">用「${s.name}」下单 →</button>
+      </div>`;
+  }
+  $$('.svc-tab').forEach(t => t.addEventListener('click', () => renderSvc(t.dataset.svc)));
+  renderSvc('escort');
+
+  /* 下单方式弹窗 */
+  const modal = $('#channelModal'); let lastFocus = null;
+  function openModal(name){
+    lastFocus = document.activeElement;
+    if(name !== 'half'){ $('#cmSub').textContent = `已为你预选「${name}」服务，请选择下单方式；进入后可继续选择具体服务与时间。`; }
+    else { $('#cmSub').textContent = '推荐用委托人 App 或微信小程序，全程能看到陪护员到院、服务记录与交接单。'; }
+    modal.classList.add('open');
+    $('[data-close-modal]', modal).focus();
+  }
+  function closeModal(){ modal.classList.remove('open'); if(lastFocus) lastFocus.focus(); }
+
+  /* 合作表单 */
+  $('#partnerForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#pName').value.trim(); const contact = $('#pContact').value.trim(); const phone = $('#pPhone').value.trim();
+    const msg = $('#formMsg');
+    if(!name){ msg.textContent = '请填写机构名称（证照上的全称）。'; $('#pName').focus(); return; }
+    if(!contact){ msg.textContent = '请填写联系人姓名。'; $('#pContact').focus(); return; }
+    if(!/^[0-9+\-\s]{7,20}$/.test(phone)){ msg.textContent = '请填写可以联系到你的电话。'; $('#pPhone').focus(); return; }
+    msg.textContent = '';
+    const type = $('#pType').value;
+    $('#partnerOkText').textContent = `已收到「${name}」的${type}合作申请。县站合作负责人会在 2 个工作日内联系 ${contact}，沟通资质材料与准入流程。`;
+    $('#partnerForm').hidden = true; $('#partnerOk').hidden = false;
+  });
+  $('#partnerReset').addEventListener('click', () => {
+    $('#partnerForm').reset(); $('#formMsg').textContent = '';
+    $('#partnerForm').hidden = false; $('#partnerOk').hidden = true;
+  });
+
+  /* 全局点击 */
+  document.addEventListener('click', e => {
+    const open = e.target.closest('[data-open-channel]');
+    if(open){ openModal(open.dataset.svcName || open.dataset.openChannel); return; }
+    if(e.target.closest('[data-close-modal]') || e.target === modal){ closeModal(); return; }
+    const closeChannel = e.target.closest('#channelModal [data-toast]');
+    if(closeChannel){ toast(closeChannel.dataset.toast); return; }
+    const t = e.target.closest('[data-toast]');
+    if(t){ toast(t.dataset.toast); return; }
+  });
+  /* 合规文书弹窗 */
+  const legalModal = $('#legalModal');
+  const legalDocs = {
+    privacy: { title:'隐私政策', body:'<h4>我们收集哪些信息</h4><p>为完成下单与服务履约，收集委托人手机号、患者基础信息（姓名、性别、出生年、就诊医院）、服务地址与订单记录；健康信息与行踪轨迹属于敏感个人信息，<b>单独同意后</b>才处理。</p><h4>怎么使用</h4><p>仅用于报价、派单、履约留痕、客服与售后、结算开票；不用于与陪护无关的推荐。涉及保险报案时，只在必要范围内向保险服务方提供。</p><h4>怎么保护</h4><p>敏感字段加密存储；按角色与县区范围最小授权；查看、导出记录访问日志；日志与合同留存不少于法定期限。</p><h4>你的权利</h4><p>可查询、更正、撤回同意或申请删除个人信息；撤回不影响撤回前已进行的处理。可致电 400-000-0000 或通过 App / 小程序内「联系客服」提出。</p><h4>未成年人</h4><p>本服务面向成年人及其家属；如患者为未成年人，须由监护人代为下单与授权。</p>' },
+    sensitive: { title:'敏感个人信息处理规则', body:'<h4>单独同意，不捆绑</h4><p>健康信息（病历摘要、过敏史、行动能力）与行踪轨迹（服务窗口内的定位）属于敏感个人信息，我们在下单前以单独页面征得同意，不与服务合同打包。</p><h4>最小必要</h4><p>病历摘要等只在服务期间对本单陪护员与值班调度可见；过期或撤回后按保留期限删除或脱敏。</p><h4>定位窗口</h4><p>定位只在「已接单 / 前往 / 服务中」三个状态开启，页面常驻提示；离开服务状态后立即停止采集并清理后续上报。</p><h4>访问与审计</h4><p>敏感字段加密存储、按角色最小授权，查看与导出记录访问日志；管理后台导出需审批。</p>' },
+    terms: { title:'用户协议', body:'<h4>平台角色</h4><p>守伴是县域就医陪护服务平台，提供信息匹配、流程协助、留痕与结算服务；平台不自营车辆、餐饮与医疗，只与证照齐全的合作方合作。</p><h4>服务边界</h4><p>陪同就医只做取号、陪同检查、取药取报告、记录医嘱、代办出入院与向家属汇报；住院陪护只做生活照护；不判读检查结果、不提供医疗建议、不调整用药、不替代家属签署医疗文书，不做吸痰、导尿、换药等医疗护理。</p><h4>下单与支付</h4><p>服务内容、价格与取消规则以提交订单时的服务端报价与签署的合同版本为准；平台自营收款并开具发票，不设可提现余额。</p><h4>账号与行为规范</h4><p>不得提供虚假信息、绕过平台私下交易或要求陪护员从事超出服务边界的事项；陪护员不得私下收费或转单。</p><h4>争议处理</h4><p>服务争议通过 App / 小程序内「售后与投诉」提交，平台建工单核实，必要时冻结对应结算；涉及人身安全的，先由现场医护人员处置。</p>' },
+    complaint: { title:'投诉与售后', body:'<h4>怎么提交</h4><p>委托人在 App / 小程序订单详情点「申请售后」，或在公众号 / 官网底部联系客服：<b>400-000-0000</b>（每日 08:00–20:00）。</p><h4>怎么处理</h4><p>提交后系统建立售后工单并暂缓本单结算。客服在 10 分钟内联系你核实；一般投诉 24 小时内给出处理方案，涉及事故的按事故流程由值班负责人牵头，必要时启动保险报案。</p><h4>结算冻结与解冻</h4><p>核实期间对应陪护员应得冻结；核实无责解冻并顺延到下一批结算，有责按规则处理并反馈双方。</p><h4>其他渠道</h4><p>对处理结果不满意，可向属地市场监管部门 12315 或卫生健康、交通运输、网信等主管部门反映；我们配合提供合同、服务记录与留痕材料。</p>' }
+  };
+  function renderLegal(key){
+    const d = legalDocs[key] || legalDocs.privacy;
+    $('#legalTitle').textContent = d.title;
+    $('#legalBody').innerHTML = d.body;
+    $$('.legal-tab').forEach(t => t.setAttribute('aria-selected', t.dataset.legalTab === key ? 'true' : 'false'));
+    $('#legalBody').scrollTop = 0;
+  }
+  function closeLegal(){ legalModal.classList.remove('open'); }
+  document.addEventListener('click', e => {
+    const legalOpen = e.target.closest('[data-legal]');
+    if(legalOpen){ renderLegal(legalOpen.dataset.legal); legalModal.classList.add('open'); return; }
+    const legalTab = e.target.closest('[data-legal-tab]');
+    if(legalTab){ renderLegal(legalTab.dataset.legalTab); return; }
+    if(e.target.closest('#legalClose') || (e.target === legalModal)){ closeLegal(); return; }
+  });
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape') return;
+    if(legalModal && legalModal.classList.contains('open')){ closeLegal(); return; }
+    if(modal.classList.contains('open')) closeModal();
+  });
+  renderLegal('privacy');
+
+  /* 支持 #h5 直达手机预览（便于分享与自查） */
+  if(location.hash === '#h5'){
+    document.body.classList.add('h5-mode');
+    const a = $('#modeDesktop'), b = $('#modeH5');
+    if(a) a.setAttribute('aria-pressed','false'); if(b) b.setAttribute('aria-pressed','true');
+  }
+})();
+</script>
+</body>
+</html>

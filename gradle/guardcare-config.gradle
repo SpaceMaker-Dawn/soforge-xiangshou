@@ -1,0 +1,182 @@
+// guard-care Android 构建期配置加载脚本（Groovy）
+// 职责：读取仓库根 config/config.yaml，并与 config.local.yaml 深度合并，把 Android 需要的段暴露为 extra["guardcare"]。
+// 口径见 docs/Monorepo工程指南.md §3：SDK 版本、依赖版本、applicationId、label、clients.apiBaseUrl、android.demoMode 均来自 config.yaml，不在 Kotlin 里硬编码。
+// 版本号权威源仍是 config.yaml 的 android.versions；gradle/libs.versions.toml 由其派生并保持同步（Gradle 只能读 toml）。
+
+import java.util.regex.Pattern
+
+class GuardCareYaml {
+    private static final Pattern MAP_ENTRY = Pattern.compile('^([^:#]+):(.*)$')
+
+    static Map load(File configDir) {
+        File main = new File(configDir, 'config.yaml')
+        if (!main.exists()) {
+            throw new GradleException("guard-care: 缺少配置文件 ${main.absolutePath}")
+        }
+        Object parsed = parse(stripComments(main.getText('UTF-8')))
+        Map base = parsed instanceof Map ? (Map) parsed : [:]
+        File local = new File(configDir, 'config.local.yaml')
+        if (local.exists()) {
+            Object localParsed = parse(stripComments(local.getText('UTF-8')))
+            if (localParsed instanceof Map) {
+                base = deepMerge(base, (Map) localParsed)
+            }
+        }
+        return base
+    }
+
+    static Map deepMerge(Map base, Map override) {
+        Map out = new LinkedHashMap(base)
+        override.each { k, v ->
+            Object prev = out.get(k)
+            if (prev instanceof Map && v instanceof Map) {
+                out.put(k, deepMerge((Map) prev, (Map) v))
+            } else {
+                out.put(k, v)
+            }
+        }
+        return out
+    }
+
+    private static String stripComments(String text) {
+        StringBuilder sb = new StringBuilder()
+        text.split('\n').each { String raw ->
+            StringBuilder line = new StringBuilder()
+            boolean inSingle = false
+            boolean inDouble = false
+            boolean escaped = false
+            for (int i = 0; i < raw.length(); i++) {
+                char c = raw.charAt(i)
+                if (escaped) {
+                    line.append(c)
+                    escaped = false
+                    continue
+                }
+                if (c == (char) '\\' && inDouble) {
+                    line.append(c)
+                    escaped = true
+                    continue
+                }
+                if (c == (char) '"' && !inSingle) {
+                    inDouble = !inDouble
+                    line.append(c)
+                    continue
+                }
+                if (c == (char) '\'' && !inDouble) {
+                    inSingle = !inSingle
+                    line.append(c)
+                    continue
+                }
+                if (c == (char) '#' && !inSingle && !inDouble) {
+                    break
+                }
+                line.append(c)
+            }
+            String stripped = line.toString()
+            if (!stripped.trim().isEmpty()) {
+                sb.append(stripped).append('\n')
+            }
+        }
+        return sb.toString()
+    }
+
+    private static Object parse(String text) {
+        List<Map> lines = []
+        text.split('\n').each { String raw ->
+            if (raw.trim().isEmpty()) return
+            int indent = 0
+            while (indent < raw.length() && Character.isWhitespace(raw.charAt(indent))) indent++
+            lines.add([indent: indent, content: raw.substring(indent).trim()])
+        }
+        if (lines.isEmpty()) return [:]
+        def result = parseBlock(lines, 0, lines[0].indent)
+        return result.value
+    }
+
+    private static Map parseBlock(List<Map> lines, int start, int indent) {
+        boolean isList = lines[start].content.startsWith('- ') || lines[start].content == '-'
+        Object container = isList ? new ArrayList() : new LinkedHashMap()
+        int i = start
+        while (i < lines.size()) {
+            Map line = lines[i]
+            if ((int) line.indent < indent) break
+            if ((int) line.indent > indent) {
+                // 子块已在上一轮消费；容错跳过
+                i++
+                continue
+            }
+            String content = (String) line.content
+            if (isList) {
+                if (!content.startsWith('-')) break
+                String rest = content.substring(1).trim()
+                ((List) container).add(scalar(rest))
+                i++
+                continue
+            }
+            if (content.startsWith('-')) break
+            def m = MAP_ENTRY.matcher(content)
+            if (!m.matches()) {
+                i++
+                continue
+            }
+            String key = m.group(1).trim()
+            String rest = m.group(2).trim()
+            if (rest.isEmpty()) {
+                if (i + 1 < lines.size() && (int) lines[i + 1].indent > indent) {
+                    def child = parseBlock(lines, i + 1, (int) lines[i + 1].indent)
+                    ((Map) container).put(key, child.value)
+                    i = (int) child.next
+                } else {
+                    ((Map) container).put(key, null)
+                    i++
+                }
+            } else {
+                ((Map) container).put(key, scalar(rest))
+                i++
+            }
+        }
+        return [value: container, next: i]
+    }
+
+    private static Object scalar(String raw) {
+        String v = raw.trim()
+        if (v.length() >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith('\'') && v.endsWith('\'')))) {
+            return v.substring(1, v.length() - 1)
+        }
+        if (v == 'true') return true
+        if (v == 'false') return false
+        if (v == 'null' || v == '~' || v.isEmpty()) return null
+        if (v ==~ /-?\d+/) {
+            try {
+                return Long.parseLong(v)
+            } catch (Exception ignored) {
+                return v
+            }
+        }
+        return v
+    }
+}
+
+def repoRoot = project.rootProject.projectDir.parentFile.parentFile
+if (!new File(repoRoot, 'config/config.yaml').exists()) {
+    // 兼容共享模块直接作为 rootProject 的极端情况：向上寻找仓库根
+    def cursor = project.rootProject.projectDir
+    while (cursor != null && !new File(cursor, 'config/config.yaml').exists()) {
+        cursor = cursor.parentFile
+    }
+    if (cursor != null) repoRoot = cursor
+}
+def cfg = GuardCareYaml.load(new File(repoRoot, 'config'))
+def androidCfg = cfg.android instanceof Map ? (Map) cfg.android : [:]
+def clientsCfg = cfg.clients instanceof Map ? (Map) cfg.clients : [:]
+def appCfg = cfg.app instanceof Map ? (Map) cfg.app : [:]
+
+project.extensions.extraProperties.set('guardcare', [
+        sdk       : androidCfg.sdk instanceof Map ? androidCfg.sdk : [:],
+        versions  : androidCfg.versions instanceof Map ? androidCfg.versions : [:],
+        apps      : androidCfg.apps instanceof Map ? androidCfg.apps : [:],
+        demoMode  : androidCfg.demoMode != false,
+        apiBaseUrl: clientsCfg.apiBaseUrl ?: 'http://localhost:8080/api/v1',
+        env       : appCfg.env ?: 'dev',
+        repoRoot  : repoRoot.absolutePath,
+])

@@ -1,0 +1,438 @@
+import { z } from "zod";
+
+export interface Envelope<T> {
+  code: number;
+  message: string;
+  body: T;
+}
+
+export type ActorType = "STAFF" | "CUSTOMER" | "CAREGIVER" | "SYSTEM";
+export const ACTOR_TYPES: ActorType[] = ["STAFF", "CUSTOMER", "CAREGIVER", "SYSTEM"];
+
+export const ERROR_CODES = {
+  OK: 0,
+  BAD_REQUEST: 40000,
+  UNAUTHORIZED: 40100,
+  FORBIDDEN: 40300,
+  NOT_FOUND: 40400,
+  CONFLICT: 40900,
+  VALIDATION: 42200,
+  RATE_LIMITED: 42900,
+  INTERNAL: 50000,
+  INVALID_CREDENTIALS: 20001,
+  CAPTCHA_INVALID: 20002,
+  ACCOUNT_LOCKED: 20003,
+  ACCOUNT_DISABLED: 20004,
+  MFA_CODE_INVALID: 20005,
+  MFA_TOKEN_INVALID: 20006,
+  REFRESH_TOKEN_INVALID: 20007,
+  SMS_CODE_INVALID: 20008,
+  SMS_RATE_LIMITED: 20009,
+  PASSWORD_POLICY_VIOLATION: 20010,
+  PASSWORD_CHANGE_REQUIRED: 20011,
+  RESET_TOKEN_INVALID: 20012,
+  ORDER_STATE_INVALID: 42001,
+  ORDER_NOT_PAYABLE: 42002,
+  ORDER_QUOTE_EXPIRED: 42003,
+  CAREGIVER_NOT_ELIGIBLE: 43001,
+  DISPATCH_OFFER_EXPIRED: 43002,
+} as const;
+
+export const ERROR_FALLBACK_MESSAGES: Record<number, string> = {
+  [ERROR_CODES.BAD_REQUEST]: "请求格式或参数错误",
+  [ERROR_CODES.UNAUTHORIZED]: "未登录或登录已失效",
+  [ERROR_CODES.FORBIDDEN]: "无权限或超出数据范围",
+  [ERROR_CODES.NOT_FOUND]: "资源不存在",
+  [ERROR_CODES.CONFLICT]: "数据冲突，请刷新后重试",
+  [ERROR_CODES.VALIDATION]: "参数校验失败",
+  [ERROR_CODES.RATE_LIMITED]: "请求过于频繁，请稍后再试",
+  [ERROR_CODES.INTERNAL]: "服务内部错误，请稍后重试",
+  [ERROR_CODES.INVALID_CREDENTIALS]: "账号或密码错误",
+  [ERROR_CODES.CAPTCHA_INVALID]: "图形验证码错误或已过期",
+  [ERROR_CODES.ACCOUNT_LOCKED]: "账号连续失败已锁定，请稍后重试",
+  [ERROR_CODES.ACCOUNT_DISABLED]: "账号已停用，请联系管理员",
+  [ERROR_CODES.MFA_CODE_INVALID]: "动态验证码错误",
+  [ERROR_CODES.MFA_TOKEN_INVALID]: "验证已过期，请重新登录",
+  [ERROR_CODES.REFRESH_TOKEN_INVALID]: "登录已失效，请重新登录",
+  [ERROR_CODES.SMS_CODE_INVALID]: "短信验证码错误或已过期",
+  [ERROR_CODES.SMS_RATE_LIMITED]: "验证码发送过于频繁，请稍后再试",
+  [ERROR_CODES.PASSWORD_POLICY_VIOLATION]: "密码不符合强度要求",
+  [ERROR_CODES.PASSWORD_CHANGE_REQUIRED]: "首次登录须先修改初始密码",
+  [ERROR_CODES.RESET_TOKEN_INVALID]: "重置凭证无效或已过期，请重新验证",
+  [ERROR_CODES.ORDER_STATE_INVALID]: "订单当前状态不允许该操作",
+  [ERROR_CODES.ORDER_NOT_PAYABLE]: "订单当前不可支付",
+  [ERROR_CODES.ORDER_QUOTE_EXPIRED]: "报价已过期，需要重新报价",
+  [ERROR_CODES.CAREGIVER_NOT_ELIGIBLE]: "陪护员资质、状态或排班不满足派单条件",
+  [ERROR_CODES.DISPATCH_OFFER_EXPIRED]: "派单邀约已过期",
+};
+
+export interface StaffRoleOption {
+  code: string;
+  label: string;
+}
+export const STAFF_ROLES: StaffRoleOption[] = [
+  { code: "platform_admin", label: "超管" },
+  { code: "county_manager", label: "经理" },
+  { code: "dispatcher", label: "运营" },
+  { code: "finance", label: "财务" },
+  { code: "customer_service", label: "客服" },
+];
+export const ASSIGNABLE_ROLES: StaffRoleOption[] = STAFF_ROLES;
+
+export function roleLabel(code: string): string {
+  const normalized = code.replace(/^role:/, "");
+  return STAFF_ROLES.find((r) => r.code === normalized)?.label ?? normalized;
+}
+
+export const SYSTEM_ACTORS = [
+  { code: "sys.init", name: "系统初始化" },
+  { code: "sys.review", name: "系统审核" },
+  { code: "sys.verify", name: "系统验证" },
+  { code: "sys.notify", name: "系统通知" },
+  { code: "sys.timeout", name: "系统超时" },
+  { code: "sys.expire", name: "系统到期" },
+  { code: "sys.settle", name: "系统结算" },
+  { code: "sys.pay", name: "系统支付" },
+] as const;
+
+export function systemActorName(code: string): string {
+  return SYSTEM_ACTORS.find((a) => a.code === code)?.name ?? "系统";
+}
+
+export interface UserDTO {
+  id: string;
+  username: string;
+  name: string;
+  actorType: ActorType;
+  roleCode: string;
+  roleName: string;
+  countyId: string;
+  mfaEnabled: boolean;
+  mustChangePassword: boolean;
+  phoneMasked?: string;
+}
+
+export interface CaptchaResult {
+  captchaId: string;
+  imageDataUrl: string;
+  expiresAt: number;
+}
+
+export interface LoginInput {
+  username: string;
+  password: string;
+  captchaId: string;
+  captchaCode: string;
+}
+
+export interface LoginResult {
+  mfaRequired: boolean;
+  mfaBindRequired: boolean;
+  mfaToken: string;
+  expiresAt: number;
+  mfaSecret?: string;
+  otpauthUri?: string;
+}
+
+export interface TokenResult {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: number;
+  refreshExpiresAt: number;
+  mustChangePassword: boolean;
+  user: UserDTO;
+}
+
+export interface StaffItem {
+  id: string;
+  username: string;
+  name: string;
+  roleCode: string;
+  roleName: string;
+  countyId: string;
+  mfaEnabled: boolean;
+  mfaBoundAt: number;
+  lastLoginAt: number;
+  status: string;
+  isBuiltin: boolean;
+  mustChangePassword: boolean;
+  createdAt: number;
+}
+
+export interface ListStaffResult {
+  items: StaffItem[];
+  nextCursor: string;
+  hasMore: boolean;
+}
+
+export interface CreateStaffInput {
+  username: string;
+  name: string;
+  phone: string;
+  roleCode: string;
+  countyId: string;
+  initialPassword: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  createdAt: number;
+  actorType: ActorType;
+  actorId: string;
+  actorName: string;
+  action: string;
+  resource: string;
+  resourceId: string;
+  countyId: string;
+  requestId: string;
+  ip: string;
+  detail: Record<string, unknown>;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  nextCursor: string;
+  hasMore: boolean;
+}
+
+export interface OverviewDTO {
+  countyId: string;
+  date: string;
+  staffTotal: number;
+  staffActive: number;
+  systemActorCount: number;
+  caregiversActive: number;
+  pendingDispatch: number;
+  inServiceOrders: number;
+  openIncidents: number;
+  todayOrders: number;
+  todayGmvCents: number;
+  generatedAt: number;
+}
+
+// ---- orders & dispatch ----
+export type OrderStatus =
+  | "DRAFT"
+  | "PENDING_PAY"
+  | "PAID"
+  | "DISPATCHING"
+  | "ASSIGNED"
+  | "ACCEPTED"
+  | "EN_ROUTE"
+  | "IN_SERVICE"
+  | "PENDING_CONFIRM"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "REFUNDING"
+  | "REFUNDED"
+  | "AFTER_SALES";
+
+export const ORDER_STATUSES: { code: OrderStatus; label: string; tone: "default" | "primary" | "success" | "warning" | "danger" | "info" }[] = [
+  { code: "DRAFT", label: "草稿", tone: "default" },
+  { code: "PENDING_PAY", label: "待支付", tone: "warning" },
+  { code: "PAID", label: "已支付 · 待派单", tone: "warning" },
+  { code: "DISPATCHING", label: "派单中", tone: "warning" },
+  { code: "ASSIGNED", label: "已指派 · 待接单", tone: "info" },
+  { code: "ACCEPTED", label: "已接单", tone: "primary" },
+  { code: "EN_ROUTE", label: "前往中", tone: "primary" },
+  { code: "IN_SERVICE", label: "服务中", tone: "success" },
+  { code: "PENDING_CONFIRM", label: "待家属确认", tone: "info" },
+  { code: "COMPLETED", label: "已完成", tone: "success" },
+  { code: "CANCELLED", label: "已取消", tone: "default" },
+  { code: "REFUNDING", label: "退款中", tone: "warning" },
+  { code: "REFUNDED", label: "已退款", tone: "default" },
+  { code: "AFTER_SALES", label: "售后中", tone: "danger" },
+];
+
+export type AssignmentStatus = "OFFERED" | "ACCEPTED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+
+export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
+  OFFERED: "待接单（90 秒邀约）",
+  ACCEPTED: "已接单",
+  REJECTED: "已拒单",
+  EXPIRED: "邀约过期",
+  CANCELLED: "已取消",
+};
+
+export interface OrderListItem {
+  id: string;
+  orderNo: string;
+  countyId: string;
+  countyName: string;
+  skuCode: string;
+  skuName: string;
+  category: string;
+  status: OrderStatus;
+  paymentStatus: string;
+  totalCents: number;
+  paidCents: number;
+  refundedCents: number;
+  scheduledStartAt: number;
+  scheduledEndAt: number;
+  actualCheckinAt: number;
+  actualCheckoutAt: number;
+  createdAt: number;
+  updatedAt: number;
+  caregiverId: string;
+  caregiverName: string;
+  assignmentStatus: AssignmentStatus | "";
+  assignmentExpiresAt: number;
+}
+
+export interface OrderListResult {
+  items: OrderListItem[];
+  nextCursor: string;
+  hasMore: boolean;
+}
+
+export interface OrderItem {
+  skuCode: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+}
+
+export interface OrderPriceSnapshot {
+  priceBookId: string;
+  priceBookVersion: string;
+  snapshot: Record<string, unknown>;
+  createdAt: number;
+}
+
+export interface OrderAssignment {
+  id: string;
+  caregiverId: string;
+  caregiverName: string;
+  status: AssignmentStatus;
+  offeredAt: number;
+  expiresAt: number;
+  acceptedAt: number;
+  createdAt: number;
+}
+
+export interface OrderStatusLog {
+  id: string;
+  fromStatus: OrderStatus | "";
+  toStatus: OrderStatus;
+  operatorType: ActorType;
+  operatorId: string;
+  operatorName: string;
+  channel: string;
+  reason: string;
+  requestId: string;
+  createdAt: number;
+}
+
+export interface OrderDetail extends OrderListItem {
+  customerId: string;
+  version: number;
+  items: OrderItem[];
+  patientSnapshot: Record<string, unknown>;
+  priceSnapshot: OrderPriceSnapshot | null;
+  assignments: OrderAssignment[];
+  statusLogs: OrderStatusLog[];
+}
+
+export interface CaregiverCredential {
+  type: string;
+  verified: boolean;
+  expiresAt: number;
+}
+
+export interface CaregiverListItem {
+  id: string;
+  name: string;
+  countyId: string;
+  status: string;
+  rating: number;
+  completedOrders: number;
+  credentials: CaregiverCredential[];
+}
+
+export interface CaregiverListResult {
+  items: CaregiverListItem[];
+  nextCursor: string;
+  hasMore: boolean;
+}
+
+export interface AssignOrderInput {
+  caregiverId: string;
+  reason?: string;
+}
+
+export interface ReassignOrderInput {
+  caregiverId?: string;
+  reason: string;
+}
+
+export interface ForceCompleteInput {
+  reason: string;
+  confirm: boolean;
+}
+
+// ---- validation schemas ----
+const usernameSchema = z
+  .string()
+  .trim()
+  .min(3, "用户名至少 3 位")
+  .max(32, "用户名最多 32 位")
+  .regex(/^[a-z0-9][a-z0-9._-]*$/, "仅小写字母、数字、点、下划线与短横线，且以字母或数字开头");
+const phoneSchema = z.string().trim().regex(/^1\d{10}$/, "请输入 11 位手机号");
+const passwordSchema = z
+  .string()
+  .min(8, "密码长度需为 8–64 位")
+  .max(64, "密码长度需为 8–64 位")
+  .regex(/^(?=.*[A-Za-z])(?=.*\d)\S+$/, "密码需同时包含字母与数字且不含空格");
+
+export const loginSchema = z.object({
+  username: z.string().trim().min(1, "请输入账号"),
+  password: z.string().min(1, "请输入密码"),
+  captchaCode: z.string().trim().min(1, "请输入图形验证码"),
+});
+export const mfaSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, "请输入 6 位动态验证码"),
+});
+export const changePasswordSchema = z
+  .object({
+    oldPassword: z.string().min(1, "请输入原密码"),
+    newPassword: passwordSchema,
+    confirmPassword: z.string().min(1, "请再次输入新密码"),
+  })
+  .refine((v) => v.newPassword === v.confirmPassword, { path: ["confirmPassword"], message: "两次输入的密码不一致" });
+export const forgotSendSchema = z.object({ username: usernameSchema });
+export const forgotVerifySchema = z.object({
+  username: usernameSchema,
+  code: z.string().trim().regex(/^\d{6}$/, "请输入 6 位短信验证码"),
+});
+export const forgotResetSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, "请再次输入新密码"),
+  })
+  .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "两次输入的密码不一致" });
+export const createStaffSchema = z.object({
+  username: usernameSchema,
+  name: z.string().trim().min(1, "请输入姓名").max(32, "姓名最多 32 字"),
+  phone: phoneSchema,
+  roleCode: z.enum(["platform_admin", "county_manager", "dispatcher", "finance", "customer_service"]),
+  countyId: z.string().trim(),
+  initialPassword: passwordSchema,
+});
+export const changeRoleSchema = z.object({
+  roleCode: z.enum(["platform_admin", "county_manager", "dispatcher", "finance", "customer_service"]),
+  reason: z.string().trim().min(2, "请填写调整原因（至少 2 字）"),
+});
+
+export const assignOrderSchema = z.object({
+  caregiverId: z.string().trim().min(1, "请选择要指派的陪护员"),
+  reason: z.string().trim().max(200, "原因最多 200 字").optional(),
+});
+export const reassignOrderSchema = z.object({
+  caregiverId: z.string().trim().optional(),
+  reason: z.string().trim().min(2, "请填写改派原因（至少 2 字）").max(200, "原因最多 200 字"),
+});
+export const forceCompleteSchema = z.object({
+  reason: z.string().trim().min(2, "请填写强制完成原因（至少 2 字）").max(200, "原因最多 200 字"),
+  confirm: z.literal(true, { errorMap: () => ({ message: "请勾选二次确认" }) }),
+});

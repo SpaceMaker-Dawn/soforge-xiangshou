@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运营客服端（ops-android）· 守伴五端 UI 设计稿</title>
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* 运营客服端 · ops-android（Kotlin + Compose，390×824 视口） */
+  .ops-head{background:var(--ink);color:#F2F6F3;padding:2px 16px 18px;position:relative;overflow:hidden;flex:none}
+  .ops-head::after{content:"";position:absolute;right:-50px;top:-54px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .2),transparent 68%);pointer-events:none}
+  .ops-head .row{position:relative;z-index:1}
+  .ops-head .kicker{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:#9FB8AF}
+  .ops-head h2{font-size:22px;font-weight:800;line-height:1.3;margin-top:5px}
+  .ops-head .count{display:flex;gap:18px;margin-top:12px;position:relative;z-index:1}
+  .ops-head .count div span{display:block;font-size:11px;color:#A9C2B9;font-weight:600}
+  .ops-head .count div b{font-family:var(--font-num);font-size:24px;font-weight:600;line-height:1.2;letter-spacing:.01em}
+  .ops-head .count div b small{font-family:var(--font-ui);font-size:11px;font-weight:500;color:#A9C2B9;margin-left:2px}
+  .ops-head .count .hot b{color:var(--amber)}
+  .ops-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 22px;scrollbar-width:none}
+  .ops-body::-webkit-scrollbar{display:none}
+  .seg-full{display:flex;padding:3px;background:var(--wall-2);border-radius:11px;gap:2px;width:100%}
+  .seg-full button{flex:1;border:0;background:transparent;border-radius:8px;padding:7px 4px;font-size:12.5px;font-weight:700;color:var(--muted)}
+  .seg-full button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgb(18 33 29 / .1)}
+  .sla-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px;position:relative;overflow:hidden}
+  .sla-card.urgent{border-color:var(--red-line)}
+  .sla-card.urgent::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--red)}
+  .sla-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .sla-card h4{font-size:15px;font-weight:800;margin-top:8px;line-height:1.35}
+  .sla-card .line{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-top:4px}
+  .sla-card .line svg{width:13px;height:13px;color:var(--teal)}
+  .sla-meter{height:5px;border-radius:5px;background:var(--wall-2);margin-top:11px;overflow:hidden}
+  .sla-meter i{display:block;height:100%;border-radius:5px;background:var(--amber)}
+  .sla-meter.red i{background:var(--red)}
+  .sla-card .sla-note{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+  .sla-card .sla-note b{color:var(--red);font-weight:700}
+  .sla-acts{display:flex;gap:8px;margin-top:11px}
+  .timeline-head{background:var(--ink);color:#F2F6F3;border-radius:16px;padding:14px}
+  .timeline-head h3{font-size:17px;font-weight:800;margin-top:7px}
+  .timeline-head .sub{color:#B9CCC5;margin-top:3px}
+  .contact-row{display:flex;align-items:center;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line)}
+  .contact-row:last-child{border-bottom:0}
+  .contact-row b{font-size:13px;font-weight:700;display:block}
+  .contact-row .sub-sm{display:block;margin-top:1px}
+  .msg-item{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:13px 14px}
+  .msg-item:last-child{border-bottom:0}
+  .msg-item:hover{background:var(--surface-2)}
+  .msg-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--amber-soft);color:var(--amber-ink)}
+  .msg-ico.red{background:var(--red-soft);color:var(--red)}
+  .msg-ico.teal{background:var(--teal-50);color:var(--teal)}
+  .msg-ico svg{width:16px;height:16px}
+  .msg-item b{display:block;font-size:13px;font-weight:700;line-height:1.45}
+  .msg-item .sub-sm{display:block;margin-top:2px}
+  .msg-item .time{margin-left:auto;font-family:var(--font-num);font-size:10.5px;color:var(--faint);white-space:nowrap;flex:none;padding-top:1px}
+  .msg-item .unread{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none;margin-top:6px}
+  .msg-item.read b{color:var(--muted);font-weight:600}
+  .msg-item.read .unread{visibility:hidden}
+  .ops-list{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .perm-row{display:flex;align-items:flex-start;gap:9px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.5}
+  .perm-row:last-child{border-bottom:0}
+  .perm-row svg{width:15px;height:15px;flex:none;margin-top:2px}
+  .perm-row.ok svg{color:var(--teal)}
+  .perm-row.no{color:var(--muted)}
+  .perm-row.no svg{color:var(--faint)}
+  .cand{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 11px;margin-top:8px}
+  .cand[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-50);box-shadow:0 0 0 1px var(--teal) inset}
+  .cand[disabled]{background:var(--surface-2);opacity:.8}
+  .cand .avatar{width:34px;height:34px;font-size:13px}
+  .cand b{display:block;font-size:13px;font-weight:700;line-height:1.4}
+  .cand .sm{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+  .cand .reason{color:var(--red);font-weight:600}
+  .cand .tag{margin-left:auto;flex:none}
+  .switch{width:46px;height:27px;border-radius:999px;background:var(--line-strong);border:0;position:relative;flex:none;transition:background .18s;padding:0}
+  .switch::after{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .2);transition:transform .18s}
+  .switch[aria-checked="true"]{background:var(--teal)}
+  .switch[aria-checked="true"]::after{transform:translateX(19px)}
+  .field-block{margin-top:14px}
+  .field-block .field-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .chips-wrap{display:flex;flex-wrap:wrap;gap:7px}
+  .chips-wrap .chip{padding:7px 12px;font-size:12.5px}
+  .ok-card{text-align:center;padding:20px 16px}
+  .ok-mark{width:54px;height:54px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin:0 auto 12px;box-shadow:0 0 0 8px var(--teal-50)}
+  .ok-mark svg{width:24px;height:24px;stroke-width:2.4}
+  /* 登录 / 两步验证 / 找回密码 */
+  .view-ops-login{background:var(--ink)}
+  .ops-login-top{flex:1;min-height:0;padding:24px 22px 0;color:#F2F6F3;position:relative;overflow:hidden}
+  .ops-login-top::after{content:"";position:absolute;right:-60px;top:-50px;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .22),transparent 66%);pointer-events:none}
+  .ops-login-top .lbrand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.04em;position:relative;z-index:1}
+  .ops-login-top .lbrand svg{width:34px;height:34px;flex:none}
+  .ops-login-top .role{display:inline-block;margin-top:24px;font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--amber);border:1px solid rgb(231 165 60 / .45);border-radius:4px;padding:3px 8px;position:relative;z-index:1}
+  .ops-login-top h2{margin-top:12px;font-size:27px;line-height:1.3;font-weight:800;position:relative;z-index:1}
+  .ops-login-top h2 span{color:var(--amber)}
+  .ops-login-top p{margin-top:11px;font-size:12px;line-height:1.75;color:#BDD0C8;max-width:31ch;position:relative;z-index:1}
+  .ops-login-sheet{flex:none;background:#fff;border-radius:24px 24px 0 0;padding:18px 18px 22px;position:relative;z-index:2}
+  .ops-login-sheet h3{font-size:18px;font-weight:800}
+  .ops-login-sheet .sub{margin-top:3px}
+  .ops-field{margin-top:12px}
+  .ops-field>label{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:5px}
+  .ops-field .input{height:44px;border-radius:11px;font-size:14px}
+  .ops-field .input-affix{height:44px;border-radius:11px}
+  .ops-field .strength{margin-top:6px}
+  .ops-login-sheet .mfa-boxes{margin-top:12px}
+  .ops-login-sheet .mfa-boxes input{height:44px}
+  .ops-login-sheet .auth-err{margin-top:10px}
+  .ok-mark{width:54px;height:54px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin:0 auto 12px;box-shadow:0 0 0 8px var(--teal-50)}
+  .ok-mark svg{width:24px;height:24px;stroke-width:2.4}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 11.5 20 4l-6.5 16-2.5-6.5Z"/><path d="m11 13.5 4-4"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.5 6.5 5h11L20 13.5V19H4Z"/><path d="M4 13.5h4.5l1 2h5l1-2H20"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5 2 6H4c.5-1 2-2 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.8 21 19.5H3Z"/><path d="M12 9.5v4.6M12 16.8v.3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-3.6 3.6-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4.5h4l1.5 4-2.2 1.6a12 12 0 0 0 5.6 5.6L15.5 14l4 1.5v4a1.5 1.5 0 0 1-1.6 1.5C10 20.6 3.4 14 3 6.1A1.5 1.5 0 0 1 4.5 4.5Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v11H4Z"/><circle cx="12" cy="14" r="3.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5Z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h4.5"/></symbol>
+  <symbol id="i-refund" viewBox="0 0 24 24"><path d="M4.5 9.5a8 8 0 1 1 1.2 8.3"/><path d="M4 4.5v5h5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<div class="proto">
+  <header class="proto-top">
+    <svg class="route-bg" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-40 208 C 240 208 300 74 600 122 S 980 192 1240 62 S 1440 42 1500 32" fill="none" stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+      <circle cx="600" cy="122" r="5" fill="#E7A53C" fill-opacity=".55"/>
+      <circle cx="1240" cy="62" r="5" fill="#E7A53C" fill-opacity=".3"/>
+    </svg>
+    <div class="proto-top-in">
+      <div>
+        <div class="proto-kicker">守伴 GUARDCARE · 五端 UI 设计稿 · 运营工作台目录内</div>
+        <h1 class="proto-title">运营客服端 <em>ops-android</em> —— 值班不在电脑前，<br><em>也能先把单派出去。</em></h1>
+        <p class="proto-desc">运营工作台的移动配套：待派单、指派/改派、订单时间线、事故上报与值班消息。复用 /api/v1/admin/* 与 Casbin 后台角色，手机上也能一键联系家属与陪护员。</p>
+      </div>
+      <div class="proto-meta">
+        <span class="meta-plate"><b>ops-android</b></span>
+        <span class="meta-plate">Kotlin + Jetpack Compose</span>
+        <span class="meta-plate">390 × 824</span>
+        <span class="meta-plate">复用 /api/v1/admin/*</span>
+        <span class="meta-plate">7 个页面 · 可点击</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="proto-body">
+    <aside class="proto-side">
+      <div class="side-card">
+        <div class="side-title">页面索引 · 点击直达</div>
+        <nav class="screen-list" aria-label="运营客服端页面索引">
+          <button class="screen-btn" data-goto="login"><span>登录与 MFA</span><span class="n">O0a</span></button>
+          <button class="screen-btn" data-goto="forgot"><span>找回密码</span><span class="n">O0b</span></button>
+          <button class="screen-btn" data-goto="duty"><span>待派单 · 调度台</span><span class="n">O1</span></button>
+          <button class="screen-btn" data-goto="timeline"><span>订单时间线</span><span class="n">O2</span></button>
+          <button class="screen-btn" data-goto="messages"><span>值班消息</span><span class="n">O3</span></button>
+          <button class="screen-btn" data-goto="incident"><span>事故上报</span><span class="n">O4</span></button>
+          <button class="screen-btn" data-goto="mine"><span>我的 · 权限范围</span><span class="n">O5</span></button>
+        </nav>
+      </div>
+      <div class="side-card">
+        <div class="side-title">当前页面 · 设计说明</div>
+        <div class="note-box" id="note" aria-live="polite"></div>
+      </div>
+      <div class="side-card">
+        <div class="side-title">试试点这些</div>
+        <ul class="note-list note-box">
+          <li>待派卡片点「指派」，体验邀约与不可派原因</li>
+          <li>点「时间线」看订单全程留痕后，再点「改派」</li>
+          <li>消息页点任一条，未读小点会消失</li>
+        </ul>
+        <div class="row mt-12" style="gap:8px">
+          <a class="btn btn-ghost btn-sm" style="flex:1" href="index.html">桌面工作台</a>
+          <a class="btn btn-ghost btn-sm" style="flex:1" href="../index.html">五端总览</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="proto-stage">
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="sysbar" id="sysbar">
+            <span class="num">09:42</span>
+            <span class="sys-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.2 5.8 8.8a3.2 3.2 0 0 1 4.4 0Z"/><path d="M3.6 6.6a6.3 6.3 0 0 1 8.8 0l-1.4 1.4a4.3 4.3 0 0 0-6 0Z"/><path d="M1.3 4.2a9.6 9.6 0 0 1 13.4 0l-1.4 1.4a7.6 7.6 0 0 0-10.6 0Z"/></svg>
+              <svg viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="3" width="14" height="6" rx="1" fill="currentColor"/><rect x="21.4" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg>
+            </span>
+          </div>
+
+          <div class="app" id="app">
+
+            <!-- O0a 登录与 MFA -->
+            <section class="view view-ops-login" data-view="login" aria-label="登录">
+              <div class="ops-login-top">
+                <div class="lbrand">
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                  守伴运营端
+                </div>
+                <span class="role">员工登录 · MFA</span>
+                <h2>值班从登录开始，<br><span>先确认是你。</span></h2>
+                <p>仅限已授权的县站与平台员工。登录强制两步验证，连续 5 次失败锁定 15 分钟；登录与操作都写入审计日志。</p>
+              </div>
+              <div class="ops-login-sheet">
+                <div id="opsLoginStep1">
+                  <h3>登录运营客服端</h3>
+                  <p class="sub">账号由管理员开通，不开放自助注册</p>
+                  <div class="ops-field">
+                    <label for="opsAcc">账号（工号 / 手机号）</label>
+                    <input class="input" id="opsAcc" value="lin.lan" autocomplete="username">
+                  </div>
+                  <div class="ops-field">
+                    <label for="opsPwd">密码</label>
+                    <label class="input-affix"><input id="opsPwd" type="password" placeholder="请输入登录密码" autocomplete="current-password"><button type="button" class="eye-btn" id="opsPwdToggle">显示</button></label>
+                  </div>
+                  <div class="auth-row">
+                    <button type="button" class="auth-check" id="opsRemember" aria-pressed="true"><i aria-hidden="true"></i>记住账号</button>
+                    <button type="button" class="link-btn" data-goto="forgot">忘记密码？</button>
+                  </div>
+                  <div class="auth-err" id="opsLoginErr" role="alert"></div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="opsLoginNext" style="margin-top:12px">下一步 · 两步验证</button>
+                  <p class="sub-sm" style="text-align:center;margin-top:12px">账号或权限有问题，请联系县站负责人或平台管理员</p>
+                </div>
+                <div id="opsLoginStep2" hidden>
+                  <button type="button" class="link-btn" id="opsMfaBack" style="margin-bottom:8px">← 返回上一步</button>
+                  <h3>两步验证</h3>
+                  <p class="sub">输入 6 位动态验证码，已发送至绑定手机 <b class="num" style="color:var(--ink)">138****6021</b></p>
+                  <div class="mfa-boxes" id="opsMfaBoxes">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 1 位" autocomplete="one-time-code">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 2 位">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 3 位">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 4 位">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 5 位">
+                    <input inputmode="numeric" maxlength="1" aria-label="动态验证码第 6 位">
+                  </div>
+                  <div class="auth-row"><span style="color:var(--muted)">没有收到？</span><button type="button" class="link-btn" id="opsMfaResend">重新发送</button></div>
+                  <div class="auth-err" id="opsMfaErr" role="alert"></div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="opsMfaVerify" style="margin-top:12px">验证并进入待派台</button>
+                  <p class="sub-sm" style="text-align:center;margin-top:10px">登录账号：<span class="num">lin.lan</span> · 林岚（dispatcher · 青禾县站）</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- O0b 找回密码 -->
+            <section class="view" data-view="forgot" aria-label="找回密码">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回登录" data-goto="login"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>找回密码</h2>
+              </div>
+              <div class="ops-body" style="padding-top:2px">
+                <div class="auth-steps" id="opsFpSteps">
+                  <span class="on" data-step="1">验证手机号</span>
+                  <span data-step="2">设置新密码</span>
+                  <span data-step="3">完成</span>
+                </div>
+                <div id="opsFp1">
+                  <p class="sub" style="margin-top:14px">通过员工账号绑定的手机号验证身份后重置密码；重置成功后，原登录会话全部失效。</p>
+                  <div class="ops-field">
+                    <label for="opsFpAcc">账号（工号 / 手机号）</label>
+                    <input class="input" id="opsFpAcc" value="lin.lan" autocomplete="username">
+                  </div>
+                  <div class="ops-field">
+                    <label for="opsFpCode">短信验证码</label>
+                    <label class="input-affix"><input id="opsFpCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="opsFpSend">获取验证码</button></label>
+                  </div>
+                  <div class="auth-err" id="opsFpErr1" role="alert"></div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="opsFpNext" style="margin-top:14px">下一步 · 设置新密码</button>
+                </div>
+                <div id="opsFp2" hidden>
+                  <p class="sub" style="margin-top:14px">设置 8–20 位新密码，至少包含字母与数字。</p>
+                  <div class="ops-field">
+                    <label for="opsFpPwd">新密码</label>
+                    <label class="input-affix"><input id="opsFpPwd" type="password" placeholder="输入新密码" autocomplete="new-password"><button type="button" class="eye-btn" data-eye="opsFpPwd">显示</button></label>
+                    <div class="strength" id="opsFpStrength"><i></i><i></i><i></i></div>
+                  </div>
+                  <div class="ops-field">
+                    <label for="opsFpPwd2">确认新密码</label>
+                    <label class="input-affix"><input id="opsFpPwd2" type="password" placeholder="再次输入新密码" autocomplete="new-password"></label>
+                  </div>
+                  <div class="auth-err" id="opsFpErr2" role="alert"></div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="opsFpReset" style="margin-top:14px">重置密码</button>
+                </div>
+                <div id="opsFpDone" hidden>
+                  <div class="card" style="margin-top:16px;text-align:center;padding:22px 16px">
+                    <div class="ok-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                    <h3 style="font-size:17px;font-weight:800">密码已重置</h3>
+                    <p class="sub" style="margin-top:6px">原有登录会话已全部失效，请用新密码重新登录并完成两步验证。</p>
+                    <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-goto="login">去登录</button>
+                  </div>
+                </div>
+                <p class="sub-sm mt-12" style="padding:0 2px">手机号已停用或收不到验证码？请联系县站负责人或平台管理员在后台处理，不支持人工代改密码。</p>
+              </div>
+            </section>
+
+            <!-- O1 待派单 -->
+            <section class="view active" data-view="duty" aria-label="待派单">
+              <div class="ops-head">
+                <div class="row" style="display:flex;align-items:center;justify-content:space-between">
+                  <span class="kicker">青禾县站 · 运营客服端</span>
+                  <span class="avatar sm" style="background:var(--amber-soft);color:var(--amber-ink)">岚</span>
+                </div>
+                <h2>待派 <span class="num">3</span> 单，<br>先派超时那单。</h2>
+                <div class="count">
+                  <div><span>待派单</span><b>3<small>单</small></b></div>
+                  <div class="hot"><span>超 5 分钟</span><b>1<small>单</small></b></div>
+                  <div><span>今日已指派</span><b>31<small>单</small></b></div>
+                </div>
+              </div>
+              <div class="ops-body">
+                <div class="seg-full" role="tablist" aria-label="待派筛选" id="dutySeg">
+                  <button type="button" role="tab" aria-selected="true" data-duty="all">待派 3</button>
+                  <button type="button" role="tab" aria-selected="false" data-duty="urgent">超时 1</button>
+                  <button type="button" role="tab" aria-selected="false" data-duty="normal">未超时 2</button>
+                </div>
+
+                <article class="sla-card urgent" data-duty-card="urgent" data-order="GC2612250138">
+                  <div class="sla-top"><span class="tag red">已等 6:12 · 超时</span><span class="no num" style="font-size:11px;color:var(--muted)">GC2612250138</span></div>
+                  <h4>住院陪护 · 夜班｜王德福 男 76</h4>
+                  <div class="line"><svg class="ico"><use href="#i-pin"/></svg>青禾县中医院 住院部 5F · 今天 20:00–08:00</div>
+                  <div class="line"><svg class="ico"><use href="#i-clock"/></svg>¥220.00 · 需护理员证 · 夜班</div>
+                  <div class="sla-meter red"><i style="width:41%"></i></div>
+                  <div class="sla-note"><b>剩 8 分 48 秒</b> 到 15 分钟改派 / 退款线；已推送 3 名陪护员，0 人响应</div>
+                  <div class="sla-acts">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto="timeline" style="flex:none">时间线</button>
+                    <button type="button" class="btn btn-primary btn-sm grow" data-assign-open>立即指派</button>
+                  </div>
+                </article>
+
+                <article class="sla-card" data-duty-card="normal" data-order="GC2612250136">
+                  <div class="sla-top"><span class="tag amber">已等 2:05</span><span class="no num" style="font-size:11px;color:var(--muted)">GC2612250136</span></div>
+                  <h4>半天陪诊｜张秀兰 女 72</h4>
+                  <div class="line"><svg class="ico"><use href="#i-pin"/></svg>青禾县人民医院 门诊楼 · 今天 14:00–17:30</div>
+                  <div class="line"><svg class="ico"><use href="#i-clock"/></svg>¥128.00 · 家属备注：行动缓慢，需轮椅协助</div>
+                  <div class="sla-meter"><i style="width:14%"></i></div>
+                  <div class="sla-note">可派 2 人：李春燕、王建国（保险 12-31 到期，不影响当前派单）</div>
+                  <div class="sla-acts">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto="timeline" style="flex:none">时间线</button>
+                    <button type="button" class="btn btn-primary btn-sm grow" data-assign-open>立即指派</button>
+                  </div>
+                </article>
+
+                <article class="sla-card" data-duty-card="normal" data-order="GC2612250139">
+                  <div class="sla-top"><span class="tag amber">已等 0:41</span><span class="no num" style="font-size:11px;color:var(--muted)">GC2612250139</span></div>
+                  <h4>半天陪诊｜陈国强 男 70</h4>
+                  <div class="line"><svg class="ico"><use href="#i-pin"/></svg>青禾县人民医院 门诊楼 · 今天 15:00–18:30</div>
+                  <div class="line"><svg class="ico"><use href="#i-clock"/></svg>¥128.00 · 备注：听障，请写字沟通</div>
+                  <div class="sla-meter"><i style="width:5%"></i></div>
+                  <div class="sla-note">抢单池已推送 3 人，暂无响应；距 5 分钟告警线还有 4 分 19 秒</div>
+                  <div class="sla-acts">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto="timeline" style="flex:none">时间线</button>
+                    <button type="button" class="btn btn-primary btn-sm grow" data-assign-open>立即指派</button>
+                  </div>
+                </article>
+                <p class="sub-sm mt-12" style="padding:0 2px">今天已到岗 6 人 · 可接单 4 人 · 休息 1 人 · 暂停 1 人（健康证过期，自动停派单）。</p>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="duty" aria-current="page"><svg class="ico"><use href="#i-send"/></svg>待派</button>
+                <button type="button" class="tab-btn" data-goto="messages"><span class="badge-dot"><svg class="ico"><use href="#i-bell"/></svg></span>消息</button>
+                <button type="button" class="tab-btn" data-goto="incident"><svg class="ico"><use href="#i-alert"/></svg>事故</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- O2 订单时间线 -->
+            <section class="view" data-view="timeline" aria-label="订单时间线">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="duty"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>订单时间线</h2>
+                <span class="spacer"></span>
+                <span class="no num" id="tlNo" style="font-size:11.5px;color:var(--muted)">GC2612250138</span>
+              </div>
+              <div class="ops-body" style="padding-top:4px">
+                <div class="timeline-head">
+                  <span class="tag amber live">待派单 · 已等 6:12</span>
+                  <h3 id="tlTitle">住院陪护 · 夜班｜王德福</h3>
+                  <div class="sub" id="tlSub">今天 20:00–08:00 · 青禾县中医院 住院部 5F · ¥220.00</div>
+                </div>
+
+                <div class="card mt-12" style="padding:12px 14px">
+                  <div class="tl">
+                    <div class="tl-item done"><span class="tl-time">08:56</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">支付成功 · 进入派单</div><div class="tl-desc">家属 App · 微信支付 ¥220.00 · 合同/同意书 v2026-12</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">09:00</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">推入抢单池 · 通知 3 人</div><div class="tl-desc">周春梅、李春燕、刘芳（休息间隔不足，未推送）</div></div></div>
+                    <div class="tl-item now"><span class="tl-time">09:36</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">超过 5 分钟告警线</div><div class="tl-desc">已通知值班调度林岚；距 15 分钟改派 / 退款线还剩 8 分 48 秒</div></div></div>
+                    <div class="tl-item todo"><span class="tl-time">待办</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">人工指派 → 陪护员接受</div><div class="tl-desc">邀约 90 秒未响应自动释放</div></div></div>
+                  </div>
+                </div>
+
+                <div class="sec-head" style="display:flex;align-items:baseline;justify-content:space-between;margin:16px 0 8px"><h3 style="font-size:14.5px;font-weight:800">联系人与现场</h3><span class="sub-sm">仅本单服务期间可查看</span></div>
+                <div class="card" style="padding:0">
+                  <div class="contact-row">
+                    <span class="avatar sm">燕</span>
+                    <div class="grow"><b>陈晓燕（女儿 · 委托人）</b><span class="sub-sm">138****6021 · 在杭州工作</span></div>
+                    <button type="button" class="btn btn-soft btn-sm" data-toast="演示：正在拨打 陈晓燕 138****6021"><svg class="ico" style="width:13px;height:13px"><use href="#i-phone"/></svg>拨打</button>
+                  </div>
+                  <div class="contact-row">
+                    <span class="avatar sm" style="background:var(--ink);color:#fff">德</span>
+                    <div class="grow"><b>王德福（患者 · 男 76）</b><span class="sub-sm">行动不便，夜间需翻身 · 陪护床已确认</span></div>
+                    <span class="tag outline no-dot">病房已确认</span>
+                  </div>
+                  <div class="contact-row">
+                    <span class="avatar sm" style="background:var(--teal-50);color:var(--teal)">院</span>
+                    <div class="grow"><b>青禾县中医院 · 住院部 5F</b><span class="sub-sm">解放南路 12 号 · 已签准入协议</span></div>
+                  </div>
+                </div>
+
+                <div class="alert mt-12"><svg class="ico"><use href="#i-shield"/></svg><div>指派时服务端会再次校验：健康证、培训、护理员证、保险、黑名单、24h 班后休息 ≥ 8h、医院准入。任一项不通过会拒绝指派（43001）。</div></div>
+                <div style="height:8px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="已记录备注：已电话联系家属，同意等夜班派单（演示）">记备注</button>
+                <button type="button" class="btn btn-primary grow" data-assign-open>指派 / 改派</button>
+              </div>
+            </section>
+
+            <!-- O3 消息 -->
+            <section class="view" data-view="messages" aria-label="值班消息">
+              <div class="appbar"><h2 style="font-size:22px">值班消息</h2><span class="spacer"></span><button type="button" class="link-btn" id="readAll">全部已读</button></div>
+              <div class="ops-body" style="padding-top:2px">
+                <div class="card" style="padding:0;overflow:hidden" id="msgList">
+                  <button type="button" class="msg-item" data-msg>
+                    <span class="msg-ico red"><svg class="ico"><use href="#i-clock"/></svg></span>
+                    <span class="grow"><b>待派单 GC2612250138 已超 5 分钟告警线</b><span class="sub-sm">夜班 · 王德福 · 20:00 开始，距 15 分钟改派线还剩 8:48</span></span>
+                    <span class="time">2 分钟前</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="msg-item" data-msg>
+                    <span class="msg-ico"><svg class="ico"><use href="#i-doc"/></svg></span>
+                    <span class="grow"><b>赵敏的健康证已过期，系统已自动停派单</b><span class="sub-sm">到期日 2026-12-20 · 需联系本人更新后重新核验</span></span>
+                    <span class="time">1 小时前</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="msg-item" data-msg>
+                    <span class="msg-ico teal"><svg class="ico"><use href="#i-shield"/></svg></span>
+                    <span class="grow"><b>王建国的保险将于 12-31 到期</b><span class="sub-sm">到期未续保会自动停派单，建议提前 7 天提醒</span></span>
+                    <span class="time">3 小时前</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="msg-item" data-msg>
+                    <span class="msg-ico teal"><svg class="ico"><use href="#i-check"/></svg></span>
+                    <span class="grow"><b>2 单待家属确认，最早 12:10 满 24 小时</b><span class="sub-sm">GC2612250129 王建国 · GC2612240118 周春梅</span></span>
+                    <span class="time">08:50</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="msg-item read" data-msg>
+                    <span class="msg-ico"><svg class="ico"><use href="#i-refund"/></svg></span>
+                    <span class="grow"><b>退款待审：GC2612240112 · ¥64.00</b><span class="sub-sm">需财务角色处理 · 当前账号仅可查看</span></span>
+                    <span class="time">08:40</span><span class="unread" aria-label="已读"></span>
+                  </button>
+                </div>
+                <p class="sub-sm mt-12" style="padding:0 2px">消息按值班职责推送：待派超时、证照到期、待确认、退款与事故进展。</p>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="duty"><svg class="ico"><use href="#i-send"/></svg>待派</button>
+                <button type="button" class="tab-btn" data-goto="messages" aria-current="page"><svg class="ico"><use href="#i-bell"/></svg>消息</button>
+                <button type="button" class="tab-btn" data-goto="incident"><svg class="ico"><use href="#i-alert"/></svg>事故</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- O4 事故上报 -->
+            <section class="view" data-view="incident" aria-label="事故上报">
+              <div class="appbar"><h2 style="font-size:22px">事故上报</h2><span class="spacer"></span><span class="tag red no-dot">立案即冻结结算</span></div>
+              <div class="ops-body" style="padding-top:2px">
+                <div id="incForm">
+                  <div class="field-block" style="margin-top:0">
+                    <div class="field-label"><span>关联订单</span><button type="button" class="link-btn" data-toast="演示：可扫码或搜索订单号">更换</button></div>
+                    <div class="card card-tight" style="display:flex;align-items:center;gap:10px">
+                      <div class="grow"><b style="font-size:13px">GC2612250142 · 半天陪诊</b><div class="sub-sm">李桂兰 女 68 · 陪护员 周春梅 · 服务中</div></div>
+                      <span class="tag amber no-dot">进行中</span>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <div class="field-label"><span>事故类型</span></div>
+                    <div class="chips-wrap" data-chipgroup="type">
+                      <button type="button" class="chip" aria-pressed="false">患者跌倒</button>
+                      <button type="button" class="chip" aria-pressed="true">身体不适</button>
+                      <button type="button" class="chip" aria-pressed="false">走失</button>
+                      <button type="button" class="chip" aria-pressed="false">冲突</button>
+                      <button type="button" class="chip" aria-pressed="false">投诉</button>
+                      <button type="button" class="chip" aria-pressed="false">其他</button>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <div class="field-label"><span>严重程度</span></div>
+                    <div class="chips-wrap" data-chipgroup="level">
+                      <button type="button" class="chip" aria-pressed="false">一般 · 客服跟进</button>
+                      <button type="button" class="chip" aria-pressed="true">较大 · 值班负责人牵头</button>
+                      <button type="button" class="chip" aria-pressed="false">重大 · 立即上报平台</button>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="incDesc">经过与现状</label>
+                    <textarea class="textarea" id="incDesc" rows="4">09:35 接到陪护员周春梅电话：阿姨在门诊 3F 走廊诉头晕，已扶坐并请分诊台护士测量血压，目前意识清醒。家属陈晓燕已在电话中知晓，正赶往医院。</textarea>
+                  </div>
+                  <div class="field-block">
+                    <div class="field-label"><span>现场照片 / 通话记录（选填）</span></div>
+                    <button type="button" class="upload-tile" style="width:96px;height:96px;border-radius:12px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:11.5px;font-weight:600" data-toast="演示：调起相机，照片带时间水印上传"><svg class="ico"><use href="#i-camera"/></svg>添加照片</button>
+                  </div>
+                  <div class="alert mt-14"><svg class="ico"><use href="#i-alert"/></svg><div>提交后立即建立事故工单，<b>冻结本单陪护员应得 ¥96.00</b>，并通知县站负责人、客服与平台值班。不私下承诺赔偿。</div></div>
+                </div>
+
+                <div class="card ok-card" id="incDone" hidden>
+                  <div class="ok-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                  <h3 style="font-size:17px;font-weight:800">已建立事故工单 INC-261225-03</h3>
+                  <p class="sub mt-6">本单应得 ¥96.00 已冻结；值班负责人与客服已收到通知。请继续跟进家属与陪护员，处理记录会同步到桌面工作台。</p>
+                  <div class="row mt-16" style="justify-content:center;gap:8px">
+                    <button type="button" class="btn btn-ghost btn-sm" id="incReset">再报一起</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-goto="duty">返回待派</button>
+                  </div>
+                </div>
+              </div>
+              <div class="actionbar" id="incBar">
+                <button type="button" class="btn btn-danger btn-block btn-lg" id="incSubmit">提交并建事故工单</button>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="duty"><svg class="ico"><use href="#i-send"/></svg>待派</button>
+                <button type="button" class="tab-btn" data-goto="messages"><svg class="ico"><use href="#i-bell"/></svg>消息</button>
+                <button type="button" class="tab-btn" data-goto="incident" aria-current="page"><svg class="ico"><use href="#i-alert"/></svg>事故</button>
+                <button type="button" class="tab-btn" data-goto="mine"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- O5 我的 -->
+            <section class="view" data-view="mine" aria-label="我的">
+              <div class="ops-body" style="padding-top:6px">
+                <div class="me-card" style="display:flex;align-items:center;gap:12px;background:var(--ink);color:#F2F6F3;border-radius:18px;padding:16px">
+                  <span class="avatar" style="width:46px;height:46px;font-size:16px;background:var(--amber-soft);color:var(--amber-ink)">岚</span>
+                  <div class="grow"><h3 style="font-size:17px;font-weight:800">林岚</h3><div style="font-size:12.5px;color:#A9C2B9;margin-top:2px">运营调度（dispatcher）· 青禾县站</div></div>
+                  <svg class="ico" style="color:#9FB8AF"><use href="#i-chev-r"/></svg>
+                </div>
+
+                <div class="card mt-12" style="display:flex;align-items:center;gap:12px">
+                  <div class="grow"><b style="font-size:13.5px">值班状态</b><div class="sub" id="dutyStateText">值班中 · 新待派单与超时告警会推送到本机</div></div>
+                  <button type="button" class="switch" id="dutySwitch" role="switch" aria-checked="true" aria-label="值班状态"></button>
+                </div>
+
+                <div class="sec-head" style="display:flex;align-items:baseline;justify-content:space-between;margin:18px 0 8px"><h3 style="font-size:14.5px;font-weight:800">当前账号能做什么</h3><span class="sub-sm">由 Casbin 与县区数据范围决定</span></div>
+                <div class="ops-list">
+                  <div class="perm-row ok"><svg class="ico"><use href="#i-check"/></svg><span>查看本县订单、时间线与证照到期清单</span></div>
+                  <div class="perm-row ok"><svg class="ico"><use href="#i-check"/></svg><span>指派 / 改派陪护员（服务端再校验资格）</span></div>
+                  <div class="perm-row ok"><svg class="ico"><use href="#i-check"/></svg><span>上报事故、建工单并冻结结算</span></div>
+                  <div class="perm-row no"><svg class="ico"><use href="#i-x"/></svg><span>发起退款、登记打款回单（财务角色）</span></div>
+                  <div class="perm-row no"><svg class="ico"><use href="#i-x"/></svg><span>发布价目表、修改合同模板（县站负责人）</span></div>
+                  <div class="perm-row no"><svg class="ico"><use href="#i-x"/></svg><span>导出患者名单（需审批并记审计日志）</span></div>
+                </div>
+
+                <div class="ops-list mt-14">
+                  <button type="button" class="contact-row" style="width:100%;background:none;border:0;text-align:left" data-toast="演示：值班电话 400-000-0000 转 2"><span class="msg-ico teal"><svg class="ico"><use href="#i-phone"/></svg></span><span class="grow"><b>值班电话</b><span class="sub-sm">400-000-0000 转 2 · 24 小时</span></span><svg class="ico" style="color:var(--faint);width:15px;height:15px"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" class="contact-row" style="width:100%;background:none;border:0;text-align:left" data-toast="演示：已打开操作手册（离线可读）"><span class="msg-ico"><svg class="ico"><use href="#i-doc"/></svg></span><span class="grow"><b>调度手册</b><span class="sub-sm">派单时限、事故分级、话术与升级路径</span></span><svg class="ico" style="color:var(--faint);width:15px;height:15px"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" class="contact-row" style="width:100%;background:none;border:0;text-align:left" data-goto="login"><span class="msg-ico red"><svg class="ico"><use href="#i-x"/></svg></span><span class="grow"><b style="color:var(--red)">退出登录</b><span class="sub-sm">退出后本机不再接收派单推送</span></span></button>
+                </div>
+                <p class="sub-sm mt-14" style="text-align:center">守伴运营端 · ops-android v1.0.0（演示）</p>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="duty"><svg class="ico"><use href="#i-send"/></svg>待派</button>
+                <button type="button" class="tab-btn" data-goto="messages"><svg class="ico"><use href="#i-bell"/></svg>消息</button>
+                <button type="button" class="tab-btn" data-goto="incident"><svg class="ico"><use href="#i-alert"/></svg>事故</button>
+                <button type="button" class="tab-btn" data-goto="mine" aria-current="page"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+          </div>
+
+          <!-- 指派 sheet -->
+          <div class="sheet-mask" id="sheetAssign" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="指派陪护员">
+              <div class="sheet-grip"></div>
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                <div><h3>指派陪护员</h3><div class="sub-sm" style="margin-top:3px">GC2612250138 · 住院陪护夜班 · 到手 ¥190.00</div></div>
+                <button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="alert sm mt-12" style="background:var(--amber-soft);border:1px solid #EED9AC;border-radius:10px;padding:9px 11px;font-size:11.5px;color:var(--amber-ink);display:flex;gap:8px;align-items:flex-start">
+                <svg class="ico" style="width:15px;height:15px;flex:none;margin-top:1px"><use href="#i-clock"/></svg>
+                <div>发出邀约后 <b>90 秒内未响应自动释放</b>；当前已等 6 分 12 秒，15 分钟未派出需改派或退款。</div>
+              </div>
+              <div class="mt-10">
+                <button type="button" class="cand" data-cand aria-pressed="true">
+                  <span class="avatar">梅</span>
+                  <span class="grow"><b>周春梅 · 陪诊员 / 护理员 · 4.9</b><span class="sm">今日 1 单（12:00 结束）· 距 2.4km · 可接夜班</span><span class="sm" style="color:var(--teal)">健康证有效 · 护理员证四级 · 保险有效</span></span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="cand" data-cand aria-pressed="false">
+                  <span class="avatar">燕</span>
+                  <span class="grow"><b>李春燕 · 护理员 · 4.8</b><span class="sm">今日 1 单（接送 14:00 结束）· 距 3.1km</span><span class="sm" style="color:var(--teal)">全部资质有效 · 保险有效</span></span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="cand" disabled>
+                  <span class="avatar" style="background:var(--surface-2);color:var(--faint)">芳</span>
+                  <span class="grow"><b>刘芳 · 护理员 · 4.8</b><span class="sm reason">不可派单：休息间隔仅 6 小时，未满 8 小时</span></span>
+                  <span class="tag red">不可派</span>
+                </button>
+              </div>
+              <label class="field mt-12">
+                <span class="field-label">指派原因（写入审计日志）</span>
+                <textarea class="textarea" id="opsAssignReason" style="min-height:62px;font-size:13px">夜班需护理员证；周春梅白班 12:00 结束，休息间隔充足。</textarea>
+              </label>
+              <div class="row mt-12" style="gap:8px">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-close>取消</button>
+                <button type="button" class="btn btn-primary grow" id="opsAssignConfirm">确认指派并发起邀约</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="sub-sm" style="max-width:420px;text-align:center">本页是五端中「运营工作台」的移动端配套；桌面工作台见 console/index.html。</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const views = $$('[data-view]');
+  const screen = $('#screen');
+  let current = 'duty';
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.classList.remove('show'), 2300); }
+
+  const notes = {
+    duty: '<p><strong>待派单</strong>：打开就是答案——待派 3 单、超时 1 单。按 SLA 排序，超时卡左侧红色竖条与红色进度条同时提示；卡片上只保留派单决策需要的字段。</p><ul class="note-list"><li>点「立即指派」看候选人与不可派原因。</li></ul>',
+    timeline: '<p><strong>订单时间线</strong>：把家属、患者、医院与每个状态节点放在一屏；头部深墨块延续「值守条」语言，紧急时先看到剩余时间。</p>',
+    messages: '<p><strong>值班消息</strong>：只推值班职责相关的事——待派超时、证照到期、待确认、退款。点任一条即标为已读，未读小点消失。</p>',
+    incident: '<p><strong>事故上报</strong>：三步填完（订单、类型与级别、经过），提交即建工单并冻结本单应得；页面明确告诉调度冻结金额与通知对象。</p>',
+    mine: '<p><strong>我的</strong>：把「这个账号能做什么、不能做什么」直接列出来（来自 Casbin 与县区数据范围），避免调度越权操作；值班开关切换后停止推送；退出登录回到员工登录页。</p>',
+    login: '<p><strong>登录与 MFA</strong>：深墨品牌区先说明「仅限授权员工、强制 MFA、错 5 次锁 15 分钟、登录写审计」；底部表单先账号密码，下一步进入 6 位动态码。空密码或验证码不足 6 位都有就地错误提示。</p>',
+    forgot: '<p><strong>找回密码</strong>：手机号 + 短信验证码验证身份 → 设置 8–20 位含字母数字的新密码（带强度条）→ 完成并明确告知原会话全部失效，再回到登录。</p>'
+  };
+  function go(id){
+    const target = $(`[data-view="${id}"]`); if(!target) return;
+    current = id;
+    views.forEach(v => v.classList.toggle('active', v.dataset.view === id));
+    $$('.screen-btn').forEach(b => { if(b.dataset.goto === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+    $$('.tab-btn', target).forEach(t => { if(t.dataset.goto === id) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
+    $('#note').innerHTML = notes[id] || '';
+    closeSheet();
+    $$('.app-scroll, .ops-body', target).forEach(s => s.scrollTop = 0);
+    const dark = id === 'login';
+    $('#sysbar').classList.toggle('on-dark', dark);
+    screen.classList.toggle('screen-dark', dark);
+    if(id === 'login') resetOpsLogin();
+    if(id === 'forgot') resetOpsForgot();
+    try { history.replaceState(null, '', '#' + id); } catch(err){}
+  }
+  function closeSheet(){ $$('.sheet-mask').forEach(m => { m.classList.remove('open'); m.setAttribute('aria-hidden','true'); }); }
+  function openAssign(){ $('#sheetAssign').classList.add('open'); $('#sheetAssign').setAttribute('aria-hidden','false'); }
+
+  document.addEventListener('click', e => {
+    if(e.target.closest('[data-assign-open]')){ openAssign(); return; }
+    const cand = e.target.closest('.cand[data-cand]');
+    if(cand){ $$('.cand[data-cand]').forEach(c => c.setAttribute('aria-pressed', c === cand ? 'true' : 'false')); return; }
+    if(e.target.closest('#opsAssignConfirm')){
+      const sel = $('.cand[data-cand][aria-pressed="true"]');
+      const reason = ($('#opsAssignReason').value || '').trim();
+      if(!sel){ toast('请选择一位可派单的陪护员'); return; }
+      if(!reason){ toast('请填写指派原因'); return; }
+      const name = sel.querySelector('b').textContent.split('·')[0].trim();
+      closeSheet();
+      toast(`已向 ${name} 发出邀约 · 90 秒内未响应自动释放`);
+      $$('.sla-card .btn-primary').forEach(b => { if(b.textContent.includes('指派')){ b.textContent = `邀约中 · ${name}`; b.classList.remove('btn-primary'); b.classList.add('btn-soft'); b.disabled = true; } });
+      return;
+    }
+    if(e.target.closest('[data-close]')){ closeSheet(); return; }
+    const segBtn = e.target.closest('#dutySeg button');
+    if(segBtn){
+      $$('#dutySeg button').forEach(b => b.setAttribute('aria-selected', b === segBtn ? 'true' : 'false'));
+      const f = segBtn.dataset.duty;
+      $$('[data-duty-card]').forEach(c => c.hidden = !(f === 'all' || c.dataset.dutyCard === f));
+      return;
+    }
+    const msg = e.target.closest('[data-msg]');
+    if(msg){ msg.classList.add('read'); return; }
+    if(e.target.closest('#readAll')){ $$('[data-msg]').forEach(m => m.classList.add('read')); toast('全部消息已读'); return; }
+    if(e.target.closest('#incSubmit')){
+      $('#incForm').hidden = true; $('#incDone').hidden = false; $('#incBar').hidden = true; return;
+    }
+    if(e.target.closest('#incReset')){
+      $('#incForm').hidden = false; $('#incDone').hidden = true; $('#incBar').hidden = false; return;
+    }
+    const sw = e.target.closest('#dutySwitch');
+    if(sw){
+      const on = sw.getAttribute('aria-checked') === 'true';
+      sw.setAttribute('aria-checked', on ? 'false' : 'true');
+      $('#dutyStateText').textContent = on ? '休息中 · 新待派单将转给值班同事，仅保留事故与超时告警' : '值班中 · 新待派单与超时告警会推送到本机';
+      toast(on ? '已切换为休息中' : '已切换为值班中');
+      return;
+    }
+    const chip = e.target.closest('[data-chipgroup] .chip');
+    if(chip){ $$('.chip', chip.closest('[data-chipgroup]')).forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false')); return; }
+    const goto = e.target.closest('[data-goto]');
+    if(goto){ e.preventDefault(); go(goto.dataset.goto); return; }
+    const t = e.target.closest('[data-toast]');
+    if(t){ toast(t.dataset.toast); return; }
+    if(e.target.closest('.sheet-mask') && !e.target.closest('.sheet')) closeSheet();
+  });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeSheet(); });
+
+  /* ---------- 登录 / 两步验证 / 找回密码 ---------- */
+  function setOpsErr(sel, msg){ const el = $(sel); if(!el) return; el.textContent = msg || ''; el.classList.toggle('show', !!msg); }
+  function opsCountdown(btn, sec, label){
+    if(!btn) return;
+    clearInterval(btn._t);
+    let n = sec; btn.disabled = true; btn.textContent = label + '（' + n + 's）';
+    btn._t = setInterval(() => {
+      n--;
+      if(n <= 0){ clearInterval(btn._t); btn.disabled = false; btn.textContent = label; }
+      else btn.textContent = label + '（' + n + 's）';
+    }, 1000);
+  }
+  function resetOpsLogin(){
+    const s1 = $('#opsLoginStep1'), s2 = $('#opsLoginStep2'); if(!s1 || !s2) return;
+    s1.hidden = false; s2.hidden = true;
+    setOpsErr('#opsLoginErr',''); setOpsErr('#opsMfaErr','');
+    $('#opsPwd').value = ''; $('#opsPwd').type = 'password'; $('#opsPwdToggle').textContent = '显示';
+    $$('#opsMfaBoxes input').forEach(i => i.value = '');
+    const rb = $('#opsMfaResend'); if(rb){ clearInterval(rb._t); rb.disabled = false; rb.textContent = '重新发送'; }
+  }
+  function opsFpStep(n){
+    $$('#opsFpSteps span').forEach(s => { const k = +s.dataset.step; s.classList.toggle('done', k < n); s.classList.toggle('on', k === n); });
+    $('#opsFp1').hidden = n !== 1; $('#opsFp2').hidden = n !== 2; $('#opsFpDone').hidden = n !== 3;
+  }
+  function resetOpsForgot(){
+    if(!$('#opsFpSteps')) return;
+    opsFpStep(1);
+    setOpsErr('#opsFpErr1',''); setOpsErr('#opsFpErr2','');
+    $('#opsFpCode').value = ''; $('#opsFpPwd').value = ''; $('#opsFpPwd2').value = '';
+    $('#opsFpStrength').className = 'strength';
+    $('#opsFpPwd').type = 'password';
+    const send = $('#opsFpSend'); if(send){ clearInterval(send._t); send.disabled = false; send.textContent = '获取验证码'; }
+  }
+  function opsValidPwd(v){ return v.length >= 8 && v.length <= 20 && /[A-Za-z]/.test(v) && /\d/.test(v); }
+  function opsPwdScore(v){ let sc = 0; if(v.length >= 8) sc++; if(/[A-Za-z]/.test(v) && /\d/.test(v)) sc++; if(v.length >= 12 && /[A-Z]/.test(v) && /[a-z]/.test(v) && /[^A-Za-z0-9]/.test(v)) sc++; return Math.min(sc, 3); }
+
+  $('#opsPwdToggle').addEventListener('click', function(){
+    const i = $('#opsPwd'); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
+  });
+  $('#opsRemember').addEventListener('click', function(){
+    const on = this.getAttribute('aria-pressed') === 'true'; this.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+  $('#opsLoginNext').addEventListener('click', () => {
+    const acc = $('#opsAcc').value.trim(), pwd = $('#opsPwd').value;
+    if(!acc || !pwd){ setOpsErr('#opsLoginErr','请输入账号与登录密码。'); return; }
+    if(pwd.length < 6){ setOpsErr('#opsLoginErr','账号或密码不正确，还可尝试 4 次；连续 5 次失败将锁定 15 分钟。'); return; }
+    setOpsErr('#opsLoginErr','');
+    $('#opsLoginStep1').hidden = true; $('#opsLoginStep2').hidden = false;
+    $$('#opsMfaBoxes input').forEach(i => i.value = '');
+    setOpsErr('#opsMfaErr','');
+    $$('#opsMfaBoxes input')[0].focus();
+  });
+  $$('#opsMfaBoxes input').forEach((inp, idx, arr) => {
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g,'').slice(0,1);
+      if(inp.value && idx < arr.length - 1) arr[idx+1].focus();
+    });
+    inp.addEventListener('keydown', e => {
+      if(e.key === 'Backspace' && !inp.value && idx > 0) arr[idx-1].focus();
+      if(e.key === 'ArrowLeft' && idx > 0) arr[idx-1].focus();
+      if(e.key === 'ArrowRight' && idx < arr.length - 1) arr[idx+1].focus();
+    });
+  });
+  $('#opsMfaBack').addEventListener('click', () => { $('#opsLoginStep2').hidden = true; $('#opsLoginStep1').hidden = false; setOpsErr('#opsMfaErr',''); });
+  $('#opsMfaResend').addEventListener('click', function(){ opsCountdown(this, 60, '重新发送'); });
+  $('#opsMfaVerify').addEventListener('click', () => {
+    const code = $$('#opsMfaBoxes input').map(i => i.value).join('');
+    if(code.length !== 6){ setOpsErr('#opsMfaErr','请输入完整的 6 位动态验证码。'); return; }
+    const acc = $('#opsAcc').value.trim() || 'lin.lan';
+    resetOpsLogin();
+    go('duty');
+    toast('登录成功 · ' + acc + '（dispatcher）· MFA 已验证');
+  });
+  $('#opsFpNext').addEventListener('click', () => {
+    const acc = $('#opsFpAcc').value.trim(), code = $('#opsFpCode').value.replace(/\D/g,'');
+    if(!acc){ setOpsErr('#opsFpErr1','请输入账号或工号。'); return; }
+    if(code.length !== 6){ setOpsErr('#opsFpErr1','请输入 6 位短信验证码（演示可输入任意 6 位数字）。'); return; }
+    setOpsErr('#opsFpErr1','');
+    opsFpStep(2);
+    $('#opsFpPwd').focus();
+  });
+  $('#opsFpSend').addEventListener('click', function(){ opsCountdown(this, 60, '重新发送'); });
+  $('#opsFpPwd').addEventListener('input', () => {
+    const v = $('#opsFpPwd').value;
+    $('#opsFpStrength').className = 'strength' + (v ? ' s' + opsPwdScore(v) : '');
+  });
+  $('#opsFpReset').addEventListener('click', () => {
+    const p1 = $('#opsFpPwd').value, p2 = $('#opsFpPwd2').value;
+    if(!opsValidPwd(p1)){ setOpsErr('#opsFpErr2','新密码需为 8–20 位，且同时包含字母与数字。'); return; }
+    if(p1 !== p2){ setOpsErr('#opsFpErr2','两次输入的新密码不一致，请重新输入。'); return; }
+    setOpsErr('#opsFpErr2','');
+    opsFpStep(3);
+    toast('密码已重置 · 原登录会话已全部失效');
+  });
+
+  window.addEventListener('hashchange', () => {
+    const h = (location.hash || '').replace('#', '');
+    if(h && h !== current && views.some(v => v.dataset.view === h)) go(h);
+  });
+  const initial = (location.hash || '').replace('#','');
+  go(views.some(v => v.dataset.view === initial) ? initial : 'duty');
+})();
+</script>
+</body>
+</html>

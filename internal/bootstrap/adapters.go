@@ -1,0 +1,34 @@
+package bootstrap
+
+import (
+	"context"
+
+	auditapp "guard-care/internal/modules/audit/application"
+	caregiverapp "guard-care/internal/modules/caregiver/application"
+	orderapp "guard-care/internal/modules/order/application"
+)
+
+// orderAuditAdapter converts order module audit entries into the audit module's entry type.
+type orderAuditAdapter struct {
+	svc *auditapp.Service
+}
+
+func (a *orderAuditAdapter) Record(ctx context.Context, e orderapp.AuditEntry) error {
+	return a.svc.Record(ctx, auditapp.Entry{
+		Actor: e.Actor, Action: e.Action, Resource: e.Resource, ResourceID: e.ResourceID,
+		CountyID: e.CountyID, RequestID: e.RequestID, IP: e.IP, Detail: e.Detail,
+	})
+}
+
+// caregiverCheckerAdapter exposes the caregiver eligibility service through the order module's port.
+type caregiverCheckerAdapter struct {
+	svc *caregiverapp.EligibilityService
+}
+
+func (a *caregiverCheckerAdapter) CheckAssignable(ctx context.Context, caregiverID, countyID string, requiresCareAide bool, nowMs int64) (*orderapp.CaregiverBrief, error) {
+	res, err := a.svc.CheckAssignable(ctx, caregiverID, countyID, requiresCareAide, nowMs)
+	if err != nil {
+		return nil, err
+	}
+	return &orderapp.CaregiverBrief{ID: res.ID, Name: res.Name, CountyID: res.CountyID, Status: res.Status}, nil
+}

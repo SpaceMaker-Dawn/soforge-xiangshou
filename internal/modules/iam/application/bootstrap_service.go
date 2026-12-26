@@ -1,0 +1,153 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"guard-care/internal/modules/iam/domain"
+	"guard-care/internal/shared/kernel/actor"
+	"guard-care/internal/shared/kernel/clock"
+)
+
+type BootstrapOptions struct {
+	Username string
+	Phone    string
+	Password string
+	Name     string
+}
+
+type BootstrapResult struct {
+	SystemActorsSeeded int
+	AdminCreated       bool
+	AdminID            string
+	AdminUsername      string
+}
+
+type BootstrapService struct {
+	staff   domain.StaffRepository
+	systems domain.SystemActorRepository
+	roles   RoleStore
+	hasher  PasswordHasher
+	cipher  Cipher
+	audit   AuditRecorder
+}
+
+func NewBootstrapService(staff domain.StaffRepository, systems domain.SystemActorRepository, roles RoleStore, hasher PasswordHasher, cipher Cipher, audit AuditRecorder) *BootstrapService {
+	return &BootstrapService{staff: staff, systems: systems, roles: roles, hasher: hasher, cipher: cipher, audit: audit}
+}
+
+func (s *BootstrapService) bootstrapAudit(ctx context.Context, action, resourceID string, detail map[string]any) error {
+	if s.audit == nil {
+		return nil
+	}
+	sys := actor.System(actor.SysInit)
+	sys.Channel = "bootstrap"
+	return s.audit.Record(ctx, AuditEntry{
+		Actor: sys, Action: action, Resource: "bootstrap", ResourceID: resourceID, Detail: detail,
+	})
+}
+
+// Run is idempotent: it seeds all system actors and creates the first built-in super admin only if absent.
+// GC_BOOTSTRAP_ADMIN_PASSWORD (and username/phone validation) is only required while no built-in admin exists.
+func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*BootstrapResult, error) {
+	opts.Username = domain.NormalizeUsername(opts.Username)
+	if opts.Username == "" {
+		opts.Username = "admin"
+	}
+	if opts.Name == "" {
+		opts.Name = "平台超管"
+	}
+	if strings.TrimSpace(opts.Phone) == "" {
+		opts.Phone = "13800000000"
+	}
+
+	before, err := s.systems.Count(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := clock.NowMillis()
+	for _, seed := range actor.SystemActorSeeds {
+		if err := s.systems.UpsertIfMissing(ctx, string(seed.Code), seed.Name, seed.Description, now); err != nil {
+			return nil, err
+		}
+	}
+	after, err := s.systems.Count(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seeded := int(after - before)
+	if seeded > 0 {
+		if err := s.bootstrapAudit(ctx, "SYSTEM_ACTORS_SEED", string(actor.SysInit), map[string]any{"seeded": seeded}); err != nil {
+			return nil, err
+		}
+	}
+	res := &BootstrapResult{SystemActorsSeeded: seeded}
+
+	builtin, err := s.staff.FindBuiltin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if builtin != nil {
+		res.AdminID = builtin.ID
+		res.AdminUsername = builtin.Username
+		return res, nil
+	}
+
+	if !usernameRe.MatchString(opts.Username) {
+		return nil, errors.New("bootstrap: invalid GC_BOOTSTRAP_ADMIN_USERNAME (3-32 lowercase letters/digits/._-)")
+	}
+	if !phoneRe.MatchString(opts.Phone) {
+		return nil, errors.New("bootstrap: invalid GC_BOOTSTRAP_ADMIN_PHONE (11 digits)")
+	}
+	if opts.Password == "" {
+		return nil, errors.New("bootstrap: GC_BOOTSTRAP_ADMIN_PASSWORD is required on first initialization")
+	}
+	if msg := domain.PasswordPolicyError(opts.Password); msg != "" {
+		return nil, errors.New("bootstrap: GC_BOOTSTRAP_ADMIN_PASSWORD policy violation: " + msg)
+	}
+	if existing, err := s.staff.FindByUsername(ctx, opts.Username); err != nil {
+		return nil, err
+	} else if existing != nil {
+		return nil, errors.New("bootstrap: username already exists but is not a built-in super admin; choose another GC_BOOTSTRAP_ADMIN_USERNAME")
+	}
+	phoneHash := s.cipher.PhoneHash(opts.Phone)
+	if existing, err := s.staff.FindByPhoneHash(ctx, phoneHash); err != nil {
+		return nil, err
+	} else if existing != nil {
+		return nil, errors.New("bootstrap: phone already bound to another staff account; choose another GC_BOOTSTRAP_ADMIN_PHONE")
+	}
+	hash, err := s.hasher.Hash(opts.Password)
+	if err != nil {
+		return nil, err
+	}
+	phoneEnc, err := s.cipher.Encrypt(opts.Phone)
+	if err != nil {
+		return nil, err
+	}
+	u := &domain.StaffUser{
+		Username: opts.Username, PasswordHash: hash, Name: opts.Name, PhoneEnc: phoneEnc, PhoneHash: phoneHash,
+		CountyID: "", MFAEnabled: false, IsBuiltin: true, MustChangePassword: true, Status: domain.StaffActive,
+	}
+	if err := s.staff.Create(ctx, u); err != nil {
+		return nil, err
+	}
+	if err := s.roles.EnsureRole(u.ID, domain.RolePlatformAdmin); err != nil {
+		_ = s.staff.SoftDelete(ctx, u.ID, clock.NowMillis())
+		return nil, err
+	}
+	if err := s.bootstrapAudit(ctx, "BOOTSTRAP_ADMIN_CREATE", u.ID, map[string]any{
+		"username": u.Username, "roleCode": domain.RolePlatformAdmin,
+	}); err != nil {
+		return nil, err
+	}
+	if err := s.bootstrapAudit(ctx, "BOOTSTRAP_ROLE_BIND", u.ID, map[string]any{
+		"roleCode": domain.RolePlatformAdmin,
+	}); err != nil {
+		return nil, err
+	}
+	res.AdminCreated = true
+	res.AdminID = u.ID
+	res.AdminUsername = u.Username
+	return res, nil
+}

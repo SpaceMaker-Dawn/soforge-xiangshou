@@ -1,0 +1,41 @@
+p, role:platform_admin, *, /api/v1/admin/*, *
+p, role:ops_read, *, /api/v1/admin/orders, GET
+p, role:ops_read, *, /api/v1/admin/orders/:id, GET
+p, role:ops_read, *, /api/v1/admin/orders/:id/status-logs, GET
+p, role:ops_read, *, /api/v1/admin/caregivers, GET
+p, role:ops_read, *, /api/v1/admin/caregivers/:id, GET
+p, role:ops_read, *, /api/v1/admin/price-books, GET
+p, role:ops_read, *, /api/v1/admin/compliance/expiring, GET
+p, role:ops_read, *, /api/v1/admin/dashboard/overview, GET
+p, role:ops_read, *, /api/v1/admin/payments/reconciliation, GET
+p, role:ops_read, *, /api/v1/admin/settlements, GET
+p, role:ops_read, *, /api/v1/admin/partners, GET
+p, role:ops_read, *, /api/v1/admin/audit-logs, GET
+p, role:ops_read, *, /api/v1/admin/me, GET
+p, role:ops_read, *, /api/v1/admin/auth/logout, POST
+p, role:ops_read, *, /api/v1/admin/auth/password/change, POST
+p, role:dispatcher, *, /api/v1/admin/orders/:id/assign, POST
+p, role:dispatcher, *, /api/v1/admin/orders/:id/reassign, POST
+p, role:dispatcher, *, /api/v1/admin/orders/:id/incidents, POST
+p, role:customer_service, *, /api/v1/admin/orders/:id/incidents, POST
+p, role:finance, *, /api/v1/admin/orders/:id/refund, POST
+p, role:finance, *, /api/v1/admin/settlements/batches, POST
+p, role:finance, *, /api/v1/admin/settlements/batches/:id/confirm-paid, POST
+p, role:county_manager, *, /api/v1/admin/orders/:id/force-complete, POST
+p, role:county_manager, *, /api/v1/admin/caregivers, POST
+p, role:county_manager, *, /api/v1/admin/caregivers/:id/verify, POST
+p, role:county_manager, *, /api/v1/admin/caregivers/:id/suspend, POST
+p, role:county_manager, *, /api/v1/admin/price-books, POST
+p, role:county_manager, *, /api/v1/admin/price-books/:id/publish, POST
+p, role:county_manager, *, /api/v1/admin/partners, POST
+p, role:county_manager, *, /api/v1/admin/partners/:id/licenses, POST
+p, role:caregiver, *, /api/v1/caregiver/*, *
+p, role:customer, *, /api/v1/app/*, *
+p, role:customer, *, /api/v1/mini/*, *
+g, role:platform_admin, role:county_manager
+g, role:county_manager, role:dispatcher
+g, role:county_manager, role:finance
+g, role:county_manager, role:customer_service
+g, role:dispatcher, role:ops_read
+g, role:finance, role:ops_read
+g, role:customer_service, role:ops_read

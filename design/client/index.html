@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>委托人端 · 守伴五端 UI 设计稿</title>
+<link rel="stylesheet" href="../assets/guardcare.css">
+<style>
+  /* 委托人端 · customer-android（Kotlin + Compose，390×824 视口） */
+  .view-login{background:var(--ink);position:relative}
+  .phone-screen.screen-dark{background:var(--ink)}
+  .login-top{padding:26px 24px 0;color:#F2F6F3;position:relative;flex:1;min-height:0;overflow:hidden}
+  .login-top::after{content:"";position:absolute;right:-70px;top:-60px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .22),transparent 66%);pointer-events:none}
+  .login-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.04em}
+  .login-brand svg{width:34px;height:34px}
+  .login-slogan{margin-top:30px;font-size:32px;line-height:1.28;font-weight:800;letter-spacing:-.01em}
+  .login-slogan span{display:block;color:var(--amber)}
+  .login-points{margin-top:22px;display:flex;flex-direction:column;gap:9px;color:#BDD0C8;font-size:12.5px}
+  .login-points li{display:flex;align-items:center;gap:8px}
+  .login-points svg{width:15px;height:15px;color:var(--amber)}
+  .login-sheet{flex:none;background:var(--surface);border-radius:26px 26px 0 0;padding:22px 22px 26px;position:relative;z-index:2}
+  .login-sheet h2{font-size:19px;font-weight:800}
+  .login-sheet .sub{margin-top:3px}
+  .login-form{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+  .code-btn{border:0;background:none;color:var(--teal);font-weight:700;font-size:12.5px;padding:0 2px 0 10px;border-left:1px solid var(--line);white-space:nowrap}
+  .code-btn:disabled{color:var(--faint)}
+  .login-alt{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--faint);font-size:11.5px}
+  .login-alt::before,.login-alt::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  /* 首页 */
+  .home-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 16px 12px}
+  .loc{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-pill);padding:6px 11px 6px 9px}
+  .loc svg{width:14px;height:14px;color:var(--teal)}
+  .home-greet{padding:2px 16px 14px}
+  .home-greet .h-page{font-size:24px}
+  .home-greet .sub{margin-top:4px}
+  .svc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .svc{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 13px 12px;transition:border-color .15s,transform .15s}
+  .svc:hover{border-color:var(--teal);transform:translateY(-1px)}
+  .svc-ico{width:36px;height:36px;border-radius:11px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;margin-bottom:10px}
+  .svc-ico svg{width:20px;height:20px}
+  .svc b{font-size:14.5px;font-weight:800;letter-spacing:0}
+  .svc small{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px;display:block}
+  .svc .svc-price{font-family:var(--font-num);font-size:12.5px;font-weight:600;color:var(--teal);margin-top:9px;letter-spacing:.01em}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:20px 0 9px}
+  .sec-head h3{font-size:15px;font-weight:800}
+  .sec-head span{font-size:12px;color:var(--muted)}
+  .trust{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .trust li{display:flex;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}
+  .trust li:last-child{border-bottom:0}
+  .trust b{display:block;color:var(--ink);font-size:13px;font-weight:700}
+  .trust svg{width:17px;height:17px;color:var(--teal);margin-top:2px}
+  .patient-row{display:flex;align-items:center;gap:11px}
+  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal-50);color:var(--teal-800);display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  .avatar.amber{background:var(--amber-soft);color:var(--amber-ink)}
+  .avatar.ink{background:var(--ink);color:#fff}
+  .avatar.sm{width:34px;height:34px;font-size:13px}
+
+  /* 订单列表 */
+  .order-card{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px;transition:border-color .15s}
+  .order-card:hover{border-color:var(--line-strong)}
+  .order-card .no{font-family:var(--font-num);font-size:11.5px;color:var(--faint);letter-spacing:.03em}
+  .order-card h4{font-size:15px;font-weight:800;margin-top:5px}
+  .order-card .meta{font-size:12px;color:var(--muted);margin-top:3px}
+  .order-card .foot{display:flex;align-items:center;justify-content:space-between;margin-top:11px;padding-top:10px;border-top:1px dashed var(--line)}
+  .order-card .amt{font-family:var(--font-num);font-size:16px;font-weight:600}
+
+  /* 下单 */
+  .sku-opt{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sku-opt .opt-price{font-family:var(--font-num);font-size:15px;font-weight:600;color:var(--teal);white-space:nowrap}
+  .field-block{margin-top:14px}
+  .field-block .field-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .chips-wrap{display:flex;flex-wrap:wrap;gap:7px}
+  .chips-wrap .chip{padding:7px 12px;font-size:12.5px}
+  .bound-card{background:var(--surface-2);border:1px dashed var(--line-strong);border-radius:14px;padding:12px 13px;font-size:12px;line-height:1.65;color:var(--muted)}
+  .bound-card b{color:var(--ink)}
+  .bound-card .no-line{color:var(--red)}
+
+  /* 告知与签署 */
+  .doc-item{display:flex;gap:11px;align-items:flex-start;padding:13px 0;border-bottom:1px solid var(--line)}
+  .doc-item:last-of-type{border-bottom:0}
+  .doc-item .doc-title{font-size:13.5px;font-weight:700}
+  .doc-item .doc-desc{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.55}
+  .sign-box{margin-top:12px;border:1px dashed var(--line-strong);border-radius:14px;background:#FCFDFB;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sign-name{font-family:"Kaiti SC","STKaiti","KaiTi",serif;font-size:26px;line-height:1.2;color:var(--ink);transform:rotate(-3deg);letter-spacing:.06em}
+
+  /* 支付 */
+  .pay-amt{text-align:center;padding:18px 0 6px}
+  .pay-amt .big{font-family:var(--font-num);font-size:44px;font-weight:600;line-height:1.05;letter-spacing:.01em}
+  .pay-amt .big small{font-size:22px;font-weight:600;margin-right:2px}
+  .pay-amt .sub{margin-top:6px}
+  .pay-list{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:14px}
+  .pay-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px}
+  .pay-list li:last-child{border-bottom:0}
+  .pay-list .k{color:var(--muted)}
+  .pay-list .v{font-weight:700;text-align:right}
+  .wechat-dot{width:26px;height:26px;border-radius:8px;background:#1AAD19;color:#fff;display:grid;place-items:center;flex:none}
+  .wechat-dot svg{width:16px;height:16px}
+
+  /* 订单详情 */
+  .steps{display:flex;align-items:flex-start;justify-content:space-between;gap:0;padding:14px 6px 4px;position:relative}
+  .step{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;min-width:0}
+  .step::before{content:"";position:absolute;top:5px;left:-50%;width:100%;height:1.5px;background:var(--line)}
+  .step:first-child::before{display:none}
+  .step.done::before,.step.now::before{background:var(--teal)}
+  .step i{width:11px;height:11px;border-radius:50%;background:var(--surface);border:1.5px solid var(--line-strong);position:relative;z-index:1}
+  .step.done i{background:var(--teal);border-color:var(--teal)}
+  .step.now i{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 3px rgb(231 165 60 / .25)}
+  .step span{font-size:10.5px;font-weight:600;color:var(--faint);white-space:nowrap}
+  .step.done span,.step.now span{color:var(--ink)}
+  .step.now span{color:var(--amber-ink);font-weight:800}
+  .kv{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:7px 0}
+  .kv dt{color:var(--muted);flex:none}
+  .kv dd{text-align:right;font-weight:600;color:var(--ink)}
+  .kv+.kv{border-top:1px dashed var(--line)}
+  .photo-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .photo{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:linear-gradient(140deg,#D7E3DE,#B9CCC5 55%,#9FB6AE);display:flex;align-items:flex-end;padding:6px}
+  .photo::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgb(255 255 255 / .14) 0 2px,transparent 2px 14px)}
+  .photo em{position:relative;font-style:normal;font-family:var(--font-num);font-size:9.5px;color:#fff;background:rgb(18 33 29 / .62);border-radius:4px;padding:1px 4px;letter-spacing:.02em}
+  .photo.alt{background:linear-gradient(140deg,#E8DCC4,#CFC4AC 60%,#A99E86)}
+  .alert{display:flex;gap:9px;align-items:flex-start;background:var(--amber-soft);border:1px solid #EED9AC;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.6;color:var(--amber-ink)}
+  .alert.teal{background:var(--teal-50);border-color:var(--teal-100);color:var(--teal-800)}
+  .alert.red{background:var(--red-soft);border-color:var(--red-line);color:var(--red)}
+  .alert svg{width:15px;height:15px;flex:none;margin-top:2px}
+
+  /* 交接单：纸面 */
+  .paper{background:#FDFEFC;border:1px solid var(--line);border-radius:6px;padding:16px 16px 14px;position:relative;box-shadow:0 8px 22px rgb(18 33 29 / .06)}
+  .paper::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:6px 0 0 6px;background:var(--teal)}
+  .paper-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:2px solid var(--ink)}
+  .paper-head h3{font-size:16px;font-weight:800;letter-spacing:.02em}
+  .paper-head .no{font-family:var(--font-num);font-size:11px;color:var(--muted);margin-top:2px}
+  .paper-sec{margin-top:12px}
+  .paper-sec>h4{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);margin-bottom:5px}
+  .paper .task{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;padding:4px 0;line-height:1.5}
+  .paper .task i{width:15px;height:15px;border-radius:50%;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;flex:none;margin-top:2px}
+  .paper .task i svg{width:9px;height:9px;stroke-width:2.6}
+  .paper .task b{font-weight:700}
+  .paper .task span{color:var(--muted);font-family:var(--font-num);font-size:11.5px;margin-left:auto;white-space:nowrap;flex:none;padding-left:8px}
+  .paper-note{font-size:12.5px;line-height:1.75;color:var(--ink);background:repeating-linear-gradient(to bottom,transparent 0 25px,var(--line) 25px 26px);padding-bottom:2px}
+  .paper-sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-strong);font-size:11.5px;color:var(--muted)}
+  .paper-sign .name{font-family:"Kaiti SC","STKaiti","KaiTi",serif;font-size:20px;color:var(--ink);transform:rotate(-2deg)}
+
+  /* 评价 */
+  .stars{display:flex;gap:8px;justify-content:center;margin:6px 0 4px}
+  .star-btn{border:0;background:none;padding:2px;color:var(--line-strong);transition:transform .12s}
+  .star-btn svg{width:34px;height:34px;fill:currentColor;stroke:none}
+  .star-btn.on{color:var(--amber)}
+  .star-btn:active{transform:scale(.92)}
+  .rate-label{text-align:center;font-size:13px;font-weight:700;color:var(--ink);min-height:20px}
+  .eval-tags{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:12px}
+
+  /* 完成态 / 空态 */
+  .done-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 30px}
+  .done-mark{width:72px;height:72px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;margin-bottom:18px;box-shadow:0 0 0 10px var(--teal-50)}
+  .done-mark svg{width:32px;height:32px;stroke-width:2.4}
+  .done-wrap h2{font-size:21px;font-weight:800}
+  .done-wrap p{margin-top:8px;color:var(--muted);font-size:13px;line-height:1.7}
+
+  /* 我的 */
+  .me-card{display:flex;align-items:center;gap:12px;background:var(--ink);color:#F2F6F3;border-radius:18px;padding:16px}
+  .me-card h3{font-size:17px;font-weight:800}
+  .me-card .sub{color:#A9C2B9;margin-top:2px}
+  .menu{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:14px}
+  .menu button{display:flex;align-items:center;gap:11px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 14px;text-align:left;font-size:13.5px;font-weight:600}
+  .menu button:last-child{border-bottom:0}
+  .menu button:hover{background:var(--surface-2)}
+  .menu .ico{color:var(--muted)}
+  .menu .val{margin-left:auto;font-size:12px;color:var(--faint);font-weight:500}
+  .menu .chev{width:15px;height:15px;color:var(--faint);flex:none}
+  .menu button.danger{color:var(--red)}
+
+  /* 合同预览 sheet */
+  .doc-preview{font-size:12.5px;line-height:1.75;color:var(--muted)}
+  .doc-preview h4{font-size:13px;font-weight:800;color:var(--ink);margin:12px 0 4px}
+  .doc-preview h4:first-child{margin-top:0}
+  .photo-big{aspect-ratio:4/3;border-radius:12px;background:linear-gradient(140deg,#D7E3DE,#B9CCC5 55%,#9FB6AE);position:relative;display:flex;align-items:flex-end;padding:11px;overflow:hidden}
+  .photo-big::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgb(255 255 255 / .12) 0 2px,transparent 2px 22px)}
+  .photo-big em{position:relative;font-style:normal;font-family:var(--font-num);font-size:11px;color:#fff;background:rgb(18 33 29 / .64);border-radius:5px;padding:2px 6px;letter-spacing:.03em}
+
+  /* 通知 / 合同 / 发票 / 售后 / 历史单 */
+  .notif{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:12px 13px}
+  .notif:last-child{border-bottom:0}
+  .notif:hover{background:var(--surface-2)}
+  .notif .nic{width:32px;height:32px;border-radius:9px;background:var(--teal-50);color:var(--teal);display:grid;place-items:center;flex:none}
+  .notif .nic.amber{background:var(--amber-soft);color:var(--amber-ink)}
+  .notif .nic svg{width:17px;height:17px}
+  .notif b{display:block;font-size:13px;font-weight:700;line-height:1.45}
+  .notif .sub-sm{display:block;margin-top:2px}
+  .notif .t{margin-left:auto;font-family:var(--font-num);font-size:10.5px;color:var(--faint);flex:none;padding-top:1px}
+  .notif .unread{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none;margin-top:6px}
+  .notif.read b{color:var(--muted);font-weight:600}
+  .notif.read .unread{visibility:hidden}
+  .upload-tile{width:92px;height:92px;border-radius:12px;border:1.5px dashed var(--line-strong);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:11.5px;font-weight:600}
+  .upload-tile svg{width:20px;height:20px}
+  .thumb{position:relative;width:56px;height:56px;border-radius:10px;overflow:hidden;background:linear-gradient(140deg,#D7E3DE,#B9CCC5 55%,#9FB6AE);display:flex;align-items:flex-end;padding:4px}
+  .thumb em{font-style:normal;font-family:var(--font-num);font-size:8.5px;color:#fff;background:rgb(18 33 29 / .62);border-radius:3px;padding:0 3px}
+  .stars-inline{display:inline-flex;gap:2px;color:var(--amber)}
+  .stars-inline svg{width:15px;height:15px;fill:currentColor;stroke:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5 2 6H4c.5-1 2-2 2-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+  <symbol id="i-orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6v3H9zM8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-3.6 3.6-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15 10.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4.5h4l1.5 4-2.2 1.6a12 12 0 0 0 5.6 5.6L15.5 14l4 1.5v4a1.5 1.5 0 0 1-1.6 1.5C10 20.6 3.4 14 3 6.1A1.5 1.5 0 0 1 4.5 4.5Z"/></symbol>
+  <symbol id="i-escort" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.4-3.4 2.6-5.4 5.5-5.4s5.1 2 5.5 5.4"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.3.2 3.8 1.8 4 4.4"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V7M3 13h18v5M21 18v-4.5a2.5 2.5 0 0 0-2.5-2.5H11v4"/><circle cx="7.2" cy="10.4" r="1.7"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 15.5 5.6 10a2 2 0 0 1 1.9-1.4h9a2 2 0 0 1 1.9 1.4L20 15.5v3.5h-2.5V17h-11v2H4Z"/><circle cx="7.6" cy="14" r="1.1"/><circle cx="16.4" cy="14" r="1.1"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0Z"/><path d="M8 8.5c0-1.5 1-2 1-3.5M12 8.5c0-1.5 1-2 1-3.5M16 8.5c0-1.5 1-2 1-3.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v11H4Z"/><circle cx="12" cy="14" r="3.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5Z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4Z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+</svg>
+
+<div class="proto">
+  <header class="proto-top">
+    <svg class="route-bg" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-40 208 C 240 208 300 74 600 122 S 980 192 1240 62 S 1440 42 1500 32" fill="none" stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+      <circle cx="600" cy="122" r="5" fill="#E7A53C" fill-opacity=".55"/>
+      <circle cx="1240" cy="62" r="5" fill="#E7A53C" fill-opacity=".3"/>
+    </svg>
+    <div class="proto-top-in">
+      <div>
+        <div class="proto-kicker">守伴 GUARDCARE · 五端 UI 设计稿</div>
+        <h1 class="proto-title">委托人端 —— 把母亲交给谁，<br><em>这一次看得见。</em></h1>
+        <p class="proto-desc">给在外务工的子女用：选服务、签同意书、付款、看现场进度、确认交接单。屏幕另一头不是一句“放心”，是签到时间、记录照片和一张写清楚的交接单。</p>
+      </div>
+      <div class="proto-meta">
+        <span class="meta-plate"><b>customer-android</b></span>
+        <span class="meta-plate">Kotlin + Jetpack Compose</span>
+        <span class="meta-plate">390 × 824</span>
+        <span class="meta-plate">19 个页面 · 可点击</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="proto-body">
+    <aside class="proto-side">
+      <div class="side-card">
+        <div class="side-title">页面索引 · 点击直达</div>
+        <nav class="screen-list" aria-label="委托人端页面索引">
+          <button class="screen-btn" data-goto="login"><span>登录 · 守伴</span><span class="n">A1</span></button>
+          <button class="screen-btn" data-goto="register"><span>注册账号</span><span class="n">A1a</span></button>
+          <button class="screen-btn" data-goto="forgot"><span>找回密码</span><span class="n">A1b</span></button>
+          <button class="screen-btn" data-goto="home"><span>首页 · 值守中</span><span class="n">A2</span></button>
+          <button class="screen-btn" data-goto="orders"><span>我的订单</span><span class="n">A3</span></button>
+          <button class="screen-btn" data-goto="order-create"><span>预约与报价</span><span class="n">A4</span></button>
+          <button class="screen-btn" data-goto="consent"><span>告知与签署</span><span class="n">A5</span></button>
+          <button class="screen-btn" data-goto="pay"><span>确认支付</span><span class="n">A6</span></button>
+          <button class="screen-btn" data-goto="order"><span>订单详情 · 现场</span><span class="n">A7</span></button>
+          <button class="screen-btn" data-goto="handover"><span>服务交接单</span><span class="n">A8</span></button>
+          <button class="screen-btn" data-goto="review"><span>评价</span><span class="n">A9</span></button>
+          <button class="screen-btn" data-goto="done"><span>完成</span><span class="n">A10</span></button>
+          <button class="screen-btn" data-goto="profile"><span>我的</span><span class="n">A11</span></button>
+          <button class="screen-btn" data-goto="patient"><span>家人档案</span><span class="n">A12</span></button>
+          <button class="screen-btn" data-goto="notifications"><span>消息中心</span><span class="n">A13</span></button>
+          <button class="screen-btn" data-goto="contracts"><span>合同与同意书</span><span class="n">A14</span></button>
+          <button class="screen-btn" data-goto="invoice"><span>发票申请</span><span class="n">A15</span></button>
+          <button class="screen-btn" data-goto="after-sales"><span>售后与客服</span><span class="n">A16</span></button>
+          <button class="screen-btn" data-goto="order-history"><span>历史订单详情</span><span class="n">A17</span></button>
+        </nav>
+      </div>
+      <div class="side-card">
+        <div class="side-title">当前页面 · 设计说明</div>
+        <div class="note-box" id="note" aria-live="polite"></div>
+      </div>
+      <div class="side-card">
+        <div class="side-title">原型状态</div>
+        <div class="side-actions">
+          <button class="btn btn-ghost btn-sm" id="stateServing">订单：服务中</button>
+          <button class="btn btn-ghost btn-sm" id="stateConfirm">订单：待确认</button>
+        </div>
+        <p class="sub-sm mt-8">切到「待确认」后，首页值守条与订单详情会同步变为待确认状态。</p>
+      </div>
+      <div class="side-card">
+        <a class="btn btn-ghost btn-sm btn-block" href="../index.html">← 返回五端总览</a>
+      </div>
+    </aside>
+
+    <main class="proto-stage">
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="sysbar" id="sysbar">
+            <span class="num">09:42</span>
+            <span class="sys-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.2 5.8 8.8a3.2 3.2 0 0 1 4.4 0Z"/><path d="M3.6 6.6a6.3 6.3 0 0 1 8.8 0l-1.4 1.4a4.3 4.3 0 0 0-6 0Z"/><path d="M1.3 4.2a9.6 9.6 0 0 1 13.4 0l-1.4 1.4a7.6 7.6 0 0 0-10.6 0Z"/></svg>
+              <svg viewBox="0 0 24 12" fill="none"><rect x="1" y="1" width="19" height="10" rx="2.5" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="3" width="14" height="6" rx="1" fill="currentColor"/><rect x="21.4" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg>
+            </span>
+          </div>
+
+          <div class="app" id="app">
+
+            <!-- A1 登录 -->
+            <section class="view view-login" data-view="login" aria-label="登录">
+              <div class="login-top">
+                <div class="login-brand">
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+                  守伴 <span style="font-family:var(--font-num);font-size:11px;letter-spacing:.18em;color:#9FB8AF;font-weight:600">GUARDCARE</span>
+                </div>
+                <p class="login-slogan">你不在场，<span>我们替你在场。</span></p>
+                <ul class="login-points">
+                  <li><svg class="ico"><use href="#i-shield"/></svg>持证陪护员 · 每一单都有保险</li>
+                  <li><svg class="ico"><use href="#i-pin"/></svg>到院签到、记录照片、交接单，全程留痕</li>
+                  <li><svg class="ico"><use href="#i-doc"/></svg>做什么、不做什么，写进合同</li>
+                </ul>
+              </div>
+              <div class="login-sheet">
+                <h2>登录守伴</h2>
+                <p class="sub">手机号即账号；未注册的手机号将自动创建账号</p>
+                <div class="auth-tabs" role="tablist" aria-label="登录方式" style="margin-top:12px">
+                  <button type="button" role="tab" data-login-tab="code" aria-selected="true">验证码登录</button>
+                  <button type="button" role="tab" data-login-tab="pwd" aria-selected="false">密码登录</button>
+                </div>
+                <div class="login-form" id="loginCodeForm" style="margin-top:12px">
+                  <label class="input-affix">
+                    <span class="sub" style="font-weight:700;color:var(--ink)">+86</span>
+                    <input type="tel" inputmode="numeric" value="138 0013 6021" aria-label="手机号">
+                  </label>
+                  <label class="input-affix">
+                    <input type="text" id="loginCode" inputmode="numeric" maxlength="6" placeholder="6 位短信验证码" aria-label="验证码">
+                    <button type="button" class="code-btn" id="codeBtn">获取验证码</button>
+                  </label>
+                </div>
+                <div class="login-form" id="loginPwdForm" style="margin-top:12px" hidden>
+                  <label class="input-affix">
+                    <span class="sub" style="font-weight:700;color:var(--ink)">+86</span>
+                    <input type="tel" inputmode="numeric" value="138 0013 6021" aria-label="手机号">
+                  </label>
+                  <label class="input-affix">
+                    <input type="password" id="loginPwd" placeholder="请输入登录密码" autocomplete="current-password" aria-label="登录密码">
+                    <button type="button" class="eye-btn" id="loginPwdToggle">显示</button>
+                  </label>
+                </div>
+                <div class="login-form" style="margin-top:12px">
+                  <button type="button" class="check" id="agreeLogin" aria-pressed="true">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>我已阅读并同意《用户协议》《隐私政策》与《敏感个人信息处理规则》</span>
+                  </button>
+                  <button type="button" class="btn btn-primary btn-lg btn-block" id="loginSubmit" data-login>登录 / 注册</button>
+                  <div class="login-alt">或</div>
+                  <button type="button" class="btn btn-ghost btn-block" data-login>微信一键登录</button>
+                  <div class="row-between" style="padding:0 2px">
+                    <button type="button" class="link-btn" data-goto="register">没有账号？注册</button>
+                    <button type="button" class="link-btn" data-goto="forgot">忘记密码？</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- A1a 注册账号 -->
+            <section class="view" data-view="register" aria-label="注册账号">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="login"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>注册账号</h2>
+              </div>
+              <div class="app-scroll">
+                <h3 class="h-page" style="font-size:21px">第一次用守伴，<br>先把账号建好。</h3>
+                <p class="sub mt-6">手机号即账号；注册后在 App 与微信小程序可用同一手机号登录。</p>
+
+                <div class="field-block">
+                  <label class="field-label" for="regPhone">手机号</label>
+                  <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input id="regPhone" type="tel" inputmode="numeric" value="138 0013 6021" aria-label="手机号" autocomplete="tel"></label>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="regCode">短信验证码</label>
+                  <label class="input-affix"><input id="regCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="短信验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="regSend">获取验证码</button></label>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="regPwd">设置登录密码</label>
+                  <label class="input-affix"><input id="regPwd" type="password" placeholder="8–20 位，含字母与数字" aria-label="设置登录密码" autocomplete="new-password"><button type="button" class="eye-btn" data-eye="regPwd">显示</button></label>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="regPwd2">确认登录密码</label>
+                  <label class="input-affix"><input id="regPwd2" type="password" placeholder="再次输入密码" aria-label="确认登录密码" autocomplete="new-password"></label>
+                </div>
+                <div class="field-block">
+                  <button type="button" class="check" id="agreeReg" aria-pressed="false">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span>我已阅读并同意《用户协议》《隐私政策》与《敏感个人信息处理规则》</span>
+                  </button>
+                </div>
+                <div class="alert teal mt-12">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>注册只创建账号。给家人下单前，仍需单独签署风险告知、敏感信息单独同意与服务合同。</div>
+                </div>
+                <p class="sub-sm mt-10">密码用于「密码登录」；也可以不设密码，直接用短信验证码或微信登录。</p>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="regSubmit">注册并登录</button>
+              </div>
+            </section>
+
+            <!-- A1b 找回密码 -->
+            <section class="view" data-view="forgot" aria-label="找回密码">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="login"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>找回密码</h2>
+              </div>
+              <div class="app-scroll">
+                <p class="sub">通过注册手机号验证身份后重置登录密码；重置后原登录状态会失效。</p>
+                <div class="auth-steps" id="cfpSteps" style="margin-top:14px">
+                  <span class="on" data-step="1">验证手机号</span>
+                  <span data-step="2">设置新密码</span>
+                  <span data-step="3">完成</span>
+                </div>
+
+                <div id="cfp1">
+                  <div class="field-block">
+                    <label class="field-label" for="cfpPhone">注册手机号</label>
+                    <label class="input-affix"><span class="sub" style="font-weight:700;color:var(--ink)">+86</span><input id="cfpPhone" type="tel" inputmode="numeric" value="138 0013 6021" aria-label="注册手机号" autocomplete="tel"></label>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="cfpCode">短信验证码</label>
+                    <label class="input-affix"><input id="cfpCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="短信验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="cfpSend">获取验证码</button></label>
+                  </div>
+                  <div class="alert teal mt-12">
+                    <svg class="ico"><use href="#i-info"/></svg>
+                    <div>验证码发送至注册手机号，10 分钟内有效。收不到？检查短信拦截，或用微信登录后在「我的 → 联系客服」处理。</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-lg btn-block mt-14" id="cfpNext1">下一步 · 设置新密码</button>
+                </div>
+
+                <div id="cfp2" hidden>
+                  <div class="field-block">
+                    <label class="field-label" for="cfpPwd1">新密码</label>
+                    <label class="input-affix"><input id="cfpPwd1" type="password" placeholder="8–20 位，含字母与数字" aria-label="新密码" autocomplete="new-password"><button type="button" class="eye-btn" data-eye="cfpPwd1">显示</button></label>
+                    <div class="strength" id="cfpStrength"><i></i><i></i><i></i></div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="cfpPwd2">确认新密码</label>
+                    <label class="input-affix"><input id="cfpPwd2" type="password" placeholder="再次输入新密码" aria-label="确认新密码" autocomplete="new-password"></label>
+                  </div>
+                  <p class="sub-sm mt-10">新密码不能与最近 3 次使用过的密码相同；重置后请用新密码或验证码重新登录。</p>
+                  <button type="button" class="btn btn-primary btn-lg btn-block mt-14" id="cfpReset">重置密码</button>
+                </div>
+
+                <div id="cfpDone" hidden>
+                  <div class="done-wrap" style="min-height:400px">
+                    <div class="done-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                    <h2>密码已重置</h2>
+                    <p>请用新密码重新登录；也可以继续使用短信验证码或微信登录。</p>
+                    <button type="button" class="btn btn-primary mt-20" data-goto="login">去登录</button>
+                  </div>
+                </div>
+                <p class="sub-sm mt-14">手机号已停用？请联系守伴客服 <b class="num" style="color:var(--ink)">400-000-0000</b>，核实身份后协助更换绑定手机号。</p>
+              </div>
+            </section>
+
+            <!-- A2 首页 -->
+            <section class="view" data-view="home" aria-label="首页">
+              <div class="app-scroll">
+                <div class="home-head">
+                  <button type="button" class="loc" data-toast="当前已开通：青禾县（演示）">
+                    <svg class="ico"><use href="#i-pin"/></svg>青禾县 · 青禾县人民医院
+                  </button>
+                  <button type="button" class="iconbtn" aria-label="消息中心" data-goto="notifications" style="position:relative"><svg class="ico"><use href="#i-bell"/></svg><span style="position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--amber);border:1.5px solid var(--surface)"></span></button>
+                </div>
+                <div class="home-greet">
+                  <h2 class="h-page">下午好，晓燕</h2>
+                  <p class="sub" id="homeSub">母亲今天的陪诊，春梅已经到院了。</p>
+                </div>
+
+                <!-- 值守条：随订单状态切换 -->
+                <div class="duty" id="dutyHome">
+                  <div class="duty-top">
+                    <span class="duty-live only-serving">值守中 · 陪诊进行中</span>
+                    <span class="duty-live only-confirm" hidden>服务已完成 · 待你确认</span>
+                    <span style="margin-left:auto;font-family:var(--font-num);letter-spacing:.06em;color:#8FAAA1">GC2612250142</span>
+                  </div>
+                  <div class="duty-main">
+                    <h3 class="only-serving">门诊楼 3F · 陪同候检</h3>
+                    <h3 class="only-confirm" hidden>交接单已提交，等你确认</h3>
+                    <span class="duty-time num">09:42</span>
+                  </div>
+                  <div class="duty-meta">
+                    <span>李桂兰 <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
+                  </div>
+                  <div class="duty-foot">
+                    <span class="only-serving">09:12 已到院签到 · 距离 42m</span>
+                    <span class="only-confirm" hidden>请核对交接单，24 小时内未确认将自动确认</span>
+                    <button type="button" data-goto="order">查看进度 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="sec-head"><h3>需要什么帮助</h3><span>价格以报价为准</span></div>
+                <div class="svc-grid">
+                  <button type="button" class="svc" data-service="escort_half" data-goto="order-create">
+                    <span class="svc-ico"><svg class="ico"><use href="#i-escort"/></svg></span>
+                    <b>陪同就医</b>
+                    <small>取号、陪同检查、取药取报告、记录医嘱</small>
+                    <span class="svc-price">¥128 起 / 半天</span>
+                  </button>
+                  <button type="button" class="svc" data-service="inpatient_day" data-goto="order-create">
+                    <span class="svc-ico"><svg class="ico"><use href="#i-bed"/></svg></span>
+                    <b>住院陪护</b>
+                    <small>床边生活照护、夜间陪护、交接记录</small>
+                    <span class="svc-price">¥180 起 / 天</span>
+                  </button>
+                  <button type="button" class="svc" data-service="transport" data-goto="order-create">
+                    <span class="svc-ico"><svg class="ico"><use href="#i-car"/></svg></span>
+                    <b>合规接送</b>
+                    <small>代叫合规网约车 / 出租 / 包车，上下车交接</small>
+                    <span class="svc-price">调度费 ¥12 · 车费实报</span>
+                  </button>
+                  <button type="button" class="svc" data-service="meal" data-goto="order-create">
+                    <span class="svc-ico"><svg class="ico"><use href="#i-bowl"/></svg></span>
+                    <b>餐点代办</b>
+                    <small>代订医院食堂 / 合作餐馆，忌口备注</small>
+                    <span class="svc-price">代订费 ¥6 / 单</span>
+                  </button>
+                </div>
+
+                <div class="sec-head"><h3>为什么敢交给守伴</h3><span>写进合同里的边界</span></div>
+                <ul class="trust">
+                  <li><svg class="ico"><use href="#i-shield"/></svg><div><b>人先过审，再派单</b>健康证、培训考核、护理员证、保险，有一项过期就自动停派。</div></li>
+                  <li><svg class="ico"><use href="#i-pin"/></svg><div><b>到院 500 米内才能签到</b>服务记录带时间水印；定位只在服务窗口开启。</div></li>
+                  <li><svg class="ico"><use href="#i-doc"/></svg><div><b>只做流程协助与生活照护</b>不判读检查结果、不建议用药、不替家属签字。</div></li>
+                </ul>
+
+                <div class="sec-head"><h3>家人档案</h3><button type="button" class="link-btn" data-goto="patient">管理 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button></div>
+                <div class="card card-tight">
+                  <div class="patient-row">
+                    <span class="avatar">兰</span>
+                    <div class="grow">
+                      <div style="font-size:14px;font-weight:800">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></div>
+                      <div class="sub">默认医院：青禾县人民医院 · 备注：耳背，请说方言</div>
+                    </div>
+                    <span class="tag teal">已授权</span>
+                  </div>
+                </div>
+                <div style="height:8px"></div>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="home" aria-current="page"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="tab-btn" data-goto="orders"><svg class="ico"><use href="#i-orders"/></svg>订单</button>
+                <button type="button" class="tab-btn" data-goto="profile"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- A3 我的订单 -->
+            <section class="view" data-view="orders" aria-label="我的订单">
+              <div class="appbar"><h2 style="font-size:22px">我的订单</h2></div>
+              <div class="app-scroll">
+                <div class="seg" role="tablist" aria-label="订单筛选" id="orderSeg">
+                  <button type="button" role="tab" aria-selected="true" data-filter="all">全部</button>
+                  <button type="button" role="tab" aria-selected="false" data-filter="active">进行中</button>
+                  <button type="button" role="tab" aria-selected="false" data-filter="done">已完成</button>
+                </div>
+                <button type="button" class="order-card" data-kind="active" data-goto="order">
+                  <div class="row-between"><span class="no">GC2612250142</span><span class="tag amber live">陪诊进行中</span></div>
+                  <h4>半天陪诊 · 李桂兰</h4>
+                  <p class="meta">今天 08:30–12:00 · 青禾县人民医院 · 陪护员 周春梅</p>
+                  <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥128.00</span></span><span class="link-btn">查看进度 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></span></div>
+                </button>
+                <button type="button" class="order-card" data-kind="done" data-goto="order-history">
+                  <div class="row-between"><span class="no">GC2612170038</span><span class="tag teal">已完成</span></div>
+                  <h4>住院陪护（白班）· 李桂兰</h4>
+                  <p class="meta">12-17 08:00–18:00 · 青禾县中医院 · 陪护员 王建国</p>
+                  <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥180.00</span></span><span class="link-btn">查看</span></div>
+                </button>
+                <button type="button" class="order-card" data-kind="done" data-goto="order-history">
+                  <div class="row-between"><span class="no">GC2612030015</span><span class="tag teal">已完成</span></div>
+                  <h4>半天陪诊 · 李桂兰</h4>
+                  <p class="meta">12-03 08:30–12:00 · 青禾县人民医院 · 陪护员 周春梅</p>
+                  <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥128.00</span></span><span class="link-btn">已评价 · 5 星</span></div>
+                </button>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="home"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="tab-btn" data-goto="orders" aria-current="page"><svg class="ico"><use href="#i-orders"/></svg>订单</button>
+                <button type="button" class="tab-btn" data-goto="profile"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- A4 预约与报价 -->
+            <section class="view" data-view="order-create" aria-label="预约与报价">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="home"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>预约服务</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="field-block" style="margin-top:2px">
+                  <div class="field-label"><span>选服务</span><span style="color:var(--faint);font-weight:500">青禾县 · 价目表 v2026.12</span></div>
+                  <div class="stack gap-8" id="skuList">
+                    <button type="button" class="option selected" data-sku="escort_half" aria-pressed="true">
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span class="grow"><span class="opt-title">半天陪诊</span><span class="opt-desc" style="display:block">4 小时内 · 取号、陪同检查、取药取报告、记录医嘱</span></span>
+                      <span class="opt-price">¥128.00</span>
+                    </button>
+                    <button type="button" class="option" data-sku="escort_full" aria-pressed="false">
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span class="grow"><span class="opt-title">全天陪诊</span><span class="opt-desc" style="display:block">8 小时内 · 含出入院代办、全天检查陪同</span></span>
+                      <span class="opt-price">¥218.00</span>
+                    </button>
+                    <button type="button" class="option" data-sku="inpatient_day" aria-pressed="false">
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span class="grow"><span class="opt-title">住院陪护 · 白班</span><span class="opt-desc" style="display:block">08:00–18:00 · 床边生活照护、翻身擦洗、喂食如厕、交接记录</span></span>
+                      <span class="opt-price">¥180.00</span>
+                    </button>
+                    <button type="button" class="option" data-sku="transport" aria-pressed="false">
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span class="grow"><span class="opt-title">合规接送代办</span><span class="opt-desc" style="display:block">代叫合规网约车 / 出租 / 包车 · 行程同步、上下车交接</span></span>
+                      <span class="opt-price">¥12.00 起</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>给谁下单</span><button type="button" class="link-btn" data-goto="patient">家人档案</button></div>
+                  <button type="button" class="option selected" aria-pressed="true" id="patientOpt">
+                    <span class="avatar sm">兰</span>
+                    <span class="grow"><span class="opt-title">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></span><span class="opt-desc" style="display:block">耳背，请说方言 · 已签署代办授权</span></span>
+                    <span class="radio-dot" style="margin-top:9px" aria-hidden="true"></span>
+                  </button>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>去哪家医院</span><span style="color:var(--faint);font-weight:500">仅展示已签准入协议的医院</span></div>
+                  <div class="chips-wrap" data-chipgroup="hospital">
+                    <button type="button" class="chip" aria-pressed="true">青禾县人民医院</button>
+                    <button type="button" class="chip" aria-pressed="false">青禾县中医院</button>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>服务日期</span></div>
+                  <div class="chips-wrap" data-chipgroup="date">
+                    <button type="button" class="chip" aria-pressed="true">今天 12-25</button>
+                    <button type="button" class="chip" aria-pressed="false">明天 12-26</button>
+                    <button type="button" class="chip" aria-pressed="false">周日 12-27</button>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label"><span>时间段</span></div>
+                  <div class="chips-wrap" data-chipgroup="slot">
+                    <button type="button" class="chip" aria-pressed="true">上午 08:30–12:00</button>
+                    <button type="button" class="chip" aria-pressed="false">下午 14:00–17:30</button>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <label class="field-label" for="remark">给陪护员的交代（选填）</label>
+                  <textarea class="textarea" id="remark" placeholder="例如：老人耳背，请说方言；采血后要按压 5 分钟">老人耳背，请说方言。</textarea>
+                </div>
+
+                <div class="field-block">
+                  <div class="bound-card" id="boundBox">
+                    <b>半天陪诊包含：</b>取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报。<br>
+                    <span class="no-line"><b>不包含：</b>判读检查结果、医疗建议、调整用药、替代家属签字。</span>
+                  </div>
+                </div>
+
+                <div class="field-block">
+                  <div class="bound-card" style="background:var(--surface);border-style:solid;display:flex;justify-content:space-between">
+                    <span>合计（1 次）</span><b class="num" id="skuTotal" style="font-size:15px">¥128.00</b>
+                  </div>
+                </div>
+              </div>
+              <div class="actionbar">
+                <div class="grow">
+                  <div class="price-label">报价合计 · 含平台服务</div>
+                  <div class="price" id="barTotal"><small>¥</small>128.00</div>
+                </div>
+                <button type="button" class="btn btn-primary" style="min-width:168px" data-goto="consent">下一步 · 确认告知</button>
+              </div>
+            </section>
+
+            <!-- A5 告知与签署 -->
+            <section class="view" data-view="consent" aria-label="告知与签署">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="order-create"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>告知与签署</h2>
+              </div>
+              <div class="app-scroll">
+                <h3 class="h-page" style="font-size:20px">签之前，<br>把边界说清楚。</h3>
+                <p class="sub mt-6">版本 <span class="num">v2026-12</span> · 每次签署留存版本与时间，订单里随时可查。</p>
+
+                <div class="card mt-14">
+                  <button type="button" class="check" data-consent aria-pressed="false">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span><b>风险告知与应急预案</b>（v2026-12）<br>老人跌倒、病情变化、物品遗失等情况的处置流程与联系人。</span>
+                  </button>
+                  <div class="doc-item" style="padding-top:10px;border-top:1px dashed var(--line);margin-top:10px;border-bottom:0;padding-bottom:0">
+                    <button type="button" class="link-btn" data-doc="risk">查看《风险告知书》摘录 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="card mt-10">
+                  <button type="button" class="check" data-consent aria-pressed="false">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span><b>隐私政策与敏感个人信息单独同意</b>（v2026-12）<br>健康信息、行踪轨迹属敏感个人信息，仅用于本次服务，单独同意。</span>
+                  </button>
+                  <div class="doc-item" style="padding-top:10px;border-top:1px dashed var(--line);margin-top:10px;border-bottom:0;padding-bottom:0">
+                    <button type="button" class="link-btn" data-doc="privacy">查看敏感信息处理规则 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="card mt-10">
+                  <button type="button" class="check" data-consent aria-pressed="false">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span><b>服务合同</b>（v2026-12）<br>半天陪诊 · 李桂兰 · 12-25 上午 · ¥128.00，含取消与退款规则。</span>
+                  </button>
+                  <div class="doc-item" style="padding-top:10px;border-top:1px dashed var(--line);margin-top:10px;border-bottom:0;padding-bottom:0">
+                    <button type="button" class="link-btn" data-doc="contract">查看合同要点 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="card mt-10">
+                  <div class="row-between"><span class="card-title">代办授权与签名</span><span class="tag plain">陈晓燕 · 女儿</span></div>
+                  <div class="sign-box">
+                    <div><div class="sub-sm">签署人</div><div class="sign-name">陈晓燕</div></div>
+                    <span class="sub-sm" style="text-align:right">2026-12-25 08:56<br>已短信存证</span>
+                  </div>
+                </div>
+                <p class="sub-sm mt-10">陪诊员只做流程协助、生活照护与记录，不判读检查结果、不建议用药、不替代家属签字。</p>
+              </div>
+              <div class="actionbar">
+                <div class="grow">
+                  <div class="price-label" id="consentHint">还需勾选 3 项</div>
+                  <div class="price" style="font-size:19px"><small>¥</small>128.00</div>
+                </div>
+                <button type="button" class="btn btn-primary" id="consentNext" style="min-width:168px" disabled data-goto="pay">同意并去支付</button>
+              </div>
+            </section>
+
+            <!-- A6 确认支付 -->
+            <section class="view" data-view="pay" aria-label="确认支付">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="consent"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>确认支付</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="pay-amt">
+                  <div class="sub">半天陪诊 · 李桂兰 · 12-25 上午</div>
+                  <div class="big"><small>¥</small>128.00</div>
+                  <div class="sub">订单将在支付后进入派单</div>
+                </div>
+                <div class="pay-list">
+                  <li>
+                    <span class="row"><span class="wechat-dot"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.3 4.5c-3.5 0-6.3 2.3-6.3 5.2 0 1.7 1 3.2 2.5 4.2l-.6 1.9 2.2-1.1c.7.2 1.4.3 2.2.3h.6a5.6 5.6 0 0 1-.2-1.5c0-3 2.9-5.4 6.5-5.4h.6c-.6-2.1-3.2-3.6-6.5-3.6Zm-2.1 2.7a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Zm4.3 0a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z"/><path d="M21 13.3c0-2.4-2.3-4.3-5.2-4.3s-5.2 1.9-5.2 4.3 2.3 4.3 5.2 4.3c.6 0 1.2-.1 1.8-.3l1.8.9-.5-1.6c1.3-.8 2.1-2 2.1-3.3Zm-6.9-1.3a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Zm3.4 0a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Z"/></svg></span><span><b>微信支付</b><br><span class="sub-sm">推荐 · 支付结果 10 秒内同步</span></span></span>
+                    <span class="radio-dot" style="margin-top:0" aria-hidden="true"></span>
+                  </li>
+                  <li><span class="k">服务明细</span><span class="v num">¥128.00</span></li>
+                  <li><span class="k">平台服务费</span><span class="v">已包含</span></li>
+                  <li><span class="k">收款方</span><span class="v">青禾县守伴陪护服务有限公司</span></li>
+                </div>
+                <div class="alert teal mt-14">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>陪诊为全额预付，平台自营收款并开具发票；款项不进入个人账户，也不设可提现余额。</div>
+                </div>
+                <div class="card mt-12">
+                  <div class="card-title">取消与退款</div>
+                  <p class="sub mt-6">服务开始前按合同约定试算退款，退款只走退款单原路退回；若运营在 15 分钟内仍未成功派单，可选择改派或全额退款。</p>
+                </div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="payBtn">确认支付 ¥128.00</button>
+              </div>
+            </section>
+
+            <!-- A7 订单详情 -->
+            <section class="view" data-view="order" aria-label="订单详情">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="orders"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>订单详情</h2>
+                <span class="spacer"></span>
+                <span class="no num" style="font-size:11.5px;color:var(--muted)">GC2612250142</span>
+              </div>
+              <div class="app-scroll">
+                <div class="duty" id="dutyOrder">
+                  <div class="duty-top">
+                    <span class="duty-live only-serving">值守中 · 陪诊进行中</span>
+                    <span class="duty-live only-confirm" hidden>服务已完成 · 待你确认</span>
+                    <span style="margin-left:auto;font-family:var(--font-num);letter-spacing:.06em;color:#8FAAA1">12-25 上午</span>
+                  </div>
+                  <div class="duty-main">
+                    <h3 class="only-serving">门诊楼 3F · 陪同候检</h3>
+                    <h3 class="only-confirm" hidden>交接单已提交，请确认</h3>
+                    <span class="duty-time num" id="dutyClock">09:42</span>
+                  </div>
+                  <div class="duty-meta">
+                    <span>李桂兰 <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
+                  </div>
+                  <div class="duty-foot">
+                    <span id="dutyFoot">09:12 已到院签到 · 距离 42m（围栏 500m）</span>
+                    <button type="button" data-sheet="photos">记录照片</button>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="steps" aria-label="订单进度">
+                    <div class="step done"><i></i><span>已支付</span></div>
+                    <div class="step done"><i></i><span>已派单</span></div>
+                    <div class="step done"><i></i><span>已接单</span></div>
+                    <div class="step done"><i></i><span>已签到</span></div>
+                    <div class="step now only-serving"><i></i><span>服务中</span></div>
+                    <div class="step todo only-serving"><i></i><span>待确认</span></div>
+                    <div class="step now only-confirm" hidden><i></i><span>待确认</span></div>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="patient-row">
+                    <span class="avatar">周</span>
+                    <div class="grow">
+                      <div style="font-size:14.5px;font-weight:800">周春梅 <span style="font-weight:600;color:var(--muted);font-size:12px">陪诊员 · 护理员</span></div>
+                      <div class="sub">服务 128 单 · 评分 4.9 · 青禾县本地</div>
+                    </div>
+                    <button type="button" class="iconbtn" aria-label="联系陪护员" data-toast="演示：正在拨打 周春梅 138****2046"><svg class="ico"><use href="#i-phone"/></svg></button>
+                  </div>
+                  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>健康证已核验</span>
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>培训通过</span>
+                    <span class="tag outline no-dot">护理员证有效</span>
+                    <span class="tag outline no-dot">本单已投保</span>
+                  </div>
+                </div>
+
+                <div class="alert mt-12 only-confirm" hidden id="confirmAlert">
+                  <svg class="ico"><use href="#i-clock"/></svg>
+                  <div>陪护员已提交交接单。请核对服务记录，24 小时内未确认将自动确认。</div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="card-title">交接记录</div>
+                  <div class="tl mt-12">
+                    <div class="tl-item done"><span class="tl-time">09:12</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">到院签到</div><div class="tl-desc">距离服务地点 42m，围栏 500m 内；定位仅在本单服务窗口开启。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">09:18</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">取号完成</div><div class="tl-desc">内科门诊 A031 · 前面 6 位候诊。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">09:26</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">陪同候诊</div><div class="tl-desc">陪护员已向家属汇报，老人状态平稳。</div></div></div>
+                    <div class="tl-item now only-serving"><span class="tl-time">09:42</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">陪同至检验科采血</div><div class="tl-desc">采血后按压 5 分钟；2 张记录照片已上传。</div></div></div>
+                    <div class="tl-item done only-confirm" hidden><span class="tl-time">12:10</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">服务结束 · 已提交交接单</div><div class="tl-desc">取药 3 盒、报告 2 份已交家属；医嘱记录已拍照上传。</div></div></div>
+                  </div>
+                  <button type="button" class="link-btn mt-10" data-sheet="photos">查看服务记录（2 张照片）<svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">订单信息</div>
+                  <dl class="mt-6">
+                    <div class="kv"><dt>服务</dt><dd>半天陪诊（08:30–12:00）</dd></div>
+                    <div class="kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
+                    <div class="kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼</dd></div>
+                    <div class="kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
+                    <div class="kv"><dt>实付</dt><dd class="num">¥128.00 · 微信支付</dd></div>
+                  </dl>
+                </div>
+                <p class="sub-sm mt-10">陪诊员只做流程协助与记录，不判读检查结果、不建议用药、不替代家属签字。遇到异常，陪护员会先联系护士，再同步给你与运营。</p>
+                <div class="row-between mt-10" style="padding:0 2px">
+                  <span class="sub-sm">对服务有疑问？</span>
+                  <button type="button" class="link-btn" data-goto="after-sales">申请售后 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-chat"/></svg>客服</button>
+                <button type="button" class="btn btn-primary grow" data-goto="handover">查看交接单</button>
+              </div>
+            </section>
+
+            <!-- A8 交接单 -->
+            <section class="view" data-view="handover" aria-label="服务交接单">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="order"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>服务交接单</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="row-between" style="padding:0 2px 10px">
+                  <span class="sub">陪护员已提交 · 请核对后确认</span>
+                  <span class="tag teal no-dot">留存 5 年</span>
+                </div>
+                <article class="paper">
+                  <div class="paper-head">
+                    <div><h3>守伴 · 服务交接单</h3><div class="no">GC2612250142 / 2026-12-25</div></div>
+                    <span class="tag amber">待家属确认</span>
+                  </div>
+                  <div class="paper-sec">
+                    <h4>服务信息</h4>
+                    <div class="kv" style="padding:4px 0;border:0"><dt>患者</dt><dd>李桂兰（68 岁）</dd></div>
+                    <div class="kv" style="padding:4px 0"><dt>陪护员</dt><dd>周春梅 · 陪诊员 / 护理员</dd></div>
+                    <div class="kv" style="padding:4px 0"><dt>到院 / 结束</dt><dd class="num">09:12 — 12:10（2 小时 58 分）</dd></div>
+                  </div>
+                  <div class="paper-sec">
+                    <h4>完成事项</h4>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>取号</b><span>09:18</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>陪同候诊</b><span>09:26</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>检验科采血陪同</b><span>09:42</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>取报告 2 份，已交家属</b><span>11:20</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>取药 3 盒，用药说明已拍照</b><span>11:48</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>记录医嘱并上传</b><span>11:55</span></div>
+                    <div class="task"><i><svg class="ico"><use href="#i-check"/></svg></i><b>电话向家属汇报</b><span>12:08</span></div>
+                  </div>
+                  <div class="paper-sec">
+                    <h4>服务记录</h4>
+                    <div class="photo-row">
+                      <div class="photo"><em>09:42 检验科</em></div>
+                      <div class="photo alt"><em>11:48 取药窗</em></div>
+                      <div class="photo"><em>11:55 医嘱单</em></div>
+                    </div>
+                  </div>
+                  <div class="paper-sec">
+                    <h4>陪护员备注</h4>
+                    <p class="paper-note">阿姨耳背，已用方言沟通。采血后按压 5 分钟，无不适。下周三取病理报告，已提醒家属，并写入下次预约备注。</p>
+                  </div>
+                  <div class="paper-sign">
+                    <div><div>陪护员签字</div><div class="name">周春梅</div></div>
+                    <div style="text-align:right">2026-12-25 12:10<br>青禾县人民医院 · 门诊楼</div>
+                  </div>
+                </article>
+
+                <div class="alert teal mt-12">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <div>确认后订单完成，陪护员应得费用进入待结算（T+7 后可结算）。有异议请先联系客服，平台将暂缓结算并核实。</div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="已记录异议，客服会在 10 分钟内联系你，结算已暂缓">有异议</button>
+                <button type="button" class="btn btn-primary grow" data-goto="review">确认完成</button>
+              </div>
+            </section>
+
+            <!-- A9 评价 -->
+            <section class="view" data-view="review" aria-label="评价">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="handover"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>评价这次服务</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="card mt-6" style="text-align:center;padding:18px 16px">
+                  <span class="avatar" style="margin:0 auto 8px">周</span>
+                  <div style="font-weight:800;font-size:15px">周春梅 · 半天陪诊</div>
+                  <div class="sub">12-25 08:30–12:00 · 青禾县人民医院</div>
+                </div>
+                <div class="mt-16">
+                  <div class="stars" id="stars" role="radiogroup" aria-label="评分">
+                    <button type="button" class="star-btn on" data-star="1" aria-label="1 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                    <button type="button" class="star-btn on" data-star="2" aria-label="2 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                    <button type="button" class="star-btn on" data-star="3" aria-label="3 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                    <button type="button" class="star-btn on" data-star="4" aria-label="4 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                    <button type="button" class="star-btn on" data-star="5" aria-label="5 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></button>
+                  </div>
+                  <div class="rate-label" id="rateLabel">很放心，下次还找春梅</div>
+                </div>
+                <div class="eval-tags" id="evalTags">
+                  <button type="button" class="chip" aria-pressed="true">准时到院</button>
+                  <button type="button" class="chip" aria-pressed="true">耐心细致</button>
+                  <button type="button" class="chip" aria-pressed="false">沟通及时</button>
+                  <button type="button" class="chip" aria-pressed="true">记录清楚</button>
+                  <button type="button" class="chip" aria-pressed="false">熟悉医院</button>
+                </div>
+                <label class="field mt-16" for="reviewText">
+                  <span class="field-label">说两句（选填）</span>
+                  <textarea class="textarea" id="reviewText" placeholder="你的评价会帮到下一位在外地的子女">妈妈耳背，春梅一直用方言跟她讲；每做完一项都发消息告诉我。</textarea>
+                </label>
+                <p class="sub-sm mt-10">评价将展示给其他家属，陪护员看不到你的手机号。</p>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" data-goto="done">提交评价</button>
+              </div>
+            </section>
+
+            <!-- A10 完成 -->
+            <section class="view" data-view="done" aria-label="完成">
+              <div class="done-wrap">
+                <div class="done-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                <h2>这一单，妥了。</h2>
+                <p>已完成确认，评价也已提交。<br>陪护员的应得费用将在 T+7 后进入周结算。</p>
+                <div class="row mt-20" style="gap:10px">
+                  <button type="button" class="btn btn-ghost" data-goto="handover">查看交接单</button>
+                  <button type="button" class="btn btn-primary" data-goto="home">返回首页</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- A11 我的 -->
+            <section class="view" data-view="profile" aria-label="我的">
+              <div class="app-scroll" style="padding-top:4px">
+                <div class="me-card">
+                  <span class="avatar amber" style="width:48px;height:48px;font-size:17px">燕</span>
+                  <div class="grow">
+                    <h3>陈晓燕</h3>
+                    <div class="sub">女儿 · 在杭州工作 · <span class="num">138****6021</span></div>
+                  </div>
+                  <svg class="ico" style="color:#9FB8AF"><use href="#i-chev-r"/></svg>
+                </div>
+
+                <div class="sec-head"><h3>家人档案</h3><button type="button" class="link-btn" data-goto="patient">管理</button></div>
+                <div class="card card-tight">
+                  <div class="patient-row">
+                    <span class="avatar">兰</span>
+                    <div class="grow">
+                      <div style="font-size:14px;font-weight:800">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></div>
+                      <div class="sub">证件号 <span class="num">330825********2418</span></div>
+                    </div>
+                    <span class="tag teal">默认</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-block mt-10" data-toast="演示：新增家人档案需填写关系、授权书与紧急联系人"><svg class="ico"><use href="#i-plus"/></svg>添加家人</button>
+
+                <div class="menu">
+                  <button type="button" data-goto="orders"><svg class="ico"><use href="#i-orders"/></svg>我的订单<span class="val">3 单</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-goto="contracts"><svg class="ico"><use href="#i-doc"/></svg>合同与同意书<span class="val">v2026-12</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-goto="invoice"><svg class="ico"><use href="#i-doc"/></svg>发票与报销<span class="val">1 单可开</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-goto="after-sales"><svg class="ico"><use href="#i-chat"/></svg>售后与投诉<svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-phone"/></svg>联系客服<span class="val">400-000-0000</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" class="danger" data-goto="login"><svg class="ico"><use href="#i-x"/></svg>退出登录</button>
+                </div>
+                <p class="sub-sm mt-14" style="text-align:center">守伴 GuardCare · 你不在场，我们替你在场。</p>
+              </div>
+              <nav class="tabbar" aria-label="底部导航">
+                <button type="button" class="tab-btn" data-goto="home"><svg class="ico"><use href="#i-home"/></svg>首页</button>
+                <button type="button" class="tab-btn" data-goto="orders"><svg class="ico"><use href="#i-orders"/></svg>订单</button>
+                <button type="button" class="tab-btn" data-goto="profile" aria-current="page"><svg class="ico"><use href="#i-user"/></svg>我的</button>
+              </nav>
+            </section>
+
+            <!-- A12 家人档案 -->
+            <section class="view" data-view="patient" aria-label="家人档案">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="profile"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>家人档案</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="card">
+                  <div class="row-between">
+                    <div class="patient-row" style="gap:10px">
+                      <span class="avatar">兰</span>
+                      <div><div style="font-size:15px;font-weight:800">李桂兰</div><div class="sub">母亲 · 默认就诊人</div></div>
+                    </div>
+                    <span class="tag teal">已授权</span>
+                  </div>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="pName">姓名</label>
+                  <input class="input" id="pName" value="李桂兰">
+                </div>
+                <div class="chips-wrap mt-12">
+                  <span class="tag plain no-dot">女</span>
+                  <span class="tag plain no-dot">1958 年出生 · 68 岁</span>
+                  <span class="tag plain no-dot">青禾县</span>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="pRel">与你的关系</label>
+                  <input class="input" id="pRel" value="母亲">
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="pNote">给陪护员的备注</label>
+                  <textarea class="textarea" id="pNote">耳背，请说方言。</textarea>
+                </div>
+                <div class="field-block">
+                  <div class="bound-card">
+                    <b>敏感信息已加密保存</b><br>病历摘要、过敏史、身份证号单独加密，仅本次服务授权范围内的陪护员与值班调度在服务期间可查看，查看会留痕。
+                  </div>
+                </div>
+                <div class="field-block">
+                  <div class="bound-card">
+                    <b>当前授权范围：</b>下单、取号、陪同检查、取药、取报告（有效期至 2027-06-30）。<br>
+                    <button type="button" class="link-btn mt-6" data-goto="consent">查看授权与同意书 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                </div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" data-toast="已保存 · 修改敏感字段需重新授权">保存档案</button>
+              </div>
+            </section>
+
+
+            <!-- A13 消息中心 -->
+            <section class="view" data-view="notifications" aria-label="消息中心">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="home"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>消息中心</h2><span class="spacer"></span>
+                <button type="button" class="link-btn" id="readAllNotif">全部已读</button>
+              </div>
+              <div class="app-scroll">
+                <div class="card" style="padding:0;overflow:hidden" id="notifList">
+                  <button type="button" class="notif" data-goto="order">
+                    <span class="nic amber"><svg class="ico"><use href="#i-pin"/></svg></span>
+                    <span class="grow"><b>周春梅已到院签到，服务开始</b><span class="sub-sm">09:12 签到，距服务地点 42m；状态同步给你的同时已通知运营。</span></span>
+                    <span class="t">09:12</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="notif" data-goto="order">
+                    <span class="nic"><svg class="ico"><use href="#i-camera"/></svg></span>
+                    <span class="grow"><b>服务记录更新：检验科采血陪同</b><span class="sub-sm">新增 2 张带时间水印的照片，点开查看记录。</span></span>
+                    <span class="t">09:42</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="notif" data-goto="order">
+                    <span class="nic amber"><svg class="ico"><use href="#i-shield"/></svg></span>
+                    <span class="grow"><b>支付成功，订单已进入派单</b><span class="sub-sm">¥128.00 已由平台收款，本单保险同步生效。</span></span>
+                    <span class="t">08:56</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="notif" data-goto="contracts">
+                    <span class="nic"><svg class="ico"><use href="#i-doc"/></svg></span>
+                    <span class="grow"><b>合同与同意书更新至 v2026-12</b><span class="sub-sm">本次下单已使用新版本，历史订单沿用签署时版本。</span></span>
+                    <span class="t">12-24</span><span class="unread" aria-label="未读"></span>
+                  </button>
+                  <button type="button" class="notif read" data-goto="order-history">
+                    <span class="nic"><svg class="ico"><use href="#i-star"/></svg></span>
+                    <span class="grow"><b>你的评价已展示：5 星</b><span class="sub-sm">感谢你为其他家属提供参考。</span></span>
+                    <span class="t">12-20</span><span class="unread" aria-label="已读"></span>
+                  </button>
+                </div>
+                <p class="sub-sm mt-10" style="padding:0 2px">通知只用于订单进度、服务记录与合规提醒；营销消息默认关闭。</p>
+              </div>
+            </section>
+
+            <!-- A14 合同与同意书 -->
+            <section class="view" data-view="contracts" aria-label="合同与同意书">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="profile"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>合同与同意书</h2>
+              </div>
+              <div class="app-scroll">
+                <p class="sub">每次下单签署的文件按版本留存，随时可查；当前生效版本 <span class="num">v2026-12</span>。</p>
+                <div class="sec-head"><h3>本次订单已签署</h3><span>GC2612250142</span></div>
+                <div class="menu" style="margin-top:0">
+                  <button type="button" data-doc="contract"><svg class="ico"><use href="#i-doc"/></svg>服务合同<span class="val">v2026-12 · 已签署</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-doc="risk"><svg class="ico"><use href="#i-shield"/></svg>风险告知与应急预案<span class="val">v2026-12 · 已签署</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-doc="privacy"><svg class="ico"><use href="#i-shield"/></svg>隐私政策与敏感信息单独同意<span class="val">v2026-12 · 单独同意</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-doc="auth"><svg class="ico"><use href="#i-doc"/></svg>代办授权与取药取报告授权书<span class="val">至 2027-06-30</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">签署信息</div>
+                  <dl class="mt-6">
+                    <div class="kv"><dt>签署人</dt><dd>陈晓燕（女儿 · 代办人）</dd></div>
+                    <div class="kv"><dt>签署时间</dt><dd class="num">2026-12-25 08:56</dd></div>
+                    <div class="kv"><dt>存证方式</dt><dd>手写签名 + 短信验证码存证</dd></div>
+                    <div class="kv"><dt>留存期限</dt><dd>合同与同意书留存 5 年</dd></div>
+                  </dl>
+                </div>
+
+                <div class="sec-head"><h3>历史版本</h3><span>仅供已签署订单查验</span></div>
+                <div class="menu" style="margin-top:0">
+                  <button type="button" data-toast="v2026-09 为归档版本，仅供历史订单查验（演示）"><svg class="ico"><use href="#i-doc"/></svg>服务合同 · v2026-09<span class="val">已归档</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-toast="v2026-09 为归档版本，仅供历史订单查验（演示）"><svg class="ico"><use href="#i-doc"/></svg>风险告知 · v2026-09<span class="val">已归档</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                </div>
+                <p class="sub-sm mt-10">文件更新不会回溯修改你已签署的内容；新版本只用于之后创建的订单。</p>
+              </div>
+            </section>
+
+            <!-- A15 发票申请 -->
+            <section class="view" data-view="invoice" aria-label="发票申请">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="profile"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>发票申请</h2>
+              </div>
+              <div class="app-scroll">
+                <div id="invoiceForm">
+                  <div class="alert teal"><svg class="ico"><use href="#i-info"/></svg><div>订单完成后 7 日内可申请开票。平台自营收款并开具发票，不设可提现余额。</div></div>
+                  <div class="sec-head"><h3>可开票订单</h3><span>已完成</span></div>
+                  <div class="card card-tight">
+                    <div class="row">
+                      <span class="avatar sm">兰</span>
+                      <div class="grow"><b style="font-size:13px">住院陪护（白班）· 李桂兰</b><div class="sub-sm">GC2612170038 · 12-17 · 实付 ¥180.00</div></div>
+                      <span class="tag teal">可开票</span>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <div class="field-label"><span>发票类型</span></div>
+                    <div class="chips-wrap" data-chipgroup="invType">
+                      <button type="button" class="chip" aria-pressed="true">个人 · 电子普通发票</button>
+                      <button type="button" class="chip" aria-pressed="false">单位 · 电子普通发票</button>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="invTitle">发票抬头</label>
+                    <input class="input" id="invTitle" value="陈晓燕" autocomplete="name">
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="invEmail">接收邮箱</label>
+                    <input class="input" id="invEmail" type="email" inputmode="email" value="chen.xy@example.com" autocomplete="email">
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="invNote">备注（选填）</label>
+                    <input class="input" id="invNote" placeholder="例如：单位报销需要备注项目名称">
+                  </div>
+                  <div class="card mt-14">
+                    <div class="kv"><dt>开票金额</dt><dd class="num">¥180.00</dd></div>
+                    <div class="kv"><dt>开票项目</dt><dd>生活服务 · 陪护服务费</dd></div>
+                    <div class="kv"><dt>开票主体</dt><dd>青禾县守伴陪护服务有限公司</dd></div>
+                  </div>
+                  <p class="sub-sm mt-10">电子发票开具后会发送至邮箱，也可在订单详情中下载；开具前可修改信息。</p>
+                </div>
+                <div class="done-wrap" id="invoiceDone" hidden style="min-height:420px">
+                  <div class="done-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                  <h2>开票申请已提交</h2>
+                  <p>电子发票将发送至 <b id="invDoneEmail">chen.xy@example.com</b>，通常在 1 个工作日内开具。</p>
+                  <div class="row mt-20" style="gap:10px">
+                    <button type="button" class="btn btn-ghost" id="invoiceReset">重新填写</button>
+                    <button type="button" class="btn btn-primary" data-goto="profile">返回我的</button>
+                  </div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar" id="invoiceBar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="invoiceSubmit">提交开票申请</button>
+              </div>
+            </section>
+
+            <!-- A16 售后与客服 -->
+            <section class="view" data-view="after-sales" aria-label="售后与客服">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="order"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>售后与客服</h2>
+              </div>
+              <div class="app-scroll">
+                <div id="asForm">
+                  <h3 class="h-page" style="font-size:20px">出了问题，<br>先别急，交给我们处理。</h3>
+                  <p class="sub mt-6">提交后客服会联系你核实，必要时暂缓本单结算；涉及安全的紧急情况，请直接拨打 <b class="num" style="color:var(--ink)">400-000-0000</b>。</p>
+
+                  <div class="field-block">
+                    <div class="field-label"><span>关联订单</span></div>
+                    <div class="card card-tight">
+                      <div class="row">
+                        <span class="avatar sm">兰</span>
+                        <div class="grow"><b style="font-size:13px">GC2612250142 · 半天陪诊</b><div class="sub-sm">李桂兰 · 青禾县人民医院 · 服务中</div></div>
+                        <span class="tag amber no-dot">进行中</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="field-block">
+                    <div class="field-label"><span>遇到了什么问题</span></div>
+                    <div class="chips-wrap" data-chipgroup="asType">
+                      <button type="button" class="chip" aria-pressed="false">未按时到院</button>
+                      <button type="button" class="chip" aria-pressed="true">服务记录缺失</button>
+                      <button type="button" class="chip" aria-pressed="false">费用争议</button>
+                      <button type="button" class="chip" aria-pressed="false">服务态度</button>
+                      <button type="button" class="chip" aria-pressed="false">其他</button>
+                    </div>
+                  </div>
+
+                  <div class="field-block">
+                    <label class="field-label" for="asText">具体情况</label>
+                    <textarea class="textarea" id="asText" placeholder="写清时间、发生了什么、你希望怎么处理">09:18 取号后没有看到取号凭证照片，想确认一下是否已经取号成功。</textarea>
+                  </div>
+
+                  <div class="field-block">
+                    <div class="field-label"><span>凭证照片（选填）</span></div>
+                    <button type="button" class="upload-tile" id="asUpload"><svg class="ico"><use href="#i-camera"/></svg>添加凭证</button>
+                    <div class="row gap-8 mt-8" id="asThumbs"></div>
+                  </div>
+
+                  <div class="alert mt-14">
+                    <svg class="ico"><use href="#i-info"/></svg>
+                    <div>提交后系统会建立售后工单并 <b>暂缓本单结算</b>：核实无责会解冻，有责按规则处理。陪护员看不到你的手机号。</div>
+                  </div>
+                </div>
+
+                <div class="done-wrap" id="asDone" hidden style="min-height:440px">
+                  <div class="done-mark"><svg class="ico"><use href="#i-check"/></svg></div>
+                  <h2>售后工单已建立</h2>
+                  <p>工单号 <b class="num" style="color:var(--ink)">AS-261225-01</b>，本单结算已暂缓。<br>客服会在 10 分钟内通过消息或电话联系你。</p>
+                  <div class="row mt-20" style="gap:10px">
+                    <button type="button" class="btn btn-ghost" data-goto="order">查看订单</button>
+                    <button type="button" class="btn btn-primary" data-goto="home">返回首页</button>
+                  </div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar" id="asBar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="asSubmit">提交售后申请</button>
+              </div>
+            </section>
+
+            <!-- A17 历史订单详情 -->
+            <section class="view" data-view="order-history" aria-label="历史订单详情">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="orders"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>订单详情</h2>
+                <span class="spacer"></span>
+                <span class="num" style="font-size:11.5px;color:var(--muted)">GC2612170038</span>
+              </div>
+              <div class="app-scroll">
+                <div class="duty">
+                  <div class="duty-top">
+                    <span class="duty-live" style="color:#8FD9C7">已完成 · 家属已确认</span>
+                    <span class="num" style="margin-left:auto;letter-spacing:.06em;color:#8FAAA1">12-17 白班</span>
+                  </div>
+                  <div class="duty-main">
+                    <h3>住院陪护（白班）· 8 小时</h3>
+                    <span class="duty-time num">8h</span>
+                  </div>
+                  <div class="duty-meta">
+                    <span>李桂兰 <b>住院陪护</b></span><span>·</span><span>陪护员 <b>王建国</b></span>
+                  </div>
+                  <div class="duty-foot">
+                    <span>08:02 签到 · 18:05 提交交接单 · 18:20 家属确认</span>
+                    <button type="button" data-goto="invoice">申请开票</button>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="steps" aria-label="订单进度">
+                    <div class="step done"><i></i><span>已支付</span></div>
+                    <div class="step done"><i></i><span>已派单</span></div>
+                    <div class="step done"><i></i><span>已接单</span></div>
+                    <div class="step done"><i></i><span>已签到</span></div>
+                    <div class="step done"><i></i><span>已完成</span></div>
+                    <div class="step done"><i></i><span>已评价</span></div>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="patient-row">
+                    <span class="avatar">王</span>
+                    <div class="grow">
+                      <div style="font-size:14.5px;font-weight:800">王建国 <span style="font-weight:600;color:var(--muted);font-size:12px">陪诊员 · 护理员</span></div>
+                      <div class="sub">服务 96 单 · 评分 4.7 · 青禾县本地</div>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm" data-toast="已记录：再次预约将优先为你匹配 王建国（演示）">再次指定</button>
+                  </div>
+                  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>健康证已核验</span>
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>培训通过</span>
+                    <span class="tag outline no-dot">护理员证有效</span>
+                    <span class="tag outline no-dot">本单已投保</span>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="card-title">服务记录</div>
+                  <div class="tl mt-12">
+                    <div class="tl-item done"><span class="tl-time">12-16</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">支付成功 · ¥180.00</div><div class="tl-desc">微信支付 · 已签订服务合同、风险告知、敏感信息单独同意 v2026-12。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">12-17</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">07:40 派单 · 07:52 接受</div><div class="tl-desc">王建国 · 上岗校验通过（健康证、培训、护理员证、保险、休息间隔）。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">08:02</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">到院签到 · 距离 35m</div><div class="tl-desc">青禾县中医院 住院部 5F · 定位仅在服务窗口开启。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">18:05</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">提交交接单</div><div class="tl-desc">翻身擦洗 3 次、午晚餐喂食、如厕协助 4 次、异常 0 起；记录照片 4 张。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">18:20</span><span class="tl-rail"><i class="tl-dot"></i></span><div><div class="tl-title">家属确认完成</div><div class="tl-desc">陈晓燕线上确认交接单；费用已结算，陪护员应得 12-25 已打款。</div></div></div>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="row-between"><span class="card-title">我的评价</span><span class="stars-inline" aria-label="5 星"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg></span></div>
+                  <p class="sub mt-8" style="color:var(--ink)">“王师傅很细致，我爸住院这几天多亏他。每晚都会主动发消息说情况。”</p>
+                  <p class="sub-sm mt-6">12-18 已提交 · 标签：耐心细致 / 记录清楚 / 沟通及时</p>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">订单信息</div>
+                  <dl class="mt-6">
+                    <div class="kv"><dt>服务</dt><dd>住院陪护（白班）08:00–18:00</dd></div>
+                    <div class="kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
+                    <div class="kv"><dt>医院</dt><dd>青禾县中医院 · 住院部 5F</dd></div>
+                    <div class="kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
+                    <div class="kv"><dt>实付</dt><dd class="num">¥180.00 · 微信支付</dd></div>
+                  </dl>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-goto="invoice">申请开票</button>
+                <button type="button" class="btn btn-primary grow" data-service="inpatient_day" data-goto="order-create">再次预约</button>
+              </div>
+            </section>
+          </div><!-- /app -->
+
+          <!-- 弹层：合同摘录 -->
+          <div class="sheet-mask" id="sheetContract" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="文件摘录">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3 id="docTitle">文件摘录</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <div class="doc-preview mt-12" id="docBody"></div>
+              <button type="button" class="btn btn-ghost btn-block mt-14" data-close>读完了</button>
+            </div>
+          </div>
+
+          <!-- 弹层：记录照片 -->
+          <div class="sheet-mask" id="sheetPhotos" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="服务记录照片">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3>服务记录照片</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <p class="sub-sm mt-6">由陪护员现场拍摄，自动附加时间水印，存储在私有桶，仅授权家属与调度可看。</p>
+              <div class="stack gap-10 mt-12">
+                <div class="photo-big"><em>2026-12-25 09:42 · 青禾县人民医院 检验科</em></div>
+                <div class="photo-big" style="background:linear-gradient(140deg,#E8DCC4,#CFC4AC 60%,#A99E86)"><em>2026-12-25 11:48 · 青禾县人民医院 门诊药房</em></div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-block mt-14" data-close>关闭</button>
+            </div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="sub-sm" style="max-width:420px;text-align:center">在左侧切换页面，或直接点手机里的按钮走完整流程：登录 → 选服务 → 勾选同意 → 支付 → 看交接单 → 确认评价。</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const views = $$('[data-view]');
+  const screen = $('#screen');
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toastEl.classList.remove('show'), 2300);
+  }
+
+  /* ---------- 页面说明 ---------- */
+  const notes = {
+    login: '<p><strong>登录</strong>：品牌主张放在深墨区；表单区支持「验证码登录 / 密码登录」切换，保留微信一键登录并列入口。</p><ul class="note-list"><li>协议默认勾选但可取消；取消后点登录会提示先同意。</li><li>密码登录时密码为空会就地提示；底部可去注册或找回密码。</li></ul>',
+    register: '<p><strong>注册账号</strong>：手机号 + 验证码 + 设置密码 + 确认密码 + 协议勾选；逐项校验后「注册并登录」。页面说明注册只建账号，下单前仍需单独签署告知与合同。</p>',
+    forgot: '<p><strong>找回密码</strong>：三步进度条——验证手机号（短信验证码）→ 设置新密码（强度条与规则校验）→ 完成并返回登录；手机号停用给出客服兜底路径。</p>',
+    home: '<p><strong>首页</strong>：最显眼的位置给「值守条」——正在进行的订单、到院时间、当前节点，一眼知道母亲现在在哪。</p><ul class="note-list"><li>四项服务按业务线平铺，价格带「起」字，最终以报价为准。</li><li>信任区只讲可验证的事：资质、500m 签到、合同边界。</li></ul>',
+    orders: '<p><strong>我的订单</strong>：进行中的订单用琥珀色 live 标签优先露出，历史单沉到底部；按状态分段筛选。</p>',
+    'order-create': '<p><strong>预约与报价</strong>：选服务 → 选患者 → 选医院 → 选时段，全程不离开一屏；右侧报价随选项即时变化。</p><ul class="note-list"><li>价格用整数分计算、展示两位小数。</li><li>「包含 / 不包含」写进下单前，而不是藏在合同里。</li><li>可切换半天 / 全天 / 住院陪护 / 接送进行体验。</li></ul>',
+    consent: '<p><strong>告知与签署</strong>：三份文件逐项勾选，未勾满不能去支付；每份都能当场看摘录（可点开查看）。</p><ul class="note-list"><li>敏感个人信息单独同意，不和服务合同打包。</li><li>签名区写明签署时间与短信存证。</li></ul>',
+    pay: '<p><strong>确认支付</strong>：金额放大，底部说明收款主体与取消退款规则，避免「二清」与预付误解。</p>',
+    order: '<p><strong>订单详情</strong>：顶部仍是值守条，下面是六段进度、陪护员资质、按时间排列的交接记录与记录照片。</p><ul class="note-list"><li>右上角「订单：待确认」可切换状态，查看交接单提交后的页面变化。</li><li>敏感字段脱敏；定位只在服务窗口开启的说明写在记录里。</li></ul>',
+    handover: '<p><strong>服务交接单</strong>：复刻纸质交接单的阅读感——抬头、事项、签字、时间。家属核对的是可追溯事实，不是聊天截图。</p><ul class="note-list"><li>「有异议」会触发客服介入并暂缓结算。</li><li>确认后进入评价，24h 未确认由后台自动确认。</li></ul>',
+    review: '<p><strong>评价</strong>：星级默认可点选、标签可多选，文案只问体验，不诱导好评。</p>',
+    done: '<p><strong>完成</strong>：用一句「这一单，妥了。」收尾，同时告诉家属下一步去哪看记录、钱怎么结算。</p>',
+    profile: '<p><strong>我的</strong>：身份、家人档案、订单与合同入口。脱敏展示手机号与证件号。</p>',
+    patient: '<p><strong>家人档案</strong>：只收最小必要信息；敏感字段加密保存，授权范围与有效期明示。</p>',
+    notifications: '<p><strong>消息中心</strong>：只推订单进度、服务记录与合规提醒，营销默认关闭；点任意一条会标为已读并跳到对应页面。</p>',
+    contracts: '<p><strong>合同与同意书</strong>：把「签了什么」摆出来——服务合同、风险告知、敏感信息单独同意、代办授权书按版本留存，点任一文件看摘录，另列归档版本。</p>',
+    invoice: '<p><strong>发票申请</strong>：只列已完成且 7 日内可开票的订单；发票类型、抬头、邮箱可改，提交后给出明确的下一步。点「提交开票申请」试试校验与成功态。</p>',
+    'after-sales': '<p><strong>售后与客服</strong>：不把问题藏进「联系客服」电话里——关联订单、问题类型、经过、凭证一步填完；页面明示提交即建工单并暂缓结算。</p>',
+    'order-history': '<p><strong>历史订单详情</strong>：同样是完整的一单——全部完成态进度、陪护员、服务记录、我的评价与开票入口；底部可直接「再次预约」。</p>'
+  };
+
+  /* ---------- 路由 ---------- */
+  let current = 'login';
+  function go(id){
+    const target = $(`[data-view="${id}"]`);
+    if(!target) return;
+    current = id;
+    views.forEach(v => v.classList.toggle('active', v.dataset.view === id));
+    $$('.screen-btn').forEach(b => { if(b.dataset.goto === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+    $('#note').innerHTML = notes[id] || '';
+    closeSheets();
+    const sc = $('.app-scroll', target);
+    if(sc) sc.scrollTop = 0;
+    const dark = target.classList.contains('view-login');
+    $('#sysbar').classList.toggle('on-dark', dark);
+    screen.classList.toggle('screen-dark', dark);
+    if(id === 'invoice') resetInvoice();
+    if(id === 'after-sales') resetAfterSales();
+    if(id === 'login') resetLoginForm();
+    if(id === 'register') resetRegForm();
+    if(id === 'forgot') resetForgot();
+    try { history.replaceState(null, '', '#' + id); } catch(err) {}
+  }
+  function resetInvoice(){
+    $('#invoiceForm').hidden = false; $('#invoiceDone').hidden = true; $('#invoiceBar').hidden = false;
+  }
+  function resetAfterSales(){
+    $('#asForm').hidden = false; $('#asDone').hidden = true; $('#asBar').hidden = false;
+  }
+
+  /* ---------- 底部弹层 ---------- */
+  function openSheet(name){
+    let mask;
+    if(name === 'photos'){
+      mask = $('#sheetPhotos');
+    } else {
+      const docs = {
+        risk: { title:'风险告知与应急预案（摘录）', body:'<h4>我们会怎么做</h4><p>老人出现头晕、跌倒、胸闷等情况时，陪护员第一时间呼叫现场医护人员，不擅自搬动或给药；随后同步家属与县站值班调度，并在 10 分钟内提交异常记录。</p><h4>需要你知道的边界</h4><p>陪诊员不是医护人员，不做检查结果判读、不建议或调整用药、不替代家属签署任何医疗文书。</p><h4>应急联系</h4><p>县站值班：400-000-0000 转 2；紧急情况请同时拨打 120。</p>' },
+        privacy: { title:'敏感个人信息处理规则（摘录）', body:'<h4>收集哪些</h4><p>健康信息（病历摘要、过敏史、行动能力）、行踪轨迹（服务窗口内的定位）与证件信息，均为提供本次陪护所必需。</p><h4>怎么用</h4><p>字段加密存储；仅本单陪护员与值班调度在服务期间可查看；查看、导出均记录访问日志。</p><h4>你的权利</h4><p>可随时撤回同意、申请更正或删除；撤回不影响撤回前已进行的处理。单独同意不与其他条款捆绑。</p>' },
+        contract: { title:'服务合同要点（摘录）', body:'<h4>服务内容</h4><p>半天陪诊（4 小时内）：取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报。不含判读结果、医疗建议、调整用药、替代签字。</p><h4>费用</h4><p>服务费 ¥128.00，全额预付至平台对公账户，平台开具发票；不设可提现余额。</p><h4>取消与退款</h4><p>服务开始前取消，按距离服务开始的时间阶梯试算退款；服务开始后不中断已开始的照护，争议走售后与事故工单流程。</p>' },
+        auth: { title:'代办授权与取药取报告授权书（摘录）', body:'<h4>授权范围</h4><p>仅限：下单、取号、陪同检查、代取药、代取检查报告；不包含签署医疗文书、代为决定诊疗方案。</p><h4>有效期</h4><p>2026-12-25 至 2027-06-30，可随时在家人档案中撤回。</p><h4>证据留存</h4><p>授权书编号、签署时间、签署设备与短信存证一并留存，查看与使用均记入访问日志。</p>' }
+      };
+      const d = docs[name] || docs.contract;
+      $('#docTitle').textContent = d.title;
+      $('#docBody').innerHTML = d.body;
+      mask = $('#sheetContract');
+    }
+    mask.classList.add('open');
+    mask.setAttribute('aria-hidden','false');
+  }
+  function closeSheets(){ $$('.sheet-mask').forEach(m => { m.classList.remove('open'); m.setAttribute('aria-hidden','true'); }); }
+
+  /* ---------- 订单状态 ---------- */
+  let orderState = 'IN_SERVICE';
+  function setOrderState(s){
+    orderState = s;
+    const pending = s === 'PENDING_CONFIRM';
+    $$('.only-serving').forEach(el => el.hidden = pending);
+    $$('.only-confirm').forEach(el => el.hidden = !pending);
+    $$('.tl-item.only-serving').forEach(el => el.classList.toggle('now', !pending));
+    $('#homeSub').textContent = pending ? '母亲今天的陪诊已完成，交接单等你确认。' : '母亲今天的陪诊，春梅已经到院了。';
+    $$('.duty-time').forEach(el => el.textContent = pending ? '12:10' : '09:42');
+    $('#dutyFoot').textContent = pending ? '12:10 服务结束 · 交接单已提交' : '09:12 已到院签到 · 距离 42m（围栏 500m）';
+    toast(pending ? '已切换到「待确认」状态' : '已切换到「服务中」状态');
+  }
+  $('#stateServing').addEventListener('click', () => setOrderState('IN_SERVICE'));
+  $('#stateConfirm').addEventListener('click', () => setOrderState('PENDING_CONFIRM'));
+
+  /* ---------- 服务与报价 ---------- */
+  const skus = {
+    escort_half: { name:'半天陪诊', price:12800, bound:'<b>半天陪诊包含：</b>取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报。<br><span class="no-line"><b>不包含：</b>判读检查结果、医疗建议、调整用药、替代家属签字。</span>' },
+    escort_full: { name:'全天陪诊', price:21800, bound:'<b>全天陪诊包含：</b>8 小时内取号、陪同检查、取药取报告、记录医嘱、代办出入院、向家属汇报。<br><span class="no-line"><b>不包含：</b>判读检查结果、医疗建议、调整用药、替代家属签字。</span>' },
+    inpatient_day: { name:'住院陪护 · 白班', price:18000, bound:'<b>白班陪护包含：</b>08:00–18:00 床边生活照护（翻身擦洗、喂食如厕）、夜间交接、异常报告护士、交接记录。<br><span class="no-line"><b>不包含：</b>吸痰、导尿、换药等医疗护理与 ICU 特护。</span>' },
+    transport: { name:'合规接送代办', price:1200, bound:'<b>接送代办包含：</b>代叫合规网约车 / 出租 / 包车、行程同步、上下车交接。<br><span class="no-line"><b>不包含：</b>私家车收费载客、担架或卧式转运、救护车转运；车费按实际行程另计。</span>' }
+  };
+  let currentSku = 'escort_half';
+  const yuan = c => '¥' + (c/100).toFixed(2);
+  function fmt(c){ const [a,b] = (c/100).toFixed(2).split('.'); return '<small>¥</small>' + a + '<small style="font-size:.62em;font-weight:600">.' + b + '</small>'; }
+  function renderSku(id){
+    currentSku = id;
+    const s = skus[id];
+    $$('#skuList .option').forEach(o => { const on = o.dataset.sku === id; o.classList.toggle('selected', on); o.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    $('#skuTotal').textContent = yuan(s.price);
+    $('#barTotal').innerHTML = fmt(s.price);
+    $('#boundBox').innerHTML = s.bound;
+    const consentPrice = $('[data-view="consent"] .price');
+    consentPrice.innerHTML = fmt(s.price);
+    $('[data-view="pay"] .big').innerHTML = '<small>¥</small>' + (s.price/100).toFixed(2);
+  }
+  $$('#skuList .option').forEach(o => o.addEventListener('click', () => renderSku(o.dataset.sku)));
+
+  /* 支付按钮 */
+  $('#payBtn').addEventListener('click', function(){
+    const btn = this;
+    if(btn.disabled) return;
+    btn.disabled = true; btn.textContent = '支付确认中…';
+    setTimeout(() => {
+      btn.disabled = false; btn.textContent = '确认支付 ¥128.00';
+      setOrderState('IN_SERVICE');
+      go('order');
+      toast('支付成功 · 已进入派单（演示直达进行中订单）');
+    }, 700);
+  });
+
+  /* ---------- 告知勾选 ---------- */
+  function refreshConsent(){
+    const checks = $$('[data-consent]');
+    const done = checks.filter(c => c.getAttribute('aria-pressed') === 'true').length;
+    const left = checks.length - done;
+    $('#consentHint').textContent = left > 0 ? `还需勾选 ${left} 项` : '已全部阅读并同意';
+    $('#consentNext').disabled = left > 0;
+  }
+  $$('[data-consent]').forEach(c => c.addEventListener('click', () => {
+    const on = c.getAttribute('aria-pressed') === 'true';
+    c.setAttribute('aria-pressed', on ? 'false' : 'true');
+    refreshConsent();
+  }));
+
+  /* ---------- 登录 / 注册 / 找回密码 ---------- */
+  let loginTab = 'code';
+  function setLoginTab(tab){
+    loginTab = tab;
+    $$('[data-login-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.loginTab === tab ? 'true' : 'false'));
+    $('#loginCodeForm').hidden = tab !== 'code';
+    $('#loginPwdForm').hidden = tab !== 'pwd';
+    $('#loginSubmit').textContent = tab === 'pwd' ? '登录' : '登录 / 注册';
+  }
+  function resetLoginForm(){
+    setLoginTab('code');
+    $('#agreeLogin').setAttribute('aria-pressed','true');
+    $('#loginPwd').value = ''; $('#loginPwd').type = 'password'; $('#loginPwdToggle').textContent = '显示';
+    const lc = $('#loginCode'); if(lc) lc.value = '';
+  }
+  $$('[data-login-tab]').forEach(b => b.addEventListener('click', () => setLoginTab(b.dataset.loginTab)));
+  $('#loginPwdToggle').addEventListener('click', function(){
+    const i = $('#loginPwd'); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
+  });
+  $('#agreeLogin').addEventListener('click', function(){
+    const on = this.getAttribute('aria-pressed') === 'true';
+    this.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+  $$('[data-login]').forEach(b => b.addEventListener('click', () => {
+    if($('#agreeLogin').getAttribute('aria-pressed') !== 'true'){ toast('请先阅读并同意用户协议与隐私政策'); return; }
+    if(b.id === 'loginSubmit' && loginTab === 'pwd' && !$('#loginPwd').value.trim()){ toast('请输入登录密码'); $('#loginPwd').focus(); return; }
+    if(b.id === 'loginSubmit' && loginTab === 'pwd' && $('#loginPwd').value.trim().length < 6){ toast('账号或密码不正确，请重试'); return; }
+    go('home');
+  }));
+  function startSms(btn){
+    if(!btn || btn.disabled) return;
+    let n = 60; btn.disabled = true; btn.textContent = `${n}s 后重发`;
+    toast('验证码已发送至 138****6021');
+    const t = setInterval(() => {
+      n--;
+      if(n <= 0){ clearInterval(t); btn.disabled = false; btn.textContent = '获取验证码'; }
+      else btn.textContent = `${n}s 后重发`;
+    }, 1000);
+  }
+  $('#codeBtn').addEventListener('click', function(){ startSms(this); });
+  $('#regSend').addEventListener('click', function(){ startSms(this); });
+  $('#cfpSend').addEventListener('click', function(){ startSms(this); });
+  $$('[data-eye]').forEach(b => b.addEventListener('click', function(){
+    const i = $('#' + this.dataset.eye); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
+  }));
+  function digits(v){ return (v || '').replace(/\D/g,''); }
+  function validPwd(v){ return v.length >= 8 && v.length <= 20 && /[A-Za-z]/.test(v) && /\d/.test(v); }
+  function pwdScore(v){ let sc = 0; if(v.length >= 8) sc++; if(/[A-Za-z]/.test(v) && /\d/.test(v)) sc++; if(v.length >= 12 && /[A-Z]/.test(v) && /[a-z]/.test(v) && /[^A-Za-z0-9]/.test(v)) sc++; return Math.min(sc, 3); }
+
+  /* 注册 */
+  function resetRegForm(){
+    const f = $('#register'); if(!f) return;
+    $('#regCode').value = ''; $('#regPwd').value = ''; $('#regPwd2').value = '';
+    $('#regPwd').type = 'password'; $('#agreeReg').setAttribute('aria-pressed','false');
+    const eye = $('[data-eye="regPwd"]'); if(eye) eye.textContent = '显示';
+    const send = $('#regSend'); if(send){ send.disabled = false; send.textContent = '获取验证码'; }
+  }
+  $('#agreeReg').addEventListener('click', function(){
+    const on = this.getAttribute('aria-pressed') === 'true'; this.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+  $('#regSubmit').addEventListener('click', () => {
+    if(digits($('#regPhone').value).length !== 11){ toast('请填写 11 位手机号'); return; }
+    if(digits($('#regCode').value).length !== 6){ toast('请填写 6 位短信验证码（演示可输任意 6 位）'); $('#regCode').focus(); return; }
+    const p1 = $('#regPwd').value, p2 = $('#regPwd2').value;
+    if(!validPwd(p1)){ toast('登录密码需 8–20 位，且同时包含字母与数字'); $('#regPwd').focus(); return; }
+    if(p1 !== p2){ toast('两次输入的密码不一致，请重新确认'); $('#regPwd2').focus(); return; }
+    if($('#agreeReg').getAttribute('aria-pressed') !== 'true'){ toast('请先阅读并同意用户协议与隐私政策'); return; }
+    toast('注册成功 · 已自动登录');
+    go('home');
+  });
+
+  /* 找回密码 */
+  function setCfpStep(n){
+    $$('#cfpSteps span').forEach(s => { const k = +s.dataset.step; s.classList.toggle('done', k < n); s.classList.toggle('on', k === n); });
+    $('#cfp1').hidden = n !== 1; $('#cfp2').hidden = n !== 2; $('#cfpDone').hidden = n !== 3;
+  }
+  function resetForgot(){
+    if(!$('#cfpSteps')) return;
+    setCfpStep(1);
+    $('#cfpCode').value = ''; $('#cfpPwd1').value = ''; $('#cfpPwd2').value = '';
+    $('#cfpStrength').className = 'strength';
+    $('#cfpPwd1').type = 'password'; const eye = $('[data-eye="cfpPwd1"]'); if(eye) eye.textContent = '显示';
+    const send = $('#cfpSend'); if(send){ send.disabled = false; send.textContent = '获取验证码'; }
+  }
+  $('#cfpPwd1').addEventListener('input', () => {
+    const v = $('#cfpPwd1').value;
+    $('#cfpStrength').className = 'strength' + (v ? ' s' + pwdScore(v) : '');
+  });
+  $('#cfpNext1').addEventListener('click', () => {
+    if(digits($('#cfpPhone').value).length !== 11){ toast('请填写注册手机号（11 位）'); $('#cfpPhone').focus(); return; }
+    if(digits($('#cfpCode').value).length !== 6){ toast('请填写 6 位短信验证码（演示可输任意 6 位）'); $('#cfpCode').focus(); return; }
+    setCfpStep(2);
+    $('#cfpPwd1').focus();
+  });
+  $('#cfpReset').addEventListener('click', () => {
+    const p1 = $('#cfpPwd1').value, p2 = $('#cfpPwd2').value;
+    if(!validPwd(p1)){ toast('新密码需 8–20 位，且同时包含字母与数字'); $('#cfpPwd1').focus(); return; }
+    if(p1 !== p2){ toast('两次输入的新密码不一致，请重新确认'); $('#cfpPwd2').focus(); return; }
+    setCfpStep(3);
+    toast('密码已重置 · 请用新密码登录');
+  });
+
+  /* 订单列表筛选 */
+  $$('#orderSeg button').forEach(b => b.addEventListener('click', () => {
+    $$('#orderSeg button').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false'));
+    const f = b.dataset.filter;
+    $$('.order-card').forEach(c => c.style.display = (f === 'all' || c.dataset.kind === f) ? '' : 'none');
+  }));
+
+  /* 评分 */
+  const rateTexts = {1:'很不满意，问题已反馈客服', 2:'不太满意，希望改进', 3:'还行，有提升空间', 4:'满意，整体顺利', 5:'很放心，下次还找春梅'};
+  $$('#stars .star-btn').forEach(s => s.addEventListener('click', () => {
+    const v = +s.dataset.star;
+    $$('#stars .star-btn').forEach(x => x.classList.toggle('on', +x.dataset.star <= v));
+    $('#rateLabel').textContent = rateTexts[v];
+  }));
+
+  /* 全局点击委托 */
+  document.addEventListener('click', e => {
+    const notif = e.target.closest('.notif');
+    if(notif) notif.classList.add('read');
+    const goto = e.target.closest('[data-goto]');
+    if(goto){ e.preventDefault(); go(goto.dataset.goto); return; }
+    const sheet = e.target.closest('[data-sheet]');
+    if(sheet){ openSheet(sheet.dataset.sheet); return; }
+    const close = e.target.closest('[data-close]');
+    if(close){ closeSheets(); return; }
+    const doc = e.target.closest('[data-doc]');
+    if(doc){ openSheet(doc.dataset.doc); return; }
+    const toastBtn = e.target.closest('[data-toast]');
+    if(toastBtn && !toastBtn.dataset.goto){ toast(toastBtn.dataset.toast); return; }
+    const chip = e.target.closest('[data-chipgroup] .chip');
+    if(chip){ $$('.chip', chip.closest('[data-chipgroup]')).forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false')); return; }
+    const evalChip = e.target.closest('#evalTags .chip');
+    if(evalChip){ const on = evalChip.getAttribute('aria-pressed') === 'true'; evalChip.setAttribute('aria-pressed', on ? 'false' : 'true'); return; }
+    if(e.target.closest('.sheet-mask') && !e.target.closest('.sheet')) closeSheets();
+  });
+
+  /* 消息全部已读 */
+  $('#readAllNotif').addEventListener('click', () => { $$('.notif').forEach(n => n.classList.add('read')); toast('全部消息已读'); });
+
+  /* 发票申请 */
+  $('#invoiceSubmit').addEventListener('click', () => {
+    const email = $('#invEmail').value.trim(); const title = $('#invTitle').value.trim();
+    if(!title){ toast('请填写发票抬头'); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('请填写可接收电子发票的邮箱'); $('#invEmail').focus(); return; }
+    $('#invDoneEmail').textContent = email;
+    $('#invoiceForm').hidden = true; $('#invoiceDone').hidden = false; $('#invoiceBar').hidden = true;
+    toast('开票申请已提交');
+  });
+  $('#invoiceReset').addEventListener('click', resetInvoice);
+
+  /* 售后申请 */
+  let asCount = 0;
+  $('#asUpload').addEventListener('click', () => {
+    asCount++;
+    const t = document.createElement('span');
+    t.className = 'thumb';
+    t.innerHTML = '<em>凭证 ' + asCount + '</em>';
+    $('#asThumbs').appendChild(t);
+    toast('已添加 1 张凭证照片（演示）');
+  });
+  $('#asSubmit').addEventListener('click', () => {
+    const text = $('#asText').value.trim();
+    if(!text){ toast('请填写具体情况，方便客服核实'); $('#asText').focus(); return; }
+    $('#asForm').hidden = true; $('#asDone').hidden = false; $('#asBar').hidden = true;
+    toast('售后工单已建立 · 本单结算已暂缓');
+  });
+
+  /* 服务入口预选（首页四项服务） */
+  $$('[data-service]').forEach(b => b.addEventListener('click', () => {
+    renderSku(b.dataset.service);
+  }));
+
+  /* 支持地址栏 hash 变化直达（深链） */
+  window.addEventListener('hashchange', () => {
+    const h = (location.hash || '').replace('#', '');
+    if(h && h !== current && views.some(v => v.dataset.view === h)) go(h);
+  });
+
+  /* 初始化 */
+  renderSku('escort_half');
+  refreshConsent();
+  const initial = (location.hash || '').replace('#','');
+  go(views.some(v => v.dataset.view === initial) ? initial : 'login');
+  window.__clientGo = go;
+})();
+</script>
+</body>
+</html>

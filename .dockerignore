@@ -1,0 +1,12 @@
+.git
+.workbuddy
+node_modules
+**/node_modules
+**/dist
+apps
+packages/ts
+design
+docs
+design/.dio
+config/config.local.yaml
+*.log

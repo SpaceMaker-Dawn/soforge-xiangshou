@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>守伴 · 五端 UI 设计稿总览</title>
+<link rel="stylesheet" href="assets/guardcare.css">
+<style>
+  body{background:#E7ECE7}
+  .hub-hero{background:var(--ink);color:#F2F6F3;position:relative;overflow:hidden}
+  .hub-hero .in{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:26px 28px 46px}
+  .hub-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.05em}
+  .hub-brand svg{width:32px;height:32px}
+  .hub-brand small{font-family:var(--font-num);font-size:10px;letter-spacing:.2em;color:#9FB8AF;font-weight:600}
+  .hub-hero h1{margin-top:44px;font-size:clamp(38px,5vw,66px);line-height:1.08;letter-spacing:-.02em;font-weight:800}
+  .hub-hero h1 em{font-style:normal;color:var(--amber)}
+  .hub-hero p{margin-top:18px;max-width:62ch;color:#B9CCC5;font-size:14.5px;line-height:1.85}
+  .hub-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+  .hub-meta span{border:1px solid rgb(255 255 255 / .18);background:rgb(255 255 255 / .04);border-radius:4px;padding:5px 10px;font-size:12px;color:#D8E4DF}
+  .hub-meta b{color:#fff;font-weight:600}
+
+  .hub-main{max-width:1240px;margin:0 auto;padding:34px 28px 60px}
+  .hub-sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:0 0 16px}
+  .hub-sec-head h2{font-size:22px;font-weight:800;line-height:1.3;letter-spacing:-.01em}
+  .hub-sec-head p{font-size:12.5px;color:var(--muted);max-width:52ch;line-height:1.7}
+
+  .ends{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+  .end-card{position:relative;display:flex;flex-direction:column;text-decoration:none;color:inherit;background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px;min-height:250px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+  .end-card:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:0 14px 30px rgb(18 33 29 / .08)}
+  .end-card.console{grid-column:span 4;background:var(--ink);border-color:var(--ink);color:#F2F6F3;overflow:hidden}
+  .end-card.client{grid-column:span 2}
+  .end-card.caregiver,.end-card.website,.end-card.miniapp{grid-column:span 2}
+  .end-card .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .end-card .tagline{font-family:var(--font-num);font-size:11px;letter-spacing:.1em;color:var(--muted);font-weight:600}
+  .end-card.console .tagline{color:#9FB8AF}
+  .end-card .arrow{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none;transition:background .15s,color .15s,border-color .15s}
+  .end-card:hover .arrow{background:var(--teal);border-color:var(--teal);color:#fff}
+  .end-card.console .arrow{border-color:rgb(255 255 255 / .22);color:#D8E4DF}
+  .end-card.console:hover .arrow{background:var(--amber);border-color:var(--amber);color:#2B1D05}
+  .end-card .name{font-size:22px;font-weight:800;line-height:1.3;margin-top:18px;letter-spacing:-.01em}
+  .end-card.console .name{font-size:30px}
+  .end-card .path{font-family:var(--font-num);font-size:11.5px;color:var(--teal);font-weight:600;letter-spacing:.03em;margin-top:5px}
+  .end-card.console .path{color:var(--amber)}
+  .end-card .desc{font-size:12.5px;line-height:1.7;color:var(--muted);margin-top:9px}
+  .end-card.console .desc{color:#B9CCC5;max-width:52ch}
+  .end-card .chips{margin-top:auto;padding-top:16px;display:flex;gap:6px;flex-wrap:wrap}
+  .end-card .chips span{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+  .end-card.console .chips span{border-color:rgb(255 255 255 / .16);color:#C5D5CF}
+  .console-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .console-links a{display:inline-flex;align-items:center;gap:5px;text-decoration:none;font-size:12.5px;font-weight:700;border-radius:9px;padding:8px 12px}
+  .console-links a.p{background:var(--amber);color:#2B1D05}
+  .console-links a.s{border:1px solid rgb(255 255 255 / .22);color:#F2F6F3}
+  .console-links a:hover{opacity:.9}
+  .console-graphic{position:absolute;right:22px;top:54px;width:196px;display:flex;flex-direction:column;gap:7px;opacity:.95;pointer-events:none}
+  .console-graphic i{display:block;height:12px;border-radius:4px;background:rgb(255 255 255 / .1)}
+  .console-graphic i.a{width:70%;background:rgb(231 165 60 / .55)}
+  .console-graphic i.b{width:92%}
+  .console-graphic i.c{width:56%}
+  .console-graphic .row{display:flex;gap:7px;margin-top:2px}
+  .console-graphic .row b{flex:1;height:34px;border-radius:6px;border:1px solid rgb(255 255 255 / .14);background:rgb(255 255 255 / .04)}
+  .console-graphic .row b:first-child{background:rgb(14 107 92 / .65);border-color:transparent}
+
+  .plan-grid{display:grid;grid-template-columns:1.15fr .95fr 1fr;gap:12px;margin-top:2px}
+  .plan-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px}
+  .plan-card h3{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .plan-card h3::before{content:"";width:4px;height:13px;border-radius:1px;background:var(--amber)}
+  .swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .sw{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .sw i{display:block;height:42px}
+  .sw b{display:block;font-size:11.5px;font-weight:700;padding:6px 8px 0}
+  .sw small{display:block;font-family:var(--font-num);font-size:10.5px;color:var(--muted);padding:0 8px 7px;letter-spacing:.04em}
+  .sw.dark i{background:var(--ink)} .sw.dark b{color:var(--ink)}
+  .sw.teal i{background:var(--teal)} .sw.wall i{background:var(--wall)} .sw.amber i{background:var(--amber)} .sw.red i{background:var(--red)}
+  .type-spec{margin-bottom:12px}
+  .type-spec .big{font-size:27px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+  .type-spec .num{font-family:var(--font-num);font-size:26px;font-weight:600;letter-spacing:.02em;line-height:1.15}
+  .type-spec small{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.6}
+  .plan-card ul{display:flex;flex-direction:column;gap:8px}
+  .plan-card li{font-size:12px;line-height:1.65;color:var(--muted);padding-left:12px;position:relative}
+  .plan-card li::before{content:"";position:absolute;left:0;top:.66em;width:5px;height:5px;border-radius:1px;background:var(--teal)}
+  .plan-card li b{color:var(--ink);font-weight:700}
+
+  .check-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .check-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}
+  .check-card h3{font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:7px;margin-bottom:10px}
+  .check-card h3 svg{width:16px;height:16px}
+  .check-card.yes h3{color:var(--teal)} .check-card.no h3{color:var(--red)}
+  .check-card li{font-size:12px;line-height:1.7;color:var(--muted);padding:5px 0;border-bottom:1px dashed var(--line);display:flex;gap:8px}
+  .check-card li:last-child{border-bottom:0}
+  .check-card li b{color:var(--ink);font-weight:700}
+  .hub-foot{max-width:1240px;margin:0 auto;padding:0 28px 40px;font-size:11.5px;color:var(--muted);line-height:1.8;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+  @media (max-width: 980px){
+    .ends{grid-template-columns:1fr 1fr}
+    .end-card.console,.end-card.client,.end-card.caregiver,.end-card.website,.end-card.miniapp{grid-column:span 2}
+    .console-graphic{display:none}
+    .plan-grid{grid-template-columns:1fr}
+    .check-grid{grid-template-columns:1fr}
+  }
+  @media (max-width: 620px){
+    .ends{grid-template-columns:1fr}
+    .hub-hero .in,.hub-main,.hub-foot{padding-left:18px;padding-right:18px}
+    .hub-hero h1{margin-top:30px}
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+<header class="hub-hero">
+  <svg class="route-bg" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M-40 262 C 240 262 300 90 600 150 S 980 240 1240 76 S 1440 52 1500 40" fill="none" stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+    <circle cx="600" cy="150" r="6" fill="#E7A53C" fill-opacity=".6"/>
+    <circle cx="1240" cy="76" r="6" fill="#E7A53C" fill-opacity=".35"/>
+  </svg>
+  <div class="in">
+    <div class="hub-brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0E6B5C"/><path d="M8.5 25.5V15.2a7.5 7.5 0 0 1 15 0v10.3" fill="none" stroke="#F3F7F4" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="19.2" r="3.1" fill="#E7A53C"/></svg>
+      守伴 GUARDCARE <small>UI DESIGN · v1</small>
+    </div>
+    <h1>五端 UI 设计稿 ——<br><em>把「在场」画出来。</em></h1>
+    <p>依据定稿文档（架构 v3.1 / 工程规范 / API 契约 / 三个端 skill）为守伴做的一套可交互 HTML 设计稿：五个目录覆盖六款界面，共用一套「值守导视」视觉语言——县医院的导视牌、床边的交接单、门口那盏守夜灯。</p>
+    <div class="hub-meta">
+      <span><b>design/console</b> 运营工作台</span>
+      <span><b>design/client</b> 委托人端</span>
+      <span><b>design/caregiver</b> 陪护接单端</span>
+      <span><b>design/website</b> 官网 / H5</span>
+      <span><b>design/miniapp</b> 微信小程序</span>
+    </div>
+  </div>
+</header>
+
+<main class="hub-main">
+  <div class="hub-sec-head">
+    <h2>五个入口，六款界面</h2>
+    <p>每一端都是可点击的 HTML 原型：左侧索引可直达任意页面，页面里的按钮、抽屉、弹层、筛选都能真的点。</p>
+  </div>
+
+  <div class="ends">
+    <div class="end-card console">
+      <div class="top"><span class="tagline">ADMIN-WEB · OPS-ANDROID</span><span class="arrow">→</span></div>
+      <div class="name">运营工作台</div>
+      <div class="path">design/console/</div>
+      <p class="desc">值班的人，一眼看到最先要办的事。桌面工作台 13 个视图（总览、订单、派单、陪护员与资质、结算、事故、合作方与准入、价目表、合同与模板、账号与权限、审计，以及员工登录 + MFA、找回密码）带抽屉、确认弹窗与退款试算；另附运营客服 App 原型（含移动登录与找回密码）。</p>
+      <div class="chips"><span>经营总览</span><span>订单工作台</span><span>派单调度</span><span>结算对账</span><span>价目表</span><span>事故工单</span><span>登录 · MFA</span><span>找回密码</span></div>
+      <div class="console-links">
+        <a class="p" href="console/index.html">打开桌面工作台 →</a>
+        <a class="s" href="console/ops.html">运营客服端 ops-android →</a>
+      </div>
+      <div class="console-graphic" aria-hidden="true">
+        <i class="a"></i><i class="b"></i><i class="c"></i>
+        <div class="row"><b></b><b></b></div>
+        <div class="row"><b style="background:rgb(255 255 255 / .04);border-color:rgb(255 255 255 / .14)"></b><b></b></div>
+      </div>
+    </div>
+
+    <a class="end-card client" href="client/index.html">
+      <div class="top"><span class="tagline">CUSTOMER-ANDROID</span><span class="arrow">→</span></div>
+      <div class="name">委托人端</div>
+      <div class="path">design/client/</div>
+      <p class="desc">给在外子女：把母亲交给谁，这一次看得见。验证码 / 密码登录、注册与找回密码，值守条、下单报价、逐项签署、交接单确认与评价全流程可走通，含消息、合同、发票、售后与历史订单详情。</p>
+      <div class="chips"><span>19 页</span><span>值守条</span><span>交接单</span><span>注册 / 找回密码</span></div>
+    </a>
+
+    <a class="end-card caregiver" href="caregiver/index.html">
+      <div class="top"><span class="tagline">CAREGIVER-ANDROID</span><span class="arrow">→</span></div>
+      <div class="name">陪护接单端</div>
+      <div class="path">design/caregiver/</div>
+      <p class="desc">给本地陪诊员与护理员：手上这一单，每一步都算数。登录、首次激活设置密码与找回密码；90 秒邀约、上岗硬校验、500m 围栏签到、任务打勾、SOS 与 T+7 收益，含资质证照、排班、收益与历史任务详情。</p>
+      <div class="chips"><span>17 页</span><span>围栏报错态</span><span>收益</span><span>激活 / 找回密码</span></div>
+    </a>
+
+    <a class="end-card website" href="website/index.html">
+      <div class="top"><span class="tagline">WEBSITE · H5</span><span class="arrow">→</span></div>
+      <div class="name">官网 / H5 官网</div>
+      <div class="path">design/website/</div>
+      <p class="desc">一源双端：首屏值守牌、服务与边界、四站流程、价格公示、我们做与不做、合作申请、合规文书弹窗与页脚员工入口。右上角可切到 390 宽 H5 预览。</p>
+      <div class="chips"><span>一源双端</span><span>边界清单</span><span>表单</span></div>
+    </a>
+
+    <a class="end-card miniapp" href="miniapp/index.html">
+      <div class="top"><span class="tagline">MINIAPP · WECHAT</span><span class="arrow">→</span></div>
+      <div class="name">微信小程序</div>
+      <div class="path">design/miniapp/</div>
+      <p class="desc">不装 App，也能替爸妈把号挂上。微信授权登录与手机号绑定、协议同意、下单支付、订单进度、确认评价、家人档案、转发卡片，以及合同授权与售后申请。</p>
+      <div class="chips"><span>9 页</span><span>支付弹层</span><span>转发卡片</span><span>微信登录绑定</span></div>
+    </a>
+  </div>
+
+  <div class="hub-sec-head" style="margin-top:38px">
+    <h2>设计计划：调性怎么落到 token</h2>
+    <p>所有页面共用 <span class="num">design/assets/guardcare.css</span>；品牌主色 #0E6B5C 与 Web soforge-design、Android designsystem、小程序保持一致。</p>
+  </div>
+  <div class="plan-grid">
+    <div class="plan-card">
+      <h3>配色 · 六个基色</h3>
+      <div class="swatches">
+        <div class="sw teal"><i></i><b>松绿</b><small>#0E6B5C</small></div>
+        <div class="sw dark"><i></i><b>深墨</b><small>#12211D</small></div>
+        <div class="sw wall"><i></i><b>墙面白</b><small>#EFF2ED</small></div>
+        <div class="sw amber"><i></i><b>守夜灯</b><small>#E7A53C</small></div>
+        <div class="sw red"><i></i><b>警示朱</b><small>#B4452F</small></div>
+        <div class="sw"><i style="background:#2F5F89"></i><b>导视蓝</b><small>#2F5F89</small></div>
+      </div>
+      <ul style="margin-top:12px">
+        <li><b>琥珀只给“在场 / 超时 / 待办”</b>：不要满屏高亮，别让家属分不清哪件事要紧。</li>
+        <li><b>墙面白带一点绿灰</b>，不是暖奶油底；深墨用于值守条、导视牌与深色块。</li>
+      </ul>
+    </div>
+    <div class="plan-card">
+      <h3>字体 · 界面黑体 + 导视数字</h3>
+      <div class="type-spec"><div class="big">你不在场，我们替你在场。</div><small>思源 / HarmonyOS / 苹方 / 微软雅黑（系统字族）· 标题 800，字距收紧</small></div>
+      <div class="type-spec"><div class="num">09:42 · ¥128.00 · GC2612250142</div><small>Bahnschrift / DIN Condensed · 时间、金额、单号统一走窄体等宽数字</small></div>
+      <ul>
+        <li>行宽控制在 46–52 个汉字，正文 1.65–1.85 行高。</li>
+        <li>不引外部字体与图片，离线打开也能完整预览。</li>
+      </ul>
+    </div>
+    <div class="plan-card">
+      <h3>版式 · 三个签名元素</h3>
+      <ul>
+        <li><b>值守条</b>：深墨底 + 琥珀呼吸点 + 窄体时间，只出现在“正在发生的一单”。</li>
+        <li><b>导视牌</b>：深墨小牌 + 左侧琥珀竖条，做区块标签与后台深色侧栏。</li>
+        <li><b>交接单</b>：纸面记录感——时间列、虚线分隔、签字与留存期限。</li>
+        <li><b>只在一处用力</b>：App 里是值守条，官网里是首屏值守牌与深色边界板块，其余安静。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="check-grid">
+    <div class="check-card yes">
+      <h3><svg class="ico"><use href="#i-check"/></svg>对照 brief 守住的事</h3>
+      <ul>
+        <li><span><b>五端一一对应文档：</b>customer / caregiver / ops / admin-web / website / miniapp 六款界面全部有稿，console 目录同时收纳桌面与 ops 移动端。</span></li>
+        <li><span><b>合规写进界面：</b>风险告知、敏感信息单独同意、服务合同逐项勾选；档案脱敏；页面文案不出现医疗承诺与效果承诺类禁用词，只写流程协助与生活照护。</span></li>
+        <li><span><b>业务规则可见：</b>500m 围栏与 43010 错误态、90 秒邀约、5 分钟告警 / 15 分钟改派、T+7 结算、事故冻结、Casbin 角色边界、发布价目表与导出二次确认。</span></li>
+        <li><span><b>数据口径统一：</b>ULID 之外的业务单号（GC+YYMMDD+流水）、金额两位小数、2026-12-25 时间线在各端首尾一致。</span></li>
+      </ul>
+    </div>
+    <div class="check-card no">
+      <h3><svg class="ico"><use href="#i-x"/></svg>刻意避开的通用默认</h3>
+      <ul>
+        <li><span><b>不做暖奶油 + 衬线大标题 + 陶土色</b>：换成冷绿灰墙面、无衬线重标题与松绿主色。</span></li>
+        <li><span><b>不做近黑 + 荧光绿</b>：全站浅色 daylight，深墨只做“值守”语义的局部块。</span></li>
+        <li><span><b>不堆 01 / 02 / 03 编号与全大写标签</b>：导航与步骤用业务名词；数字只出现在真正的数据里（时间、金额、单号）。</span></li>
+        <li><span><b>不堆渐变光斑、毛玻璃卡片与大圆角药丸</b>：常态零阴影，只有抽屉、弹层、值守牌有层次。</span></li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<footer class="hub-foot">
+  <span>守伴 GuardCare · 五端 UI 设计稿 · 设计基线 2026-12-25 · 共享样式 design/assets/guardcare.css</span>
+  <span>落地规则：design/console 运营工作台 · design/client 委托人端 · design/caregiver 陪护接单端 · design/website 官网 / H5 · design/miniapp 微信小程序</span>
+</footer>
+</body>
+</html>

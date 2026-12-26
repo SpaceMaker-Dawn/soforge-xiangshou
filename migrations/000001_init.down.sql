@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS incidents;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS caregivers;
+DROP TABLE IF EXISTS data_access_logs;
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS login_logs;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS system_actors;
+DROP TABLE IF EXISTS caregiver_accounts;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS staff_users;

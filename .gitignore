@@ -1,0 +1,43 @@
+# ai tools
+.workbuddy/
+
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+build/
+*.tsbuildinfo
+apps/miniapp/.temp/
+apps/miniapp/dist/
+
+# go
+/bin/
+/tmp/
+*.exe
+*.test
+go.sum
+
+# android / gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# local configuration & secrets（全部配置在 config/，本机覆盖不入库）
+config/config.local.yaml
+config/**/.env
+config/**/.env.local
+config/**/.env.*.local
+.env
+.env.*
+!**/.env.example
+
+# os
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+npm-debug.log*

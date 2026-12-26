@@ -1,0 +1,367 @@
+# API 契约与接口清单（/api/v1）
+
+| 项目 | 内容 |
+|---|---|
+| 版本 | v1.0（2026-12-25） |
+| Base URL | `https://api.<domain>/api/v1`（本地 `http://localhost:8080/api/v1`） |
+| 格式 | JSON（UTF-8）；响应统一 `{ code, message, body }` |
+| 时间/ID | 时间戳为 Unix 毫秒整数；ID 为 26 位 ULID；金额为整数分 |
+| 权威 | 字段与错误码以 [工程规范与约定](./工程规范与约定.md) 与 `packages/ts/contracts` 为准；本文档随接口同批更新 |
+
+---
+
+## 1. 通用约定
+
+### 1.1 请求头
+
+| Header | 必填 | 说明 |
+|---|---|---|
+| `Authorization` | 除登录/回调外 | `Bearer <access_token>` |
+| `Content-Type` | POST/PUT/PATCH | `application/json` |
+| `X-Request-Id` | 否 | 客户端可传；服务端无则生成并回写响应头 |
+| `Idempotency-Key` | 写接口必填 | 创建订单、支付、退款、确认完成等；建议 UUID/ULID；24h 去重 |
+| `X-Client-Version` | 否 | 客户端版本号，便于排障 |
+
+### 1.2 响应与错误
+
+```json
+{ "code": 0, "message": "ok", "body": {} }
+```
+
+```json
+{ "code": 42001, "message": "订单当前状态不允许支付", "body": { "currentStatus": "COMPLETED" } }
+```
+
+- HTTP 状态语义：200 成功；400/401/403/404/409/422/429/500 见规范。
+- 错误 `body` 可为 `null` 或明细（字段校验错误列表、当前状态、允许值等）。
+- 字段校验错误示例：`{ "code": 42200, "message": "参数校验失败", "body": { "fields": [{ "field": "scheduledStartAt", "reason": "must be unix milliseconds" }] } }`。
+
+### 1.3 分页
+
+请求：`?cursor=<opaque>&limit=20`（limit ∈ [1,100]，默认 20）。
+响应 `body`：`{ "items": [...], "nextCursor": "…" | null, "hasMore": true }`。
+
+### 1.4 鉴权与渠道
+
+| 渠道前缀 | 身份 `actor_type` | 用户 / 端 | Token `aud` | 说明 |
+|---|---|---|---|---|
+| `/mini` | `CUSTOMER` | 微信小程序（在外子女 / 家属，用户端 / 委托人） | `mini` | 微信登录 + 手机号绑定；Casbin 角色 `role:customer` |
+| `/app` | `CUSTOMER` | 委托人 Android App（`customer-android`，Kotlin） | `app` | 短信验证码 / 密码 / 邮箱 + 密码 + refresh；`role:customer`；响应与 `/mini` 对齐 |
+| `/caregiver` | `CAREGIVER` | 陪护接单 Android App（`caregiver-android`，Kotlin，守护端 / 接单人） | `caregiver` | 账号载体 `caregiver_accounts`（激活制）；`role:caregiver`；不复存在 H5 接单端 |
+| `/admin` | `STAFF` | 运营后台 Web（`admin-web`，React+soforge-design）与运营 / 客服 Android App（`ops-android`，Kotlin） | `admin` | 后台 MFA；管理身份：超管=`platform_admin` / 经理=`county_manager` / 运营=`dispatcher` / 客服=`customer_service` / 财务=`finance`（`ops_read` 只作只读底座）+ 县区数据范围 |
+| `/webhooks` | 无（不走 JWT） | 第三方回调 | 无 JWT | 验签 + 幂等 + 立即 ACK；入账与状态变更以系统身份 `sys.pay` / `sys.verify` 记 `SYSTEM` |
+
+- Access Token 15 分钟；Refresh 7–30 天，服务端可吊销；刷新接口 `POST /api/v1/{channel}/auth/refresh`。每次刷新即轮换（旧 token 吊销并记 `replaced_by_id`）；已轮换的旧 token 再次出现视为重放，吊销该主体全部 refresh token。受保护接口鉴权时以数据库实时账号状态、Casbin 当前角色绑定与 `must_change_password` 为准（停用 / 调角色 / 改密即时生效，不依赖 JWT 旧声明）。
+- 县区数据范围：`/admin` 账号默认只能访问所属 `countyId` 的数据；`platform_admin` 策略 `dom=*` 可跨县区；具体过滤由应用层 `DataScope` 执行（订单列表/详情、指派/改派/强制完成、经营概览、审计日志均按此过滤，越县区请求返回 `403` + `40300`）。
+- **权限（Casbin）**：除公开白名单外，每个受保护接口都必须经 Casbin Enforcer 判定；模型与策略见 `config/casbin/model.conf`、`config/casbin/policy.csv`，用户-角色绑定存 `casbin_rule`。下表是策略摘要（以 CSV 为准）：
+
+| 角色 | 典型权限（obj / act） | 说明 |
+|---|---|---|
+| `role:platform_admin` | `/api/v1/admin/*` · `*`（含 `staff-users` 管理） | 平台管理员/超管；继承 `county_manager`；`staff-users` 仅超管可管理 |
+| `role:county_manager` | 继承 `dispatcher`/`finance`/`customer_service` + 陪护员审核、暂停、价目表创建/发布、合作方/证照登记、强制完成 | 县站负责人 |
+| `role:dispatcher` | `GET /api/v1/admin/orders`、`/orders/:id`；`POST /orders/:id/assign`、`/reassign`、`/incidents`；`GET /caregivers`、`/caregivers/:id`、`/compliance/expiring`、`/dashboard/overview` | 运营调度（运营后台 / ops-android） |
+| `role:finance` | `GET /settlements`、`/payments/reconciliation`、`/orders*`（只读）；`POST /orders/:id/refund`、`/settlements/batches`、`/settlements/batches/:id/confirm-paid` | 财务 |
+| `role:customer_service` | 继承 `ops_read` + `POST /orders/:id/incidents` | 客服（运营后台 / ops-android） |
+| `role:ops_read` | 各 `/api/v1/admin/*` 列表/详情 `GET` + `GET /api/v1/admin/me` + `POST /api/v1/admin/auth/logout`、`POST /api/v1/admin/auth/password/change` | 只读底座角色（不单列为登录身份） |
+| `role:caregiver` | `/api/v1/caregiver/*` · `*` | 陪诊员/护理员；对象归属由应用层校验 |
+| `role:customer` | `/api/v1/app/*`、`/api/v1/mini/*` · `*` | 委托人/家属；只能操作本人及授权患者数据（应用层校验） |
+
+- 公开白名单：`/healthz`、`/readyz`、`/api/v1/admin/auth/{captcha,login,mfa/verify,refresh,password/forgot/send,password/forgot/verify,password/forgot/reset}`（其他渠道仅限登录/验证码/刷新/找回密码类公开端点）、`/api/v1/meta/config`、`/api/v1/webhooks/*`；`/api/v1/admin/auth/logout`、`/api/v1/admin/auth/password/change`、`/api/v1/admin/me` 需 Bearer access 并通过 Casbin；其余默认拒绝。
+- 拒绝语义：未登录 `401` + `40100`；Casbin 拒绝（含跨县区/角色不足）`403` + `40300`；对象不属于当前用户/县区时由 application 返回 `40400` 或 `40300`（防枚举场景用 `404`，接口另行说明）。
+- **操作者身份（`actor_type`）**：统一四类 `STAFF` / `CUSTOMER` / `CAREGIVER` / `SYSTEM`，与 Casbin 角色分离；超管（`platform_admin`）、经理（`county_manager`）、运营（`dispatcher`）、客服（`customer_service`）、财务（`finance`）为管理身份，`ops_read` 只作只读底座；首个超管与系统岗位（`system_actors`）由初始化命令 `cmd/bootstrap` 创建。`SYSTEM` 不发 JWT、不登录、不进 Casbin，仅由服务端内部构造；自动状态变更的日志 / 审计以 `actorType=SYSTEM`、`actorId=system_actors.code`（如 `sys.timeout`）、`actorName=中文名`（如「系统超时」）落库（口径见《工程规范与约定》§7.1–§7.3）。
+
+### 1.5 操作者身份字段（时间线 / 审计 / 敏感访问）
+
+- 订单时间线（`GET /api/v1/admin/orders/:id/status-logs`、订单详情时间线）、审计日志（`GET /api/v1/admin/audit-logs`）、敏感数据访问日志条目统一带操作者快照字段：
+
+```json
+{ "actorType": "SYSTEM", "actorId": "sys.timeout", "actorName": "系统超时" }
+```
+
+- `actorType` ∈ `STAFF` / `CUSTOMER` / `CAREGIVER` / `SYSTEM`；`actorId` 为认证主体账号 ULID（`STAFF` / `CUSTOMER` / `CAREGIVER`）或系统岗位码（`SYSTEM`，`system_actors.code`）；`actorName` 为写入时展示名快照（员工姓名 / 脱敏称呼 / 系统岗位中文名）。
+- `GET /api/v1/admin/audit-logs` 支持可选查询参数 `actorType=`（四类之一，缺省不限）；`GET /api/v1/admin/orders/:id/status-logs` 条目同样返回上述字段。
+- 展示口径：`STAFF` 显示姓名 + 角色；`CUSTOMER` 显示「委托人 · 脱敏称呼」；`CAREGIVER` 显示「接单人 · 脱敏称呼」；`SYSTEM` 显示「系统 · {actorName}」（如「系统 · 系统超时」），不得展示为员工 / 账号。
+- `actorType` / `actorId` / `actorName` 由服务端在写日志时确定并随记录返回，客户端不提交、不可覆盖；日志只追加，不回填历史。
+
+---
+
+## 2. 接口清单（MVP）
+
+### 2.1 认证与账户
+
+| 方法 | 路径 | 说明 | 阶段 |
+|---|---|---|---|
+| POST | `/api/v1/mini/auth/wechat` | `wx.login` code 换会话；返回 `accessToken` / `refreshToken` / `user` | P1 |
+| POST | `/api/v1/mini/auth/phone` | 绑定手机号（微信手机号快速验证或短信验证码） | P1 |
+| POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/send` | 发送验证码（频控 + 图形验证） | P1 |
+| POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/verify` | 验证码登录/绑定 | P1 |
+| POST | `/api/v1/app/auth/email/login` | 委托人邮箱登录：`{ email, password }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt }`（随后 `GET /app/me` 取用户）；邮箱或密码错误返回 `20001`，邮箱格式错误 `42200`；失败计入连续失败锁定口径；Android 客户端登录页提供「邮箱登录」入口（当前后端委托人认证切片尚未落码，App 演示模式内置该流程） | P1 |
+| POST | `/api/v1/admin/auth/refresh`、`/api/v1/app/auth/refresh` 等 | 刷新 access token（body `{ refreshToken }`）→ 新 access + **轮换后的 refresh** | P1 |
+| POST | `/api/v1/admin/auth/logout` | 吊销 refresh token（body `{ refreshToken }`，需 Bearer access） | P1 |
+| GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区 | P1 |
+| GET | `/api/v1/caregiver/me/eligibility` | 是否可接单、缺哪些资质、保险是否有效 | P1 |
+
+**运营后台（`/api/v1/admin/auth/*`，管理身份 `STAFF`，本迭代完整实现）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/admin/auth/captcha` | 获取图形验证码：`{ captchaId, imageDataUrl, expiresAt }`（Redis TTL 2 分钟，一次性消费） |
+| POST | `/api/v1/admin/auth/login` | 账号密码登录：`{ username, password, captchaId, captchaCode }` → `200`：`{ mfaRequired:true, mfaBindRequired, mfaToken, expiresAt, mfaSecret?, otpauthUri? }`（未绑 MFA 时返回绑定密钥；失败返回 `20001`/`20002`/`20003`/`20004`） |
+| POST | `/api/v1/admin/auth/mfa/verify` | 两步验证：`{ mfaToken, code }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, mustChangePassword, user }`；`mfaBindRequired=true` 时首验即绑定 TOTP；`mfaToken` 一次性消费，同一动态码（时间步）不可重放；同一 `mfaToken` 连续 5 次动态码错误即作废（`20005`/`20006`） |
+| POST | `/api/v1/admin/auth/password/change` | 已登录修改密码：`{ oldPassword, newPassword }`（Bearer access；`mustChangePassword=true` 时仅允许本接口 / `me` / `logout` / `refresh`）→ 清除 `must_change_password` 并吊销其他 refresh token（`20010`/`20001`） |
+| POST | `/api/v1/admin/auth/password/forgot/send` | 找回密码第 1 步：`{ username }` → `{ maskedPhone, sent:true, devCode? }`（向绑定手机发短信验证码；`devCode` 仅 `env=dev` 返回，生产不返回；`20009` 频控） |
+| POST | `/api/v1/admin/auth/password/forgot/verify` | 第 2 步：`{ username, code }` → `{ resetToken, expiresAt }`（`20008` 验证码错误；同一短信验证码连续 5 次错误即作废，需重新发送） |
+| POST | `/api/v1/admin/auth/password/forgot/reset` | 第 3 步：`{ resetToken, newPassword }` → `{ reset:true }`；`resetToken` 10 分钟有效且一次性消费；重置密码、清除锁定与失败计数、吊销全部 refresh token（`20012`/`20010`） |
+| GET | `/api/v1/admin/me` | 当前员工：`id`、`username`、`name`、`actorType=STAFF`、`roleCode`、管理身份名、`countyId`、`mfaEnabled`、`mustChangePassword` |
+
+- 认证流程：员工先用「账号 + 密码 + 图形验证码」换取 5 分钟有效、一次性消费的 MFA 挑战令牌（`mfaToken`，`aud=admin-mfa`，不可访问业务接口）；首次登录或未绑定时返回 TOTP 绑定密钥（Base32）与 `otpauth://` URI，登录页同时提供「扫码添加」（二维码内容即 `otpauth://` URI）与「手动输入密钥」两种方式，用户输入 6 位动态码完成绑定并登录；已绑定直接输入 6 位动态码登录。同一 `mfaToken` 连续 5 次动态码错误即作废，需重新输入密码登录；每个 TOTP 时间步成功使用后即在 90 秒内拒绝重复提交。
+- 连续 5 次密码错误锁定 15 分钟（`20003`）；`must_change_password=true`（如初始化创建的首个超管）登录后访问业务接口返回 `403` + `20011`。
+- `refreshToken` 仅存哈希（`refresh_tokens` 表），刷新即轮换（旧 token 原子吊销、记录 `replacedById`；轮换竞争失败或已轮换 token 被重放时吊销该主体全部 refresh token）；登出、改密、重置密码吊销相应会话。
+- 验证码与密钥：图形验证码 Redis TTL 2 分钟、一次性消费；短信验证码 TTL 5 分钟、60 秒重发间隔、连续 5 次错误作废；MFA 为 TOTP（SHA-1、30 秒步长、±1 窗口，成功后按时间步防重放）；`mfa_token` / `reset_token` 为一次性短期凭证（分别 5 / 10 分钟，Redis 记录 `jti` 消费状态）；`mfa_secret_enc` 用 AES-256-GCM 加密（开发期密钥由 `GC_JWT_SECRET` 域分离派生，生产可注入 `GC_MFA_ENC_KEY`）；密码用 bcrypt 哈希；`staff_users.phone_enc`/`mfa_secret_enc` 解密密钥同源。
+
+### 2.2 目录与报价（小程序 / 后台）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/mini/catalog/counties` | 已开通县区列表 |
+| GET | `/api/v1/mini/catalog/hospitals?countyId=` | 县域合作医院与准入状态 |
+| GET | `/api/v1/mini/catalog/skus?countyId=` | 可售 SKU、挂牌价、包含/不包含服务、合规提示 |
+| POST | `/api/v1/mini/quotes` | 服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `lines[]`、`totalCents`、`quoteId`、`expiresAt` |
+| GET | `/api/v1/admin/price-books?countyId=` | 价目表版本列表 |
+| POST | `/api/v1/admin/price-books` | 新建草稿版本 |
+| POST | `/api/v1/admin/price-books/:id/publish` | 发布（高敏操作：二次确认 + 审计） |
+
+**报价响应示例**
+
+```json
+{
+  "code": 0, "message": "ok",
+  "body": {
+    "quoteId": "01J9Z5X8K3M2N7P4Q6R8S0T3A1",
+    "countyId": "01J9Z5X8K3M2N7P4Q6R8S0T2W5",
+    "skuCode": "ESCORT_HALF",
+    "lines": [
+      { "code": "BASE", "label": "基础半天陪诊 × 1次", "amountCents": 12800 },
+      { "code": "HOLIDAY", "label": "法定节假日服务费（+30%）", "amountCents": 3840 }
+    ],
+    "totalCents": 16640,
+    "expiresAt": 1766635200000
+  }
+}
+```
+
+### 2.3 患者与同意（小程序 / App）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/mini/patients` | 我的患者档案列表（脱敏） |
+| POST | `/api/v1/mini/patients` | 新增患者（姓名、性别、出生年、县区、风险项）；敏感信息单独加密 |
+| PATCH | `/api/v1/mini/patients/:id` | 修改基础信息；敏感字段修改需重新授权 |
+| POST | `/api/v1/mini/patients/:id/authorize` | 提交授权（关系、范围、电子签名/证据） |
+| GET | `/api/v1/mini/compliance/consents/current` | 当前生效的隐私政策、敏感信息、风险告知版本 |
+| POST | `/api/v1/mini/compliance/consents` | 记录同意（模板 code + 版本 + 渠道 + 证据） |
+| GET | `/api/v1/mini/contracts/preview?skuCode=` | 合同模板预览（含价格、服务边界、禁止项） |
+| POST | `/api/v1/mini/contracts/sign` | 签署合同（电子签或手写签名 + 短信存证） |
+
+### 2.4 订单（小程序 / App / 后台）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/mini/orders` | 创建订单（需 `Idempotency-Key`、`consentVersion`、`contractVersion`、患者；服务端重新报价并锁快照） |
+| GET | `/api/v1/mini/orders?status=&cursor=&limit=` | 我的订单列表 |
+| GET | `/api/v1/mini/orders/:id` | 订单详情（状态时间线、合同、服务记录摘要、可执行操作） |
+| POST | `/api/v1/mini/orders/:id/cancel` | 取消并试算退款（`reason`；`Idempotency-Key`） |
+| POST | `/api/v1/mini/orders/:id/confirm` | 家属确认完成（`Idempotency-Key`；24h 自动确认由 Worker 执行） |
+| POST | `/api/v1/mini/orders/:id/reviews` | 评价（1–5 星 + 文本；敏感词审核） |
+| POST | `/api/v1/mini/orders/:id/reschedule` | 改期（重算价格快照或按新版本报价） |
+
+**创建订单请求**
+
+```json
+{
+  "countyId": "01J9Z5X8K3M2N7P4Q6R8S0T2W5",
+  "skuCode": "ESCORT_HALF",
+  "patientId": "01J9Z5X8K3M2N7P4Q6R8S0T3B1",
+  "scheduledStartAt": 1766632800000,
+  "scheduledEndAt": 1766647200000,
+  "consentVersion": "consent-2026-12",
+  "contractVersion": "contract-2026-12",
+  "remark": "老人耳背，请说方言"
+}
+```
+
+**创建订单响应（节选）**
+
+```json
+{
+  "code": 0, "message": "ok",
+  "body": {
+    "order": {
+      "id": "01J9Z5X8K3M2N7P4Q6R8S0T2X1",
+      "orderNo": "GC2612250001",
+      "customerId": "01J9Z5X8K3M2N7P4Q6R8S0T2V4",
+      "countyId": "01J9Z5X8K3M2N7P4Q6R8S0T2W5",
+      "skuCode": "ESCORT_HALF",
+      "category": "ESCORT",
+      "status": "DRAFT",
+      "paymentStatus": "UNPAID",
+      "totalCents": 12800,
+      "paidCents": 0,
+      "scheduledStartAt": 1766632800000,
+      "scheduledEndAt": 1766647200000,
+      "createdAt": 1766631600000,
+      "updatedAt": 1766631600000,
+      "deletedAt": 0
+    }
+  }
+}
+```
+
+**后台订单接口**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/admin/orders?countyId=&status=&cursor=&limit=` | 调度工作台列表（支持 `DISPATCHING`、超时筛选） |
+| GET | `/api/v1/admin/orders/:id` | 全时间线、状态日志、指派记录、支付、审计 |
+| POST | `/api/v1/admin/orders/:id/assign` | 人工指派（`caregiverId`, `reason`）；服务端跑资格校验 |
+| POST | `/api/v1/admin/orders/:id/reassign` | 改派（`reason` 必填；审计） |
+| POST | `/api/v1/admin/orders/:id/force-complete` | 强制完成（仅 `county_manager`/`platform_admin` + 二次确认 + 原因） |
+| POST | `/api/v1/admin/orders/:id/refund` | 发起退款（金额、原因；不可超过已付） |
+| POST | `/api/v1/admin/orders/:id/incidents` | 建事故工单/冻结结算 |
+| GET | `/api/v1/admin/orders/:id/status-logs` | 状态流转日志 |
+
+**订单工作台与人工派单（本迭代实现口径）**
+
+- 订单列表：`status` 可选（订单状态枚举，非法值 `422` + `42200`）；`overdue=1|true` 仅返回 `PAID` / `DISPATCHING` 且 `created_at <= now - 5 分钟` 的未指派超时单（5 分钟告警阈值）；排序固定 `created_at DESC, id DESC`，`cursor` 取上一页最后一条 `id`。响应 `{ items:[{ id, orderNo, countyId, countyName, skuCode, skuName, category, status, paymentStatus, totalCents, paidCents, refundedCents, scheduledStartAt, scheduledEndAt, actualCheckinAt, actualCheckoutAt, createdAt, updatedAt, caregiverId, caregiverName, assignmentStatus, assignmentExpiresAt }], nextCursor, hasMore }`。非 `platform_admin` 只能查本县区（`countyId=` 越权返回 `403` + `40300`）。
+- 订单详情：在列表字段基础上返回 `customerId`、`version`、`items[]`（`skuCode/name/quantity/unitPriceCents/amountCents`）、`patientSnapshot`（脱敏快照 JSON）、`priceSnapshot{ priceBookId, priceBookVersion, snapshot, createdAt }`、`assignments[]`（`id/caregiverId/caregiverName/status/offeredAt/expiresAt/acceptedAt/createdAt`）与 `statusLogs[]`（`id/fromStatus/toStatus/operatorType/operatorId/operatorName/channel/reason/requestId/createdAt`）。`GET /api/v1/admin/orders/:id/status-logs` 返回 `{ items: statusLogs[] }`。越县区访问返回 `403` + `40300`。
+- 人工指派 `POST /api/v1/admin/orders/:id/assign`：`{ caregiverId, reason? }`。仅 `PAID` / `DISPATCHING` 状态可指派（其他状态 `422` + `42001`，`body` 带 `{ currentStatus, allowedStatus }`）；`PAID` 单在同一事务内先记 `PAID → DISPATCHING`（「支付完成进入派单」）再记 `DISPATCHING → ASSIGNED`；指派前执行上岗资格校验（失败 `422` + `43001`，`body` 带 `{ caregiverId, reasons: [...] }`）；写入 `order_assignments`（`OFFERED`，邀约 90 秒过期，`expiresAt = now + 90000`）、`order_status_logs`（`operator_type=STAFF`、`operator_name` 为操作员工姓名）与 `audit_logs`（`ORDER_ASSIGN`）。成功返回最新订单详情。
+- 改派 `POST /api/v1/admin/orders/:id/reassign`：`{ caregiverId?, reason }`，`reason` 必填。仅 `ASSIGNED` / `ACCEPTED` 可改派；先把订单退回 `DISPATCHING` 并取消活跃邀约（`CANCELLED`）；若提供 `caregiverId`（不可与当前指派相同）则重新执行资格校验，并在同一事务内再次 `DISPATCHING → ASSIGNED` 创建新 `OFFERED` 邀约。写 `audit_logs`（`ORDER_REASSIGN`）。成功返回最新订单详情。
+- 强制完成 `POST /api/v1/admin/orders/:id/force-complete`：仅 `county_manager` / `platform_admin`（Casbin）；仅 `IN_SERVICE` / `PENDING_CONFIRM` 可强制完成（其他状态 `42001`）；body `{ reason, confirm: true }`，`confirm` 必须为 `true`（否则 `422` + `42200`）；`COMPLETED`、`actual_checkout_at` 为空时写当前毫秒，写 `order_status_logs`（`STAFF`）与 `audit_logs`（`ORDER_FORCE_COMPLETE`）。成功返回最新订单详情。
+- 上岗资格硬校验（本迭代已实现）：陪护员存在、未删除、`status=ACTIVE`、与订单同县区，且 `caregiver_credentials` 中 `verified=true` 且未过期的 `HEALTH_CERT`、`TRAINING_PASS`、`INSURANCE`（SKU `requires_care_aide=true` 时追加 `CARE_AIDE_LEVEL`）；暂停/拉黑按非 `ACTIVE` 处理。`24h 班后休息 ≥ 8h` 与医院准入协议校验依赖排班/医院表，尚未建表；落地后在 `caregiver` 模块补齐（未通过同样返回 `43001`）。
+
+### 2.5 支付与退款（小程序 / 后台 / 回调）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/mini/orders/:id/payments` | 发起支付（`Idempotency-Key`）→ 返回微信小程序支付参数；陪诊全额、陪护首日/定金 |
+| GET | `/api/v1/mini/orders/:id/payments` | 支付状态 |
+| POST | `/api/v1/mini/orders/:id/invoices` | 申请开票（P2） |
+| POST | `/api/v1/webhooks/wechat-pay` | 微信支付回调：验签 → 落库 → 幂等 → 返回成功；订单状态变更异步/事务内完成 |
+| POST | `/api/v1/webhooks/refund` | 退款回调（如与支付回调分开） |
+| GET | `/api/v1/admin/payments/reconciliation?date=` | 日终对账结果（只读） |
+
+> 回调响应：微信要求成功返回其约定格式时，以微信官方文档为准；内部处理保证先落库、幂等、可重放。
+
+### 2.6 接单端（陪护接单 Android App：`caregiver-android`，Kotlin）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/caregiver/offers` | 可抢单池（按县区、资质、距离过滤） |
+| POST | `/api/v1/caregiver/offers/:id/accept` | 接单/接受指派（乐观锁；失败返回 `409` / `43002`） |
+| POST | `/api/v1/caregiver/offers/:id/reject` | 拒单（`reason`） |
+| GET | `/api/v1/caregiver/orders?status=` | 我的任务（进行中/历史） |
+| GET | `/api/v1/caregiver/orders/:id` | 任务详情（接单后才返回完整地址/联系人） |
+| POST | `/api/v1/caregiver/orders/:id/checkin` | 到达签到（`lat`, `lng`, `accuracyM`, `photoFileId?`）；服务端校验 500m 围栏 + 状态 |
+| POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | 更新任务清单项（完成/备注/照片） |
+| POST | `/api/v1/caregiver/orders/:id/records` | 提交服务记录与交接单（`Idempotency-Key`） |
+| POST | `/api/v1/caregiver/orders/:id/incidents` | 异常上报/SOS（类型、描述、照片） |
+| POST | `/api/v1/caregiver/orders/:id/locations` | 批量位置点（`points:[{lat,lng,atMs,accuracyM}]`；仅 `IN_SERVICE` 等允许状态） |
+| POST | `/api/v1/caregiver/files/presign` | 申请 RustFS 预签名上传（`purpose`, `contentType`, `sizeBytes`）→ `uploadUrl`, `fileId`, `objectKey` |
+| POST | `/api/v1/caregiver/files/complete` | 确认上传完成（`fileId`, `sizeBytes`） |
+| GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED） |
+| GET | `/api/v1/caregiver/credentials` | 我的资质与到期提醒 |
+| POST | `/api/v1/caregiver/credentials` | 上传/更新资质（进入人工审核） |
+
+**签到失败示例（超围栏）**
+
+```json
+{
+  "code": 43010,
+  "message": "签到位置距离服务地点超过 500 米，请到院后重试或联系运营",
+  "body": { "distanceM": 812, "limitM": 500, "canManualReview": true }
+}
+```
+
+> `43010`（`CHECKIN_OUT_OF_GEOFENCE`）已登记在《工程规范与约定》§3.3 与 `@guard-care/contracts`。
+
+### 2.7 运营后台：陪护员、合作方、合规、结算
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/admin/caregivers?countyId=&cursor=&limit=` | 陪护员列表（本迭代实现）：按 `created_at DESC, id DESC` 游标分页，`limit` 默认 50、上限 100；响应 `{ items:[{ id, name, countyId, status, rating, completedOrders, credentials:[{ type, verified, expiresAt }] }], nextCursor, hasMore }`；非 `platform_admin` 仅返回本县区（`countyId=` 越权 `403` + `40300`）；`credentials` 含全部已登记证照及有效期，供派单前资格预判（最终以指派时服务端校验为准） |
+| GET | `/api/v1/admin/caregivers/:id` | 档案、资质、培训、排班、评分 |
+| POST | `/api/v1/admin/caregivers` | 新建陪护员（入驻） |
+| POST | `/api/v1/admin/caregivers/:id/verify` | 审核资质（通过/驳回 + 原因；审计） |
+| POST | `/api/v1/admin/caregivers/:id/suspend` | 暂停/恢复/拉黑（`reason`） |
+| GET | `/api/v1/admin/compliance/expiring?days=30` | 证照/保险到期清单（健康证、护理员证、合作方许可、车辆保险） |
+| GET | `/api/v1/admin/partners` / POST `/api/v1/admin/partners` | 合作方（医院/车队/餐饮） |
+| POST | `/api/v1/admin/partners/:id/licenses` | 登记/更新合作方证照（到期自动下架逻辑） |
+| GET | `/api/v1/admin/settlements?countyId=&status=` | 结算批次 |
+| POST | `/api/v1/admin/settlements/batches` | 生成结算批次（T+7 到期、排除冻结） |
+| POST | `/api/v1/admin/settlements/batches/:id/confirm-paid` | 登记线下打款回单（`payoutRef`, `paidAtMs`；审计） |
+| GET | `/api/v1/admin/dashboard/overview?countyId=&date=` | 经营概览（订单、GMV、平台毛利、待派单、事故、到期） |
+| GET | `/api/v1/admin/audit-logs?cursor=&limit=&actorType=&countyId=` | 审计日志（只读；`actorType` ∈ `STAFF`/`CUSTOMER`/`CAREGIVER`/`SYSTEM`，返回 `actorType/actorId/actorName` 快照；`body.items[]` 含 `id/createdAt/actorType/actorId/actorName/action/resource/resourceId/countyId/ip/requestId/detail`；非 `platform_admin` 仅返回本县区记录，`countyId` 仅 `platform_admin` 可指定） |
+
+**账号与权限（管理身份，仅 `role:platform_admin` 超管）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/admin/staff-users?cursor=&limit=` | 后台账号列表：`{ items:[{ id, username, name, roleCode, roleName, countyId, mfaEnabled, mfaBoundAt, lastLoginAt, status, isBuiltin }], nextCursor, hasMore }` |
+| POST | `/api/v1/admin/staff-users` | 新建员工账号：`{ username, name, phone, roleCode, countyId?, initialPassword }`；校验角色白名单（`platform_admin`/`county_manager`/`dispatcher`/`finance`/`customer_service`；`ops_read` 不作为独立身份）、密码强度（`20010`）、用户名/手机号唯一（`40900`）；写审计（`actor_type=STAFF`） |
+| PATCH | `/api/v1/admin/staff-users/:id/role` | 调整管理身份角色：`{ roleCode, reason }`；`isBuiltin=true` 的首个超管禁止改角色/停用（`403` + `40300`）；写审计 |
+
+- 账号列表默认按 `created_at DESC, id DESC` 游标分页；`ops_read` 仅作为权限底座，不出现在可选身份列表。
+- 系统身份（`system_actors`）不提供 HTTP 管理端点，也不出现在账号列表中；只在 `cmd/bootstrap` 初始化 / 迁移中维护。
+
+**经营概览（运营后台壳）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/admin/dashboard/overview?countyId=&date=` | 经营概览：`{ countyId, date, staffTotal, staffActive, systemActorCount, caregiversActive, pendingDispatch, inServiceOrders, openIncidents, todayOrders, todayGmvCents, generatedAt }`（全部为数据库实时统计；无数据返回 0） |
+
+### 2.8 系统
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/healthz` | 进程存活（不走 `/api/v1`） |
+| GET | `/readyz` | PostgreSQL / Redis / RustFS 就绪检查 |
+| GET | `/api/v1/meta/config` | 客户端配置（县区、客服电话、协议版本；可缓存） |
+
+---
+
+## 3. 幂等与并发
+
+- 写接口 `Idempotency-Key`：同用户 + 同路由 + 同 key 24h 内返回首次响应；请求体 hash 不同返回 `40900`。
+- 支付回调：`transaction_id` 唯一；重复回调直接 ACK；订单状态迁移在事务内、带状态检查。
+- 接单/派单：`order_assignments` 乐观锁（`UPDATE ... WHERE status='OFFERED'` 影响行数=1）；失败返回 `409` 或 `43002`。
+- 订单更新：`version` 乐观锁；冲突返回 `40900`，客户端重试拉取最新状态。
+- 取消/退款：`refund_orders.refund_no` 唯一；退款金额以服务端试算为准。
+
+---
+
+## 4. 回调（Webhook）
+
+| 回调 | 验签 | 处理顺序 |
+|---|---|---|
+| 微信支付 | 平台证书验签 + 解密 | 验签 → 原始报文落 `payment_txns`（唯一 transaction_id）→ 幂等检查 → 事务更新支付/订单/Outbox → ACK |
+| 退款 | 同上 | 落库 → 幂等 → 更新退款单/订单/账本 → Outbox → ACK |
+| 电子签 | 供应商签名校验 | 落库 → 更新 `contract_instances` → Outbox → ACK |
+| 保险 | 供应商签名/密钥 | 落库 → 更新 `insurance_policies` → ACK |
+
+回调返回体按供应商要求；内部统一记 `webhook_events`（或 `payment_txns`）便于重放与对账。
+
+---
+
+## 5. 错误码补充约定
+
+- 新错误码先改《工程规范与约定》§3.3 与 `packages/ts/contracts/src/envelope.ts`，再在 Go 中定义常量；三处必须一致。
+- 业务错误码段：`42xxx` 订单/交易、`43xxx` 履约/派单/资质、`44xxx` 合规/合同/同意；`40xxx` 通用协议错误。
+- 错误 `message` 面向用户；内部细节只进日志/`requestId` 关联。
+
+---
+
+## 6. OpenAPI 与契约同步
+
+- Go 服务端（仓库根 module）暴露 `/openapi.json`（后续用 `swaggo` 或手写 OpenAPI 3.1）；CI 校验 DTO 与 `packages/ts/contracts` 的字段集合一致（golden JSON 测试）。
+- 本文档是接口评审入口；实际实现以 OpenAPI 与 `contracts` 为机器可读契约。
+- 破坏性变更走 `/api/v2`；`/api/v1` 只做兼容新增（新增可选字段、新增枚举值须评审消费端兼容性）。

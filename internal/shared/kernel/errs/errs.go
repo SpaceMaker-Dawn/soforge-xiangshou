@@ -1,0 +1,102 @@
+package errs
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Error codes. Only add; never change the meaning of an existing code.
+const (
+	CodeOK           = 0
+	CodeBadRequest   = 40000
+	CodeUnauthorized = 40100
+	CodeForbidden    = 40300
+	CodeNotFound     = 40400
+	CodeConflict     = 40900
+	CodeValidation   = 42200
+	CodeRateLimited  = 42900
+	CodeInternal     = 50000
+
+	CodeInvalidCredentials     = 20001
+	CodeCaptchaInvalid         = 20002
+	CodeAccountLocked          = 20003
+	CodeAccountDisabled        = 20004
+	CodeMFACodeInvalid         = 20005
+	CodeMFATokenInvalid        = 20006
+	CodeRefreshTokenInvalid    = 20007
+	CodeSMSCodeInvalid         = 20008
+	CodeSMSRateLimited         = 20009
+	CodePasswordPolicy         = 20010
+	CodePasswordChangeRequired = 20011
+	CodeResetTokenInvalid      = 20012
+
+	CodeOrderStateInvalid    = 42001
+	CodeOrderNotPayable      = 42002
+	CodeOrderQuoteExpired    = 42003
+	CodeCaregiverNotEligible = 43001
+	CodeDispatchOfferExpired = 43002
+)
+
+type AppError struct {
+	Code       int
+	HTTPStatus int
+	Message    string
+	Body       any
+}
+
+func (e *AppError) Error() string { return fmt.Sprintf("apperror(%d): %s", e.Code, e.Message) }
+
+func New(code, status int, message string, body any) *AppError {
+	return &AppError{Code: code, HTTPStatus: status, Message: message, Body: body}
+}
+
+func BadRequest(message string, body any) *AppError {
+	return New(CodeBadRequest, http.StatusBadRequest, message, body)
+}
+
+func Validation(message string, body any) *AppError {
+	return New(CodeValidation, http.StatusUnprocessableEntity, message, body)
+}
+
+func Unauthorized(code int, message string) *AppError {
+	return New(code, http.StatusUnauthorized, message, nil)
+}
+
+func Forbidden(code int, message string) *AppError {
+	return New(code, http.StatusForbidden, message, nil)
+}
+
+func NotFound(message string) *AppError {
+	return New(CodeNotFound, http.StatusNotFound, message, nil)
+}
+
+func Conflict(message string) *AppError {
+	return New(CodeConflict, http.StatusConflict, message, nil)
+}
+
+func TooManyRequests(code int, message string) *AppError {
+	return New(code, http.StatusTooManyRequests, message, nil)
+}
+
+func Internal(message string) *AppError {
+	return New(CodeInternal, http.StatusInternalServerError, message, nil)
+}
+
+// IsUniqueViolation reports whether err is a PostgreSQL unique_violation (23505).
+func IsUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func As(err error) (*AppError, bool) {
+	if err == nil {
+		return nil, false
+	}
+	if e, ok := err.(*AppError); ok {
+		return e, true
+	}
+	return nil, false
+}

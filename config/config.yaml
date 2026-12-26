@@ -1,0 +1,127 @@
+# guard-care 项目级统一配置（提交 git；非密钥）
+# 规则：
+#   1. 项目级配置只在 config.yaml（公共基线）与 config.local.yaml（本机/环境覆盖，不入库）两处维护；
+#   2. 不再拆 config/server、config/web、config/android、config/deploy 子目录；
+#   3. 密钥（JWT_SECRET、RUSTFS_SECRET_KEY、支付/短信密钥等）不写进任何 yaml，走环境变量 GC_*（见 docs/后端DDD架构.md §9）；
+#   4. 权限模型与策略单独放 config/casbin/（model.conf + policy.csv），本文件只声明其路径与加载方式。
+# 消费方式：
+#   - Go 服务端（cmd/api、cmd/worker）：GC_CONFIG_DIR 下读 config.yaml，存在 config.local.yaml 则深度合并覆盖，GC_* 环境变量最高优先；
+#   - Web（apps/admin-web、apps/website）：构建期由 vite.config.ts 读取本文件 web.<app> 段注入 VITE_*，本机覆盖写 config.local.yaml；
+#   - 小程序（apps/miniapp）：构建期读取 miniapp 段注入；
+#   - Android（apps/customer-android、caregiver-android、ops-android）：构建期读取 android / clients 段注入 BuildConfig；
+#   - 字段只增不删、不改义；新增配置项先改本文件与 config.local.yaml 样例，再同步 docs/。
+
+app:
+  name: guard-care
+  displayName: 守伴
+  productName: 守伴陪诊陪护
+  env: dev
+
+server:
+  httpAddr: ":8080"
+  readTimeout: "10s"
+  writeTimeout: "15s"
+  shutdownTimeout: "10s"
+
+database:
+  dsn: "postgres://guard_care:guard_care@localhost:5432/guard_care?sslmode=disable"
+  maxOpenConns: 25
+  maxIdleConns: 10
+  connMaxLifetime: "30m"
+  slowThreshold: "200ms"
+
+redis:
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+
+rustfs:
+  endpoint: "http://localhost:9000"
+  accessKey: "rustfsadmin"
+  secretKey: "rustfsadmin"
+  bucket: "guard-care"
+  region: "us-east-1"
+  useSSL: false
+
+auth:
+  issuer: "guard-care"
+  accessTTL: "15m"
+  refreshTTL: "168h"
+  # 以下密钥不写 yaml，由环境变量注入：
+  # GC_JWT_SECRET（>=32 字节）、GC_RUSTFS_SECRET_KEY、GC_SMS_ACCESS_KEY 等
+
+casbin:
+  modelPath: "casbin/model.conf"   # 相对 config/ 目录
+  policyPath: "casbin/policy.csv" # 相对 config/ 目录
+  tableName: "casbin_rule"        # 用户-角色绑定与动态策略落库表（GORM adapter 维护）
+  autoLoadPolicy: true
+
+storage:
+  presignPutTTL: "5m"
+  presignGetTTL: "10m"
+  maxImageBytes: 20971520
+  maxVideoBytes: 52428800
+
+log:
+  level: info
+  format: json
+
+# Web 端（React 全家桶 + soforge-design，Vite 构建期读取）
+web:
+  allowedOrigins: # 服务端 CORS 白名单，取 admin/web baseUrl 的 origin
+    - "http://localhost:5173"
+    - "http://localhost:5175"
+  admin:
+    appName: "守伴运营后台"
+    baseUrl: "http://localhost:5173"
+    apiBaseUrl: "http://localhost:8080/api/v1"
+    defaultCountyId: "01J9Z5X8K3M2N7P4Q6R8S0T2W5"
+  website:
+    siteName: "守伴 GuardCare"
+    baseUrl: "http://localhost:5175"
+    apiBaseUrl: "http://localhost:8080/api/v1"
+    contactPhone: "400-000-0000"
+    appDownloadUrl: "https://example.com/guard-care/app"
+
+# 微信小程序（Taro 4 + React 18 + TS，构建期读取）
+miniapp:
+  appId: "" # 微信小程序 AppID，占位不写真实值
+  apiBaseUrl: "http://localhost:8080/api/v1"
+
+# 三款 Android App 共用的构建期参数
+clients:
+  apiBaseUrl: "http://localhost:8080/api/v1" # 模拟器访问宿主机；真机联调在 config.local.yaml 覆盖
+
+# Android 工程参数与依赖版本（版本号唯一权威源在本段；gradle/libs.versions.toml 由本段派生并保持同步）
+android:
+  # 首版后端 /app/* 与 /caregiver/* 业务接口尚未上线：true=App 走内置演示数据（Demo Repository），false=走真实 HTTP 接口
+  demoMode: true
+  sdk:
+    min: 26
+    compile: 35
+    target: 35
+  versions:
+    agp: "8.9.0"
+    kotlin: "2.1.0"
+    composeBom: "2025.02.00"
+    coreKtx: "1.15.0"
+    activityCompose: "1.10.0"
+    lifecycle: "2.8.7"
+    coroutines: "1.10.1"
+    serialization: "1.8.0"
+    retrofit: "2.11.0"
+    okhttp: "4.12.0"
+    navigationCompose: "2.8.7"
+    androidxTestJunit: "1.2.1"
+    espresso: "3.6.1"
+    junit: "4.13.2"
+  apps:
+    customer:
+      applicationId: "com.guardcare.customer"
+      label: "守伴"
+    caregiver:
+      applicationId: "com.guardcare.caregiver"
+      label: "守伴陪护端"
+    ops:
+      applicationId: "com.guardcare.ops"
+      label: "守伴运营端"
