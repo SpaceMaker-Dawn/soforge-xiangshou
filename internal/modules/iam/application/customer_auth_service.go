@@ -24,6 +24,7 @@ type CustomerAuthService struct {
 	cipher     Cipher
 	tokens     TokenService
 	roles      RoleStore
+	sms        SMSService
 	refreshTTL time.Duration
 }
 
@@ -35,11 +36,12 @@ func NewCustomerAuthService(
 	cipher Cipher,
 	tokens TokenService,
 	roles RoleStore,
+	sms SMSService,
 	refreshTTL time.Duration,
 ) *CustomerAuthService {
 	return &CustomerAuthService{
 		users: users, refresh: refresh, loginLogs: loginLogs, hasher: hasher, cipher: cipher,
-		tokens: tokens, roles: roles, refreshTTL: refreshTTL,
+		tokens: tokens, roles: roles, sms: sms, refreshTTL: refreshTTL,
 	}
 }
 
@@ -72,6 +74,59 @@ func invalidCustomerSession() error {
 	return errs.New(errs.CodeRefreshTokenInvalid, http.StatusUnauthorized, "登录已失效，请重新登录", nil)
 }
 
+func invalidCustomerPhoneCredentials() error {
+	return errs.New(errs.CodeInvalidCredentials, http.StatusUnauthorized, "手机号或密码错误", nil)
+}
+
+// loginWithPassword applies the shared customer password login policy (status, lock, failure counter, session).
+func (s *CustomerAuthService) loginWithPassword(ctx context.Context, u *domain.CustomerUser, password string, meta RequestMeta, invalid error) (*CustomerTokenResult, error) {
+	if u.Status != domain.CustomerActive {
+		s.appendLoginLog(ctx, u, false, meta)
+		return nil, errs.New(errs.CodeAccountDisabled, http.StatusForbidden, "账号已停用，请联系客服", nil)
+	}
+	now := clock.NowMillis()
+	// Lock window has elapsed: clear the previous failure streak before counting new attempts.
+	if u.LockedUntil > 0 && u.LockedUntil <= now {
+		u.LockedUntil = 0
+		u.FailedAttempts = 0
+		u.UpdatedAt = now
+		if err := s.users.Update(ctx, u); err != nil {
+			return nil, err
+		}
+	}
+	if u.LockedUntil > now {
+		return nil, customerAccountLocked()
+	}
+	if u.PasswordHash == "" || !s.hasher.Compare(u.PasswordHash, password) {
+		u.FailedAttempts++
+		if u.FailedAttempts >= maxFailedAttempts {
+			u.LockedUntil = now + lockDurationMs
+		}
+		u.UpdatedAt = now
+		if err := s.users.Update(ctx, u); err != nil {
+			return nil, err
+		}
+		s.appendLoginLog(ctx, u, false, meta)
+		if u.LockedUntil > now {
+			return nil, customerAccountLocked()
+		}
+		return nil, invalid
+	}
+	u.FailedAttempts = 0
+	u.LockedUntil = 0
+	u.LastLoginAt = now
+	u.UpdatedAt = now
+	if err := s.users.Update(ctx, u); err != nil {
+		return nil, err
+	}
+	// Bind role:customer so Casbin allows /api/v1/app/* (idempotent for repeat logins).
+	if err := s.roles.EnsureRole(u.ID, domain.RoleCustomer); err != nil {
+		return nil, err
+	}
+	s.appendLoginLog(ctx, u, true, meta)
+	return s.issueCustomerSession(ctx, u, meta, now)
+}
+
 // EmailLogin implements POST /api/v1/app/auth/email/login.
 // Email format errors return 42200; wrong credentials 20001; 5 consecutive failures lock for 15 minutes (20003).
 func (s *CustomerAuthService) EmailLogin(ctx context.Context, in CustomerEmailLoginInput, meta RequestMeta) (*CustomerTokenResult, error) {
@@ -90,51 +145,149 @@ func (s *CustomerAuthService) EmailLogin(ctx context.Context, in CustomerEmailLo
 		s.appendLoginLog(ctx, nil, false, meta)
 		return nil, invalidCustomerCredentials()
 	}
+	return s.loginWithPassword(ctx, u, in.Password, meta, invalidCustomerCredentials())
+}
+
+// PasswordLogin implements POST /api/v1/app/auth/password/login (phone + password).
+func (s *CustomerAuthService) PasswordLogin(ctx context.Context, in CustomerPasswordLoginInput, meta RequestMeta) (*CustomerTokenResult, error) {
+	phone := domain.NormalizePhone(in.Phone)
+	if !domain.ValidCustomerPhone(phone) {
+		return nil, errs.Validation("手机号格式不正确", nil)
+	}
+	if in.Password == "" {
+		return nil, errs.Validation("请输入密码", nil)
+	}
+	u, err := s.users.FindByPhoneHash(ctx, s.cipher.PhoneHash(phone))
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		s.appendLoginLog(ctx, nil, false, meta)
+		return nil, invalidCustomerPhoneCredentials()
+	}
+	return s.loginWithPassword(ctx, u, in.Password, meta, invalidCustomerPhoneCredentials())
+}
+
+// SendSmsCode implements POST /api/v1/app/auth/sms/send.
+func (s *CustomerAuthService) SendSmsCode(ctx context.Context, in CustomerSendSmsInput) (*CustomerSmsCodeResult, error) {
+	phone := domain.NormalizePhone(in.Phone)
+	if !domain.ValidCustomerPhone(phone) {
+		return nil, errs.Validation("手机号格式不正确", nil)
+	}
+	code, err := s.sms.SendAppCode(ctx, s.cipher.PhoneHash(phone), phone)
+	if err != nil {
+		return nil, err
+	}
+	res := &CustomerSmsCodeResult{Sent: true, RetryAfterSeconds: 60}
+	if s.sms.DevEcho() {
+		res.DevCode = code
+	}
+	return res, nil
+}
+
+// VerifySmsCode implements POST /api/v1/app/auth/sms/verify: logs in or auto-registers a CUSTOMER account.
+func (s *CustomerAuthService) VerifySmsCode(ctx context.Context, in CustomerSmsVerifyInput, meta RequestMeta) (*CustomerTokenResult, error) {
+	phone := domain.NormalizePhone(in.Phone)
+	if !domain.ValidCustomerPhone(phone) {
+		return nil, errs.Validation("手机号格式不正确", nil)
+	}
+	code := strings.TrimSpace(in.Code)
+	if code == "" {
+		return nil, errs.Validation("请输入验证码", nil)
+	}
+	hash := s.cipher.PhoneHash(phone)
+	if !s.sms.VerifyAppCode(ctx, hash, code) {
+		return nil, errs.New(errs.CodeSMSCodeInvalid, http.StatusBadRequest, "短信验证码错误或已过期", nil)
+	}
+	now := clock.NowMillis()
+	u, err := s.users.FindByPhoneHash(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	created := false
+	if u == nil {
+		enc, err := s.cipher.Encrypt(phone)
+		if err != nil {
+			return nil, err
+		}
+		u = &domain.CustomerUser{
+			ID: id.New(), PhoneEnc: enc, PhoneHash: hash, Status: domain.CustomerActive,
+			LastLoginAt: now, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := s.users.Create(ctx, u); err != nil {
+			// Concurrent first login: reuse the account created by the other request.
+			existing, ferr := s.users.FindByPhoneHash(ctx, hash)
+			if ferr != nil || existing == nil {
+				return nil, err
+			}
+			u = existing
+		} else {
+			created = true
+		}
+	}
 	if u.Status != domain.CustomerActive {
 		s.appendLoginLog(ctx, u, false, meta)
 		return nil, errs.New(errs.CodeAccountDisabled, http.StatusForbidden, "账号已停用，请联系客服", nil)
 	}
-	now := clock.NowMillis()
-	// Lock window has elapsed: clear the previous failure streak before counting new attempts.
-	if u.LockedUntil > 0 && u.LockedUntil <= now {
-		u.LockedUntil = 0
+	if !created {
 		u.FailedAttempts = 0
+		u.LockedUntil = 0
+		u.LastLoginAt = now
 		u.UpdatedAt = now
 		if err := s.users.Update(ctx, u); err != nil {
 			return nil, err
 		}
 	}
-	if u.LockedUntil > now {
-		return nil, customerAccountLocked()
-	}
-	if u.PasswordHash == "" || !s.hasher.Compare(u.PasswordHash, in.Password) {
-		u.FailedAttempts++
-		if u.FailedAttempts >= maxFailedAttempts {
-			u.LockedUntil = now + lockDurationMs
-		}
-		u.UpdatedAt = now
-		if err := s.users.Update(ctx, u); err != nil {
-			return nil, err
-		}
-		s.appendLoginLog(ctx, u, false, meta)
-		if u.LockedUntil > now {
-			return nil, customerAccountLocked()
-		}
-		return nil, invalidCustomerCredentials()
-	}
-	u.FailedAttempts = 0
-	u.LockedUntil = 0
-	u.LastLoginAt = now
-	u.UpdatedAt = now
-	if err := s.users.Update(ctx, u); err != nil {
-		return nil, err
-	}
-	// Bind role:customer so Casbin allows /api/v1/app/* (idempotent for repeat logins).
 	if err := s.roles.EnsureRole(u.ID, domain.RoleCustomer); err != nil {
 		return nil, err
 	}
 	s.appendLoginLog(ctx, u, true, meta)
 	return s.issueCustomerSession(ctx, u, meta, now)
+}
+
+// ResetPassword implements POST /api/v1/app/auth/password/reset.
+func (s *CustomerAuthService) ResetPassword(ctx context.Context, in CustomerPasswordResetInput) (*CustomerResetResult, error) {
+	phone := domain.NormalizePhone(in.Phone)
+	if !domain.ValidCustomerPhone(phone) {
+		return nil, errs.Validation("手机号格式不正确", nil)
+	}
+	code := strings.TrimSpace(in.Code)
+	if code == "" {
+		return nil, errs.Validation("请输入验证码", nil)
+	}
+	if msg := domain.PasswordPolicyError(in.NewPassword); msg != "" {
+		return nil, errs.New(errs.CodePasswordPolicy, http.StatusUnprocessableEntity, msg, nil)
+	}
+	hash := s.cipher.PhoneHash(phone)
+	if !s.sms.VerifyAppCode(ctx, hash, code) {
+		return nil, errs.New(errs.CodeSMSCodeInvalid, http.StatusBadRequest, "短信验证码错误或已过期", nil)
+	}
+	u, err := s.users.FindByPhoneHash(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		return nil, errs.NotFound("账号不存在，请先使用验证码登录")
+	}
+	if u.Status != domain.CustomerActive {
+		return nil, errs.New(errs.CodeAccountDisabled, http.StatusForbidden, "账号已停用，请联系客服", nil)
+	}
+	pwHash, err := s.hasher.Hash(in.NewPassword)
+	if err != nil {
+		return nil, err
+	}
+	now := clock.NowMillis()
+	u.PasswordHash = pwHash
+	u.FailedAttempts = 0
+	u.LockedUntil = 0
+	u.UpdatedAt = now
+	if err := s.users.Update(ctx, u); err != nil {
+		return nil, err
+	}
+	if err := s.refresh.RevokeAllForSubject(ctx, string(actor.TypeCustomer), u.ID, now); err != nil {
+		return nil, err
+	}
+	return &CustomerResetResult{Reset: true}, nil
 }
 
 func (s *CustomerAuthService) issueCustomerSession(ctx context.Context, u *domain.CustomerUser, meta RequestMeta, now int64) (*CustomerTokenResult, error) {

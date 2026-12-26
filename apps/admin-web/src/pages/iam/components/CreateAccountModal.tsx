@@ -16,6 +16,7 @@ const roleOptions = ASSIGNABLE_ROLES.map((r) => ({ label: `${r.label}（${r.code
 
 export function CreateAccountModal({ open, submitting, error, defaultCountyId, onOpenChange, onSubmit }: Props) {
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [roleCode, setRoleCode] = useState("dispatcher");
@@ -26,6 +27,7 @@ export function CreateAccountModal({ open, submitting, error, defaultCountyId, o
   useEffect(() => {
     if (!open) return;
     setUsername("");
+    setEmail("");
     setName("");
     setPhone("");
     setRoleCode("dispatcher");
@@ -40,6 +42,7 @@ export function CreateAccountModal({ open, submitting, error, defaultCountyId, o
     e.preventDefault();
     const payload: CreateStaffInput = {
       username: username.trim(),
+      email: email.trim().toLowerCase(),
       name: name.trim(),
       phone: phone.trim(),
       roleCode: roleCode as CreateStaffInput["roleCode"],
@@ -74,6 +77,9 @@ export function CreateAccountModal({ open, submitting, error, defaultCountyId, o
         <div className="form-grid-2">
           <SoField label="账号（小写字母 / 数字）" htmlFor="new-username" error={errors.username} required>
             <SoInput id="new-username" value={username} onValueChange={setUsername} placeholder="例如 lin.lan" invalid={Boolean(errors.username)} />
+          </SoField>
+          <SoField label="邮箱" htmlFor="new-email" error={errors.email} hint="用于登录与找回密码，唯一" required>
+            <SoInput id="new-email" value={email} onValueChange={setEmail} placeholder="例如 lin.lan@example.com" invalid={Boolean(errors.email)} />
           </SoField>
           <SoField label="姓名" htmlFor="new-name" error={errors.name} required>
             <SoInput id="new-name" value={name} onValueChange={setName} placeholder="员工真实姓名" invalid={Boolean(errors.name)} />

@@ -5,6 +5,7 @@ import "guard-care/internal/shared/kernel"
 type StaffUserModel struct {
 	kernel.BaseModel
 	Username           string  `gorm:"column:username;size:64;not null"`
+	Email              string  `gorm:"column:email;size:128;not null;default:''"`
 	PasswordHash       string  `gorm:"column:password_hash;size:255;not null"`
 	Name               string  `gorm:"column:name;size:64;not null"`
 	PhoneEnc           string  `gorm:"column:phone_enc;type:text;not null;default:''"`

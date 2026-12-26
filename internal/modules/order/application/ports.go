@@ -128,6 +128,158 @@ type AssignmentRow struct {
 	UpdatedAt     int64
 }
 
+type IncidentRow struct {
+	ID          string
+	OrderID     string
+	ReporterID  string
+	Type        string
+	Severity    string
+	Description string
+	Status      string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+// IncidentStore persists incident tickets created by ops staff.
+type IncidentStore interface {
+	InsertIncident(ctx context.Context, row *IncidentRow) error
+}
+
+// CatalogPrice is the order module's view of a published price book entry.
+type CatalogPrice struct {
+	PriceBookID      string
+	PriceBookVersion string
+	SkuCode          string
+	SkuName          string
+	Category         string
+	Unit             string
+	PriceCents       int64
+	Included         []string
+	Excluded         []string
+}
+
+// PriceProvider is implemented by the catalog module (authoritative quote on order creation).
+type PriceProvider interface {
+	GetPublishedPrice(ctx context.Context, countyID, skuCode string) (*CatalogPrice, error)
+}
+
+// PhoneDecryptor decrypts caregiver phone ciphertext for masked display.
+type PhoneDecryptor interface {
+	Decrypt(enc string) (string, error)
+	MaskPhone(phone string) string
+}
+
+type CustomerRef struct {
+	ID       string
+	Name     string
+	CountyID string
+}
+
+type PatientRow struct {
+	ID         string
+	CustomerID string
+	Name       string
+	Gender     string
+	BirthYear  int
+	CountyID   string
+	RiskLevel  string
+}
+
+type CustomerOrderRow struct {
+	ID                string
+	OrderNo           string
+	CustomerID        string
+	CountyID          string
+	CountyName        string
+	SkuCode           string
+	SkuName           string
+	Category          string
+	Status            string
+	PaymentStatus     string
+	TotalCents        int64
+	PaidCents         int64
+	RefundedCents     int64
+	ScheduledStartAt  int64
+	ScheduledEndAt    int64
+	ActualCheckinAt   int64
+	ActualCheckoutAt  int64
+	Version           int
+	CreatedAt         int64
+	UpdatedAt         int64
+	PatientID         string
+	HospitalName      string
+	Campus            string
+	Remark            string
+	ConsentVersion    string
+	ContractVersion   string
+	ReviewStars       int
+	ReviewText        string
+	ReviewTagsJSON    string
+	CheckinDistanceM  int
+	PatientSnapshot   string
+	CaregiverID       string
+	CaregiverName     string
+	CaregiverPhoneEnc string
+	CaregiverRating   int
+	CaregiverDone     int
+	AssignmentStatus  string
+}
+
+type IdempotencyRecord struct {
+	ID             string
+	ActorType      string
+	ActorID        string
+	Route          string
+	IdemKey        string
+	RequestHash    string
+	ResponseStatus int
+	ResponseBody   []byte
+	CreatedAt      int64
+	ExpiresAt      int64
+}
+
+// CustomerStore is the read/idempotency surface for /api/v1/app customer use cases.
+type CustomerStore interface {
+	FindCustomerByUser(ctx context.Context, userID string) (*CustomerRef, error)
+	GetPatient(ctx context.Context, patientID string) (*PatientRow, error)
+	ListCustomerOrders(ctx context.Context, customerID, status, cursor string, limit int) ([]CustomerOrderRow, string, bool, error)
+	GetCustomerOrder(ctx context.Context, id string) (*CustomerOrderRow, error)
+	StatusLogs(ctx context.Context, orderID string) ([]StatusLogRow, error)
+	FindIdempotency(ctx context.Context, actorType, actorID, route, key string) (*IdempotencyRecord, error)
+	InsertIdempotency(ctx context.Context, rec *IdempotencyRecord) error
+	UpdateIdempotencyResponse(ctx context.Context, id string, status int, body []byte) error
+	DeleteIdempotency(ctx context.Context, id string) error
+}
+
+// CreateOrderTxRow carries everything inserted when a customer submits an order.
+type CreateOrderTxRow struct {
+	OrderID             string
+	OrderNo             string
+	CustomerID          string
+	CountyID            string
+	SkuCode             string
+	SkuName             string
+	Category            string
+	Status              string
+	PaymentStatus       string
+	TotalCents          int64
+	ScheduledStartAt    int64
+	ScheduledEndAt      int64
+	PatientID           string
+	HospitalName        string
+	Campus              string
+	Remark              string
+	ConsentVersion      string
+	ContractVersion     string
+	PriceBookID         string
+	PriceBookVersion    string
+	PriceSnapshotJSON   []byte
+	PatientSnapshotJSON []byte
+	StatusLog           *StatusLogRow
+	CreatedAt           int64
+	UpdatedAt           int64
+}
+
 type QueryStore interface {
 	List(ctx context.Context, f ListFilter) ([]OrderRow, string, bool, error)
 	Get(ctx context.Context, id string) (*OrderRow, error)
@@ -146,6 +298,9 @@ type TxStore interface {
 	InsertStatusLog(ctx context.Context, l *StatusLogRow) error
 	CancelActiveAssignments(ctx context.Context, orderID string, nowMs int64) error
 	InsertAssignment(ctx context.Context, a *AssignmentRow) error
+	NextOrderNo(ctx context.Context, prefix string) (string, error)
+	InsertCustomerOrder(ctx context.Context, row *CreateOrderTxRow) error
+	MarkOrderReviewed(ctx context.Context, orderID string, stars int, text string, tagsJSON []byte, now int64) (bool, error)
 }
 
 type TxRunner interface {

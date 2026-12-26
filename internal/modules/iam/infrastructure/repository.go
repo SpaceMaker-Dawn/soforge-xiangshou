@@ -20,6 +20,7 @@ func toStaffDomain(m *StaffUserModel) *domain.StaffUser {
 	u := &domain.StaffUser{
 		ID:                 m.ID,
 		Username:           m.Username,
+		Email:              m.Email,
 		PasswordHash:       m.PasswordHash,
 		Name:               m.Name,
 		PhoneEnc:           m.PhoneEnc,
@@ -48,6 +49,7 @@ func toStaffModel(u *domain.StaffUser) *StaffUserModel {
 	m := &StaffUserModel{
 		BaseModel:          kernel.BaseModel{ID: u.ID, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, DeletedAt: u.DeletedAt},
 		Username:           u.Username,
+		Email:              u.Email,
 		PasswordHash:       u.PasswordHash,
 		Name:               u.Name,
 		PhoneEnc:           u.PhoneEnc,
@@ -84,6 +86,20 @@ func (r *StaffRepo) FindByID(ctx context.Context, id string) (*domain.StaffUser,
 func (r *StaffRepo) FindByUsername(ctx context.Context, username string) (*domain.StaffUser, error) {
 	var m StaffUserModel
 	if err := r.DB.WithContext(ctx).Where("username = ? AND deleted_at = 0", username).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return toStaffDomain(&m), nil
+}
+
+func (r *StaffRepo) FindByEmail(ctx context.Context, email string) (*domain.StaffUser, error) {
+	if email == "" {
+		return nil, nil
+	}
+	var m StaffUserModel
+	if err := r.DB.WithContext(ctx).Where("email = ? AND deleted_at = 0", email).First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

@@ -27,6 +27,7 @@ func main() {
 	}
 	res, err := svc.Run(context.Background(), iamapp.BootstrapOptions{
 		Username: os.Getenv("GC_BOOTSTRAP_ADMIN_USERNAME"),
+		Email:    os.Getenv("GC_BOOTSTRAP_ADMIN_EMAIL"),
 		Phone:    os.Getenv("GC_BOOTSTRAP_ADMIN_PHONE"),
 		Password: os.Getenv("GC_BOOTSTRAP_ADMIN_PASSWORD"),
 	})
@@ -38,6 +39,7 @@ func main() {
 		"adminCreated":       res.AdminCreated,
 		"adminId":            res.AdminID,
 		"adminUsername":      res.AdminUsername,
+		"adminEmail":         res.AdminEmail,
 	})
 	log.Printf("bootstrap ok: %s", string(out))
 }

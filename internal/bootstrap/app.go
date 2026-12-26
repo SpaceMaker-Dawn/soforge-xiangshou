@@ -22,6 +22,9 @@ import (
 	caregiverapp "guard-care/internal/modules/caregiver/application"
 	caregiverinfra "guard-care/internal/modules/caregiver/infrastructure"
 	caregiverhttp "guard-care/internal/modules/caregiver/interfaces"
+	catalogapp "guard-care/internal/modules/catalog/application"
+	cataloginfra "guard-care/internal/modules/catalog/infrastructure"
+	cataloghttp "guard-care/internal/modules/catalog/interfaces"
 	healthhttp "guard-care/internal/modules/health/interfaces"
 	iamapp "guard-care/internal/modules/iam/application"
 	iaminfra "guard-care/internal/modules/iam/infrastructure"
@@ -103,7 +106,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	iamHandler := iamhttp.NewHandler(authSvc, accountSvc)
 	customerRepo := iaminfra.NewCustomerUserRepo(db)
 	customerAuthSvc := iamapp.NewCustomerAuthService(
-		customerRepo, refreshRepo, loginLogRepo, security, security, security, enforcer, cfg.RefreshTTL(),
+		customerRepo, refreshRepo, loginLogRepo, security, security, security, enforcer, smsSvc, cfg.RefreshTTL(),
 	)
 	customerHandler := iamhttp.NewCustomerHandler(customerAuthSvc)
 	auditHandler := audithttp.NewHandler(auditSvc)
@@ -114,13 +117,29 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 
 	eligibilitySvc := caregiverapp.NewEligibilityService(caregiverinfra.NewEligibilityRepo(db))
 	orderRepo := orderinfra.NewRepo(db)
+	orderTx := orderinfra.NewTxManager(db)
 	orderQuerySvc := orderapp.NewQueryService(orderRepo)
 	orderDispatchSvc := orderapp.NewDispatchService(
-		orderQuerySvc, orderRepo, orderinfra.NewTxManager(db),
+		orderQuerySvc, orderRepo, orderTx,
 		&caregiverCheckerAdapter{svc: eligibilitySvc}, &orderAuditAdapter{svc: auditSvc},
 	)
-	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc)
+	orderIncidentSvc := orderapp.NewIncidentService(orderQuerySvc, orderRepo, &orderAuditAdapter{svc: auditSvc})
+	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc, orderIncidentSvc)
 	caregiverHandler := caregiverhttp.NewHandler(eligibilitySvc)
+
+	catalogRepo := cataloginfra.NewRepo(db)
+	metaSvc := catalogapp.NewMetaService(
+		catalogRepo, cfg.App.DisplayName, cfg.Web.Website.ContactPhone,
+		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion, 300,
+	)
+	metaHandler := cataloghttp.NewMetaHandler(metaSvc)
+	quoteSvc := catalogapp.NewQuoteService(catalogRepo)
+	quoteHandler := cataloghttp.NewQuoteHandler(quoteSvc)
+	orderCustomerSvc := orderapp.NewCustomerService(
+		orderRepo, orderTx, &priceProviderAdapter{svc: catalogRepo}, security,
+		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion,
+	)
+	orderCustomerHandler := orderhttp.NewCustomerHandler(orderCustomerSvc)
 	healthHandler := &healthhttp.Handler{
 		DB: db, RDB: rdb,
 		RustFS: healthhttp.RustFSConfig{
@@ -130,7 +149,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	}
 
 	session := &sessionResolver{staff: staffRepo, customers: customerRepo, roles: enforcer}
-	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler)
+	return buildEngine(cfg, db, sqlDB, rdb, enforcer, security, session, iamHandler, customerHandler, auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler, orderCustomerHandler)
 }
 
 func buildEngine(
@@ -139,6 +158,8 @@ func buildEngine(
 	iamHandler *iamhttp.Handler, customerHandler *iamhttp.CustomerHandler, auditHandler *audithttp.Handler,
 	analyticsHandler *analyticshttp.Handler, orderHandler *orderhttp.Handler,
 	caregiverHandler *caregiverhttp.Handler, healthHandler *healthhttp.Handler,
+	metaHandler *cataloghttp.MetaHandler,
+	quoteHandler *cataloghttp.QuoteHandler, orderCustomerHandler *orderhttp.CustomerHandler,
 ) (*App, error) {
 	if cfg.IsDev() {
 		gin.SetMode(gin.DebugMode)
@@ -154,12 +175,15 @@ func buildEngine(
 	healthHandler.Register(engine)
 
 	v1 := engine.Group("/api/v1")
+	metaHandler.RegisterPublic(v1)
 	iamHandler.RegisterPublic(v1.Group("/admin/auth"))
 	customerHandler.RegisterPublic(v1.Group("/app/auth"))
 
 	app := v1.Group("/app")
 	app.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
 	customerHandler.RegisterProtected(app)
+	quoteHandler.RegisterProtected(app)
+	orderCustomerHandler.RegisterProtected(app)
 
 	admin := v1.Group("/admin")
 	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))

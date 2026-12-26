@@ -30,6 +30,7 @@ type MFAVerifyInput struct {
 type UserDTO struct {
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
+	Email              string `json:"email"`
 	Name               string `json:"name"`
 	ActorType          string `json:"actorType"`
 	RoleCode           string `json:"roleCode"`
@@ -90,6 +91,7 @@ type ForgotResetInput struct {
 type StaffItem struct {
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
+	Email              string `json:"email"`
 	Name               string `json:"name"`
 	RoleCode           string `json:"roleCode"`
 	RoleName           string `json:"roleName"`
@@ -111,6 +113,7 @@ type ListStaffResult struct {
 
 type CreateStaffInput struct {
 	Username        string `json:"username"`
+	Email           string `json:"email"`
 	Name            string `json:"name"`
 	Phone           string `json:"phone"`
 	RoleCode        string `json:"roleCode"`

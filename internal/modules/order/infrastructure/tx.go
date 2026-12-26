@@ -2,11 +2,13 @@ package infrastructure
 
 import (
 	"context"
+	"fmt"
 
 	"gorm.io/gorm"
 
 	orderapp "guard-care/internal/modules/order/application"
 	"guard-care/internal/modules/order/domain"
+	"guard-care/internal/shared/kernel/id"
 )
 
 type TxManager struct{ DB *gorm.DB }
@@ -26,7 +28,7 @@ func (t *txStore) LockOrder(ctx context.Context, id string) (*domain.Order, erro
 	err := t.DB.WithContext(ctx).
 		Raw(`SELECT id, order_no, customer_id, county_id, sku_code, category, status, payment_status,
 		            total_cents, paid_cents, refunded_cents, scheduled_start_at, scheduled_end_at,
-		            actual_checkin_at, actual_checkout_at, version, created_at, updated_at, deleted_at
+		            actual_checkin_at, actual_checkout_at, version, review_stars, created_at, updated_at, deleted_at
 		     FROM orders WHERE id = ? AND deleted_at = 0 FOR UPDATE`, id).
 		Scan(&rows).Error
 	if err != nil {
@@ -73,4 +75,89 @@ func (t *txStore) InsertAssignment(ctx context.Context, a *orderapp.AssignmentRo
 		 (id, order_id, caregiver_id, status, offered_at, expires_at, accepted_at, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.OrderID, a.CaregiverID, a.Status, a.OfferedAt, a.ExpiresAt, a.AcceptedAt, a.CreatedAt, a.UpdatedAt).Error
+}
+
+func (t *txStore) NextOrderNo(ctx context.Context, prefix string) (string, error) {
+	if err := t.DB.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtext(?))", prefix).Error; err != nil {
+		return "", err
+	}
+	rows := make([]struct {
+		Seq int64 `gorm:"column:seq"`
+	}, 0, 1)
+	err := t.DB.WithContext(ctx).Raw(
+		`SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM LENGTH(?) + 1) AS INTEGER)), 0) AS seq
+		 FROM orders
+		 WHERE order_no LIKE ? || '%'
+		   AND SUBSTRING(order_no FROM LENGTH(?) + 1) ~ '^[0-9]+$'`,
+		prefix, prefix, prefix).Scan(&rows).Error
+	if err != nil {
+		return "", err
+	}
+	var seq int64
+	if len(rows) > 0 {
+		seq = rows[0].Seq
+	}
+	return fmt.Sprintf("%s%04d", prefix, seq+1), nil
+}
+
+func (t *txStore) InsertCustomerOrder(ctx context.Context, row *orderapp.CreateOrderTxRow) error {
+	patientSnap := "{}"
+	if len(row.PatientSnapshotJSON) > 0 {
+		patientSnap = string(row.PatientSnapshotJSON)
+	}
+	priceSnap := "{}"
+	if len(row.PriceSnapshotJSON) > 0 {
+		priceSnap = string(row.PriceSnapshotJSON)
+	}
+	if err := t.DB.WithContext(ctx).Exec(
+		`INSERT INTO orders
+		 (id, order_no, customer_id, county_id, sku_code, category, status, payment_status,
+		  total_cents, paid_cents, refunded_cents, scheduled_start_at, scheduled_end_at,
+		  actual_checkin_at, actual_checkout_at, version, patient_id, hospital_name, campus, remark,
+		  consent_version, contract_version, review_stars, review_text, review_tags, checkin_distance_m,
+		  created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?, 0, '', '[]'::jsonb, 0, ?, ?, 0)`,
+		row.OrderID, row.OrderNo, row.CustomerID, row.CountyID, row.SkuCode, row.Category, row.Status, row.PaymentStatus,
+		row.TotalCents, row.ScheduledStartAt, row.ScheduledEndAt,
+		row.PatientID, row.HospitalName, row.Campus, row.Remark,
+		row.ConsentVersion, row.ContractVersion, row.CreatedAt, row.UpdatedAt).Error; err != nil {
+		return err
+	}
+	if err := t.DB.WithContext(ctx).Exec(
+		`INSERT INTO order_items (id, order_id, sku_code, name, quantity, unit_price_cents, amount_cents, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, 0)`,
+		id.New(), row.OrderID, row.SkuCode, row.SkuName, row.TotalCents, row.TotalCents, row.CreatedAt, row.UpdatedAt).Error; err != nil {
+		return err
+	}
+	if err := t.DB.WithContext(ctx).Exec(
+		"INSERT INTO order_patient_snapshots (order_id, patient_id, snapshot, created_at) VALUES (?, ?, CAST(? AS JSONB), ?)",
+		row.OrderID, row.PatientID, patientSnap, row.CreatedAt).Error; err != nil {
+		return err
+	}
+	if err := t.DB.WithContext(ctx).Exec(
+		`INSERT INTO order_price_snapshots (order_id, price_book_id, price_book_version, snapshot, created_at)
+		 VALUES (?, ?, ?, CAST(? AS JSONB), ?)`,
+		row.OrderID, row.PriceBookID, row.PriceBookVersion, priceSnap, row.CreatedAt).Error; err != nil {
+		return err
+	}
+	if row.StatusLog != nil {
+		return t.InsertStatusLog(ctx, row.StatusLog)
+	}
+	return nil
+}
+
+func (t *txStore) MarkOrderReviewed(ctx context.Context, orderID string, stars int, text string, tagsJSON []byte, now int64) (bool, error) {
+	tags := "[]"
+	if len(tagsJSON) > 0 {
+		tags = string(tagsJSON)
+	}
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE orders
+		 SET review_stars = ?, review_text = ?, review_tags = CAST(? AS JSONB), updated_at = ?, version = version + 1
+		 WHERE id = ? AND status = 'COMPLETED' AND review_stars = 0 AND deleted_at = 0`,
+		stars, text, tags, now, orderID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
 }

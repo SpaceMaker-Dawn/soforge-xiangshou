@@ -28,6 +28,7 @@ export function AccountTable({ items, loading, hasMore, onLoadMore, onOpenRole }
             )}
           </div>
           <div className="cell-sub mono">{row.username}</div>
+          <div className="cell-sub">{row.email || "未绑定邮箱"}</div>
         </div>
       ),
     },

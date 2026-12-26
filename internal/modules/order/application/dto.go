@@ -105,7 +105,134 @@ type ReassignInput struct {
 	Reason      string `json:"reason"`
 }
 
+type IncidentInput struct {
+	Type        string `json:"type"`
+	Level       string `json:"level"`
+	Description string `json:"description"`
+}
+
+type IncidentTicket struct {
+	ID          string `json:"id"`
+	OrderID     string `json:"orderId"`
+	OrderNo     string `json:"orderNo"`
+	Type        string `json:"type"`
+	Level       string `json:"level"`
+	Description string `json:"description"`
+	FrozenCents int64  `json:"frozenCents"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
 type ForceCompleteInput struct {
 	Reason  string `json:"reason"`
 	Confirm bool   `json:"confirm"`
+}
+
+// ---------------- Customer app (/api/v1/app) order DTOs ----------------
+
+type CreateCustomerOrderInput struct {
+	SkuCode          string `json:"skuCode"`
+	PatientID        string `json:"patientId"`
+	HospitalName     string `json:"hospitalName"`
+	ScheduledStartAt int64  `json:"scheduledStartAt"`
+	ScheduledEndAt   int64  `json:"scheduledEndAt"`
+	Remark           string `json:"remark"`
+	ConsentVersion   string `json:"consentVersion"`
+	ContractVersion  string `json:"contractVersion"`
+}
+
+type ReviewInput struct {
+	Stars int      `json:"stars"`
+	Tags  []string `json:"tags"`
+	Text  string   `json:"text"`
+}
+
+type OrderTimelineItem struct {
+	TimeLabel string `json:"timeLabel"`
+	Title     string `json:"title"`
+	Desc      string `json:"desc"`
+	Done      bool   `json:"done"`
+	Current   bool   `json:"current"`
+}
+
+type HandoverTask struct {
+	Name      string `json:"name"`
+	TimeLabel string `json:"timeLabel"`
+	Done      bool   `json:"done"`
+}
+
+type ServicePhoto struct {
+	TimeLabel string `json:"timeLabel"`
+	Label     string `json:"label"`
+}
+
+type HandoverSheet struct {
+	OrderNo       string         `json:"orderNo"`
+	DateLabel     string         `json:"dateLabel"`
+	PatientLine   string         `json:"patientLine"`
+	CaregiverLine string         `json:"caregiverLine"`
+	TimeRange     string         `json:"timeRange"`
+	DurationLabel string         `json:"durationLabel"`
+	Tasks         []HandoverTask `json:"tasks"`
+	Photos        []ServicePhoto `json:"photos"`
+	Note          string         `json:"note"`
+	SignerName    string         `json:"signerName"`
+	SignedAtLabel string         `json:"signedAtLabel"`
+	LocationLine  string         `json:"locationLine"`
+	StatusLabel   string         `json:"statusLabel"`
+	RetainYears   int            `json:"retainYears"`
+}
+
+// CustomerOrder is the /api/v1/app/orders* payload (matches Android CustomerOrder).
+type CustomerOrder struct {
+	ID                   string              `json:"id"`
+	OrderNo              string              `json:"orderNo"`
+	SkuCode              string              `json:"skuCode"`
+	SkuName              string              `json:"skuName"`
+	Category             string              `json:"category"`
+	Status               string              `json:"status"`
+	PaymentStatus        string              `json:"paymentStatus"`
+	PatientID            string              `json:"patientId"`
+	PatientName          string              `json:"patientName"`
+	PatientRelation      string              `json:"patientRelation"`
+	PatientAge           int                 `json:"patientAge"`
+	PatientGender        string              `json:"patientGender"`
+	HospitalName         string              `json:"hospitalName"`
+	Campus               string              `json:"campus"`
+	ScheduledDateLabel   string              `json:"scheduledDateLabel"`
+	ScheduledSlotLabel   string              `json:"scheduledSlotLabel"`
+	ScheduledStartAt     int64               `json:"scheduledStartAt"`
+	ScheduledEndAt       int64               `json:"scheduledEndAt"`
+	TotalCents           int64               `json:"totalCents"`
+	PaidCents            int64               `json:"paidCents"`
+	Remark               string              `json:"remark"`
+	CaregiverID          *string             `json:"caregiverId,omitempty"`
+	CaregiverName        *string             `json:"caregiverName,omitempty"`
+	CaregiverTitle       *string             `json:"caregiverTitle,omitempty"`
+	CaregiverStats       *string             `json:"caregiverStats,omitempty"`
+	CaregiverPhoneMasked *string             `json:"caregiverPhoneMasked,omitempty"`
+	CaregiverTags        []string            `json:"caregiverTags"`
+	CheckinAt            *int64              `json:"checkinAt,omitempty"`
+	CheckinDistanceM     *int                `json:"checkinDistanceM,omitempty"`
+	DutyTitle            *string             `json:"dutyTitle,omitempty"`
+	DutyFoot             *string             `json:"dutyFoot,omitempty"`
+	DutyTimeLabel        *string             `json:"dutyTimeLabel,omitempty"`
+	Timeline             []OrderTimelineItem `json:"timeline"`
+	Handover             *HandoverSheet      `json:"handover,omitempty"`
+	Photos               []ServicePhoto      `json:"photos"`
+	ReviewStars          *int                `json:"reviewStars,omitempty"`
+	ReviewText           *string             `json:"reviewText,omitempty"`
+	ReviewTags           []string            `json:"reviewTags"`
+	ContractVersion      string              `json:"contractVersion"`
+	CreatedAt            int64               `json:"createdAt"`
+	UpdatedAt            int64               `json:"updatedAt"`
+}
+
+type CustomerOrderList struct {
+	Items      []CustomerOrder `json:"items"`
+	NextCursor string          `json:"nextCursor"`
+	HasMore    bool            `json:"hasMore"`
+}
+
+type CustomerOrderWrapper struct {
+	Order CustomerOrder `json:"order"`
 }

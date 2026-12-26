@@ -22,6 +22,10 @@ func NewCustomerHandler(auth *application.CustomerAuthService) *CustomerHandler 
 // RegisterPublic mounts public endpoints under /api/v1/app/auth.
 func (h *CustomerHandler) RegisterPublic(g *gin.RouterGroup) {
 	g.POST("/email/login", h.emailLogin)
+	g.POST("/sms/send", h.smsSend)
+	g.POST("/sms/verify", h.smsVerify)
+	g.POST("/password/login", h.passwordLogin)
+	g.POST("/password/reset", h.passwordReset)
 	g.POST("/refresh", h.refresh)
 }
 
@@ -37,6 +41,62 @@ func (h *CustomerHandler) emailLogin(c *gin.Context) {
 		return
 	}
 	res, err := h.auth.EmailLogin(c.Request.Context(), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CustomerHandler) smsSend(c *gin.Context) {
+	var in application.CustomerSendSmsInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.auth.SendSmsCode(c.Request.Context(), in)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CustomerHandler) smsVerify(c *gin.Context) {
+	var in application.CustomerSmsVerifyInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.auth.VerifySmsCode(c.Request.Context(), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CustomerHandler) passwordLogin(c *gin.Context) {
+	var in application.CustomerPasswordLoginInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.auth.PasswordLogin(c.Request.Context(), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CustomerHandler) passwordReset(c *gin.Context) {
+	var in application.CustomerPasswordResetInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.auth.ResetPassword(c.Request.Context(), in)
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

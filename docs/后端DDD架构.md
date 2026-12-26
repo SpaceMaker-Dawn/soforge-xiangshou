@@ -341,7 +341,7 @@ type StatusLogRepository interface {
 
 ### 6.2 应用层
 
-- `CreateOrder` 用例：加载价目表（`catalog` 公开接口）→ 校验同意书/合同版本（`compliance` 公开接口）→ 计算报价 → 生成快照 → 建单（`DRAFT` 或直接 `PENDING_PAY`）→ 写 `order_status_logs` → 返回 DTO。
+- `CreateOrder` 用例：加载价目表（`catalog` 公开接口）→ 校验同意书/合同版本（当前以 `config.compliance` 版本比对，`compliance` 模块落地后切换公开接口）→ 计算报价 → 生成快照 → 建单（`DRAFT` 或直接 `PENDING_PAY`）→ 写 `order_status_logs` → 返回 DTO。委托人端实现见 `order/application/customer_service.go`：读当前用户对应 `customers` 档案与患者归属 → 以 `catalog` 已发布价目重算总价 → 事务内发号（`pg_advisory_xact_lock`）并写 orders/order_items/快照/状态日志 → 返回 `CustomerOrder`；创建与确认带 `Idempotency-Key`（`idempotency_keys` 表，24h 重放，请求哈希不一致 `40900`）；`catalog` 与 `order` 之间通过 `PriceProvider` 端口 + `internal/bootstrap/adapters.go` 的 `priceProviderAdapter` 转换。
 - `GetOrder` / `ListOrders` 查询用例：按 `DataScope`（县区/委托人）过滤，返回 DTO，不返回 GORM model。
 - `CancelOrder`、`ConfirmOrder` 等按迭代补齐。
 - 应用层定义 `UnitOfWork` 端口以包裹事务：`uow.WithinTx(ctx, func(tx Tx) error { ... })`；具体实现在 `infrastructure`，通过构造函数注入。
@@ -426,7 +426,8 @@ type StatusLogRepository interface {
 ### 9.2 `config/config.yaml` 结构
 
 ```yaml
-app: { name: guard-care, env: dev }
+app: { name: guard-care, env: dev, displayName: 守伴 }
+compliance: { consentVersion: "consent-2026-12", contractVersion: "contract-2026-12" }   # 当前生效的告知同意书/服务合同版本；/meta/config 公开返回，下单须与之相等
 server: { httpAddr: ":8080", readTimeout: 10s, writeTimeout: 15s, shutdownTimeout: 10s }
 database:
   dsn: "postgres://guard_care:guard_care@localhost:5432/guard_care?sslmode=disable"

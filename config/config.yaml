@@ -17,6 +17,11 @@ app:
   productName: 守伴陪诊陪护
   env: dev
 
+# 合规文书版本（GET /api/v1/meta/config 返回；下单与同意记录引用）
+compliance:
+  consentVersion: "consent-2026-12"
+  contractVersion: "contract-2026-12"
+
 server:
   httpAddr: ":8080"
   readTimeout: "10s"

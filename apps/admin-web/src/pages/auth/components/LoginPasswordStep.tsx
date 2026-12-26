@@ -51,17 +51,17 @@ export function LoginPasswordStep({ captcha, captchaLoading, onRefreshCaptcha, l
       <div className="auth-form-head">
         <span className="auth-kicker">员工登录 · admin</span>
         <h2>登录守伴运营后台</h2>
-        <p>使用管理员分配的账号；首次登录会要求绑定 MFA 认证器。</p>
+        <p>使用管理员分配的账号或邮箱；首次登录会要求绑定 MFA 认证器。</p>
       </div>
 
       {error && <SoAlert type="error" title="登录未通过" description={error} />}
 
-      <SoField label="账号（工号 / 手机号）" htmlFor="login-username" error={errors.username} required>
+      <SoField label="账号或邮箱" htmlFor="login-username" error={errors.username} required>
         <SoInput
           id="login-username"
           value={username}
           onValueChange={setUsername}
-          placeholder="例如 admin"
+          placeholder="请输入账号或邮箱，如 admin 或 name@example.com"
           autoComplete="username"
           invalid={Boolean(errors.username)}
           autoFocus

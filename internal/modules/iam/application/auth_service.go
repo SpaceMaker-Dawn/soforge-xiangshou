@@ -112,16 +112,35 @@ func (s *AuthService) auditSelf(ctx context.Context, u *domain.StaffUser, role, 
 	}
 }
 
+// resolveStaffByIdentifier finds a staff account by username or email (contains @).
+// Email format errors return 42200; unknown accounts return (nil, nil).
+func (s *AuthService) resolveStaffByIdentifier(ctx context.Context, identifier string) (*domain.StaffUser, error) {
+	id := strings.ToLower(strings.TrimSpace(identifier))
+	if id == "" {
+		return nil, nil
+	}
+	if domain.LooksLikeEmail(id) {
+		if !domain.ValidEmail(id) {
+			return nil, errs.Validation("邮箱格式不正确", nil)
+		}
+		return s.staff.FindByEmail(ctx, id)
+	}
+	return s.staff.FindByUsername(ctx, domain.NormalizeUsername(id))
+}
+
 func (s *AuthService) Login(ctx context.Context, in LoginInput, meta RequestMeta) (*LoginResult, error) {
-	username := domain.NormalizeUsername(in.Username)
-	if username == "" || in.Password == "" || in.CaptchaID == "" || strings.TrimSpace(in.CaptchaCode) == "" {
+	identifier := strings.ToLower(strings.TrimSpace(in.Username))
+	if identifier == "" || in.Password == "" || in.CaptchaID == "" || strings.TrimSpace(in.CaptchaCode) == "" {
 		return nil, errs.Validation("请填写账号、密码与图形验证码", nil)
 	}
 	if !s.captcha.VerifyAndConsume(ctx, in.CaptchaID, in.CaptchaCode) {
 		return nil, errs.New(errs.CodeCaptchaInvalid, http.StatusBadRequest, "图形验证码错误或已过期", nil)
 	}
-	u, err := s.staff.FindByUsername(ctx, username)
+	u, err := s.resolveStaffByIdentifier(ctx, identifier)
 	if err != nil {
+		if _, ok := errs.As(err); ok {
+			return nil, err
+		}
 		return nil, err
 	}
 	if u == nil {
@@ -307,7 +326,7 @@ func (s *AuthService) issueSession(ctx context.Context, u *domain.StaffUser, rol
 		AccessExpiresAt: accessExp, RefreshExpiresAt: row.ExpiresAt,
 		MustChangePassword: u.MustChangePassword,
 		User: UserDTO{
-			ID: u.ID, Username: u.Username, Name: u.Name, ActorType: string(actor.TypeStaff),
+			ID: u.ID, Username: u.Username, Email: u.Email, Name: u.Name, ActorType: string(actor.TypeStaff),
 			RoleCode: role, RoleName: domain.RoleLabel(role), CountyID: u.CountyID,
 			MFAEnabled: u.MFAEnabled, MustChangePassword: u.MustChangePassword,
 		},
@@ -384,7 +403,7 @@ func (s *AuthService) Refresh(ctx context.Context, raw string, meta RequestMeta)
 		AccessExpiresAt: accessExp, RefreshExpiresAt: newRow.ExpiresAt,
 		MustChangePassword: u.MustChangePassword,
 		User: UserDTO{
-			ID: u.ID, Username: u.Username, Name: u.Name, ActorType: string(actor.TypeStaff),
+			ID: u.ID, Username: u.Username, Email: u.Email, Name: u.Name, ActorType: string(actor.TypeStaff),
 			RoleCode: role, RoleName: domain.RoleLabel(role), CountyID: u.CountyID,
 			MFAEnabled: u.MFAEnabled, MustChangePassword: u.MustChangePassword,
 		},
@@ -412,7 +431,7 @@ func (s *AuthService) buildUserDTO(ctx context.Context, u *domain.StaffUser) (*U
 		return nil, err
 	}
 	dto := &UserDTO{
-		ID: u.ID, Username: u.Username, Name: u.Name, ActorType: string(actor.TypeStaff),
+		ID: u.ID, Username: u.Username, Email: u.Email, Name: u.Name, ActorType: string(actor.TypeStaff),
 		RoleCode: role, RoleName: domain.RoleLabel(role), CountyID: u.CountyID,
 		MFAEnabled: u.MFAEnabled, MustChangePassword: u.MustChangePassword,
 	}
@@ -474,12 +493,15 @@ func (s *AuthService) ChangePassword(ctx context.Context, principal httptranspor
 }
 
 func (s *AuthService) ForgotSend(ctx context.Context, in ForgotSendInput) (*ForgotSendResult, error) {
-	username := domain.NormalizeUsername(in.Username)
-	if username == "" {
-		return nil, errs.Validation("请输入账号", nil)
+	identifier := strings.ToLower(strings.TrimSpace(in.Username))
+	if identifier == "" {
+		return nil, errs.Validation("请输入账号或邮箱", nil)
 	}
-	u, err := s.staff.FindByUsername(ctx, username)
+	u, err := s.resolveStaffByIdentifier(ctx, identifier)
 	if err != nil {
+		if _, ok := errs.As(err); ok {
+			return nil, err
+		}
 		return nil, err
 	}
 	if u == nil || u.Status != domain.StaffActive {
@@ -489,7 +511,7 @@ func (s *AuthService) ForgotSend(ctx context.Context, in ForgotSendInput) (*Forg
 	if err != nil || phone == "" {
 		return nil, errs.Validation("账号未绑定手机号，请联系管理员", nil)
 	}
-	code, err := s.sms.SendForgotCode(ctx, username, phone)
+	code, err := s.sms.SendForgotCode(ctx, u.Username, phone)
 	if err != nil {
 		return nil, err
 	}
@@ -501,18 +523,21 @@ func (s *AuthService) ForgotSend(ctx context.Context, in ForgotSendInput) (*Forg
 }
 
 func (s *AuthService) ForgotVerify(ctx context.Context, in ForgotVerifyInput) (*ForgotVerifyResult, error) {
-	username := domain.NormalizeUsername(in.Username)
-	if username == "" || strings.TrimSpace(in.Code) == "" {
-		return nil, errs.Validation("请填写账号与短信验证码", nil)
+	identifier := strings.ToLower(strings.TrimSpace(in.Username))
+	if identifier == "" || strings.TrimSpace(in.Code) == "" {
+		return nil, errs.Validation("请填写账号或邮箱与短信验证码", nil)
 	}
-	u, err := s.staff.FindByUsername(ctx, username)
+	u, err := s.resolveStaffByIdentifier(ctx, identifier)
 	if err != nil {
+		if _, ok := errs.As(err); ok {
+			return nil, err
+		}
 		return nil, err
 	}
 	if u == nil || u.Status != domain.StaffActive {
 		return nil, errs.NotFound("账号不存在或已停用")
 	}
-	if !s.sms.VerifyForgotCode(ctx, username, in.Code) {
+	if !s.sms.VerifyForgotCode(ctx, u.Username, in.Code) {
 		return nil, errs.New(errs.CodeSMSCodeInvalid, http.StatusBadRequest, "短信验证码错误或已过期", nil)
 	}
 	token, jti, exp, err := s.tokens.IssueResetToken(u.ID)

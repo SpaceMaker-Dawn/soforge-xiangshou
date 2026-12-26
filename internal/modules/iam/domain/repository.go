@@ -7,6 +7,7 @@ import (
 type StaffRepository interface {
 	FindByID(ctx context.Context, id string) (*StaffUser, error)
 	FindByUsername(ctx context.Context, username string) (*StaffUser, error)
+	FindByEmail(ctx context.Context, email string) (*StaffUser, error)
 	FindByPhoneHash(ctx context.Context, phoneHash string) (*StaffUser, error)
 	FindBuiltin(ctx context.Context) (*StaffUser, error)
 	Create(ctx context.Context, u *StaffUser) error

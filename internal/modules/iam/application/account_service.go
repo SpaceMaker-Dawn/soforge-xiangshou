@@ -46,7 +46,7 @@ func (s *AccountService) auditOperator(ctx context.Context, op httptransport.Pri
 func (s *AccountService) toItem(ctx context.Context, u *domain.StaffUser) StaffItem {
 	role, _ := s.roles.GetRole(u.ID)
 	return StaffItem{
-		ID: u.ID, Username: u.Username, Name: u.Name,
+		ID: u.ID, Username: u.Username, Email: u.Email, Name: u.Name,
 		RoleCode: role, RoleName: domain.RoleLabel(role), CountyID: u.CountyID,
 		MFAEnabled: u.MFAEnabled, MFABoundAt: u.MFABoundAt, LastLoginAt: u.LastLoginAt,
 		Status: string(u.Status), IsBuiltin: u.IsBuiltin,
@@ -77,6 +77,10 @@ func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Princ
 	if !usernameRe.MatchString(username) {
 		return nil, errs.Validation("用户名需为 3–32 位小写字母、数字、点、下划线或短横线，且以字母或数字开头", nil)
 	}
+	email := domain.NormalizeEmail(in.Email)
+	if !domain.ValidEmail(email) {
+		return nil, errs.Validation("请填写正确的员工邮箱", nil)
+	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len([]rune(name)) > 32 {
 		return nil, errs.Validation("请填写 1–32 位姓名", nil)
@@ -105,6 +109,11 @@ func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Princ
 	} else if existing != nil {
 		return nil, errs.Conflict("用户名已存在")
 	}
+	if existing, err := s.staff.FindByEmail(ctx, email); err != nil {
+		return nil, err
+	} else if existing != nil {
+		return nil, errs.Conflict("邮箱已绑定其他账号")
+	}
 	phoneHash := s.cipher.PhoneHash(phone)
 	if existing, err := s.staff.FindByPhoneHash(ctx, phoneHash); err != nil {
 		return nil, err
@@ -120,13 +129,13 @@ func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Princ
 		return nil, err
 	}
 	u := &domain.StaffUser{
-		Username: username, PasswordHash: hash, Name: name, PhoneEnc: phoneEnc, PhoneHash: phoneHash,
+		Username: username, Email: email, PasswordHash: hash, Name: name, PhoneEnc: phoneEnc, PhoneHash: phoneHash,
 		CountyID: countyID, MFAEnabled: false, IsBuiltin: false, MustChangePassword: true,
 		Status: domain.StaffActive,
 	}
 	if err := s.staff.Create(ctx, u); err != nil {
 		if errs.IsUniqueViolation(err) {
-			return nil, errs.Conflict("用户名或手机号已存在")
+			return nil, errs.Conflict("用户名、邮箱或手机号已存在")
 		}
 		return nil, err
 	}
@@ -139,7 +148,7 @@ func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Princ
 		return nil, err
 	}
 	s.auditOperator(ctx, op, "STAFF_CREATE", u.ID, countyID, meta.RequestID, meta.IP, map[string]any{
-		"username": username, "roleCode": role, "countyId": countyID,
+		"username": username, "email": email, "roleCode": role, "countyId": countyID,
 	})
 	item := s.toItem(ctx, u)
 	return &item, nil

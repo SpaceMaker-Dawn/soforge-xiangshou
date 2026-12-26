@@ -110,7 +110,7 @@ export function ForgotPasswordPage() {
       <div className="auth-form-head">
         <span className="auth-kicker">员工账号 · 找回密码</span>
         <h2>{done ? "密码已重置" : "忘了密码，先证明是你。"}</h2>
-        <p>只支持已绑定手机号的员工账号；短信验证码 5 分钟内有效，60 秒可重发。</p>
+        <p>支持账号或邮箱找回，需已绑定手机号；短信验证码 5 分钟内有效，60 秒可重发。</p>
       </div>
 
       <SoSteps items={STEPS} current={Math.min(step, 2)} className="auth-steps" />

@@ -110,6 +110,7 @@ export interface UserDTO {
   mfaEnabled: boolean;
   mustChangePassword: boolean;
   phoneMasked?: string;
+  email: string;
 }
 
 export interface CaptchaResult {
@@ -146,6 +147,7 @@ export interface TokenResult {
 export interface StaffItem {
   id: string;
   username: string;
+  email: string;
   name: string;
   roleCode: string;
   roleName: string;
@@ -167,6 +169,7 @@ export interface ListStaffResult {
 
 export interface CreateStaffInput {
   username: string;
+  email: string;
   name: string;
   phone: string;
   roleCode: string;
@@ -379,6 +382,29 @@ const usernameSchema = z
   .max(32, "用户名最多 32 位")
   .regex(/^[a-z0-9][a-z0-9._-]*$/, "仅小写字母、数字、点、下划线与短横线，且以字母或数字开头");
 const phoneSchema = z.string().trim().regex(/^1\d{10}$/, "请输入 11 位手机号");
+const emailSchema = z
+  .string()
+  .trim()
+  .min(1, "请输入邮箱")
+  .max(128, "邮箱最多 128 位")
+  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "邮箱格式不正确");
+const accountOrEmailSchema = z
+  .string()
+  .trim()
+  .min(1, "请输入账号或邮箱")
+  .max(128, "账号或邮箱最多 128 位")
+  .superRefine((value, ctx) => {
+    if (value.includes("@")) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "邮箱格式不正确" });
+      }
+      return;
+    }
+    const parsed = usernameSchema.safeParse(value.toLowerCase());
+    if (!parsed.success) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: parsed.error.issues[0]?.message ?? "请输入正确的账号" });
+    }
+  });
 const passwordSchema = z
   .string()
   .min(8, "密码长度需为 8–64 位")
@@ -386,7 +412,7 @@ const passwordSchema = z
   .regex(/^(?=.*[A-Za-z])(?=.*\d)\S+$/, "密码需同时包含字母与数字且不含空格");
 
 export const loginSchema = z.object({
-  username: z.string().trim().min(1, "请输入账号"),
+  username: accountOrEmailSchema,
   password: z.string().min(1, "请输入密码"),
   captchaCode: z.string().trim().min(1, "请输入图形验证码"),
 });
@@ -400,9 +426,9 @@ export const changePasswordSchema = z
     confirmPassword: z.string().min(1, "请再次输入新密码"),
   })
   .refine((v) => v.newPassword === v.confirmPassword, { path: ["confirmPassword"], message: "两次输入的密码不一致" });
-export const forgotSendSchema = z.object({ username: usernameSchema });
+export const forgotSendSchema = z.object({ username: accountOrEmailSchema });
 export const forgotVerifySchema = z.object({
-  username: usernameSchema,
+  username: accountOrEmailSchema,
   code: z.string().trim().regex(/^\d{6}$/, "请输入 6 位短信验证码"),
 });
 export const forgotResetSchema = z
@@ -413,6 +439,7 @@ export const forgotResetSchema = z
   .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "两次输入的密码不一致" });
 export const createStaffSchema = z.object({
   username: usernameSchema,
+  email: emailSchema,
   name: z.string().trim().min(1, "请输入姓名").max(32, "姓名最多 32 字"),
   phone: phoneSchema,
   roleCode: z.enum(["platform_admin", "county_manager", "dispatcher", "finance", "customer_service"]),

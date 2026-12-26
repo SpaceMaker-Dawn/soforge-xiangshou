@@ -17,7 +17,7 @@ export function ForgotAccountStep({ loading, error, onSubmit }: Props) {
     e.preventDefault();
     const parsed = forgotSendSchema.safeParse({ username });
     if (!parsed.success) {
-      setLocalError(parsed.error.issues[0]?.message ?? "请输入正确的账号");
+      setLocalError(parsed.error.issues[0]?.message ?? "请输入正确的账号或邮箱");
       return;
     }
     setLocalError("");
@@ -32,12 +32,12 @@ export function ForgotAccountStep({ loading, error, onSubmit }: Props) {
         <p>通过绑定手机号验证身份后重置密码。重置成功会立即吊销该账号所有已登录设备，并写入审计日志。</p>
       </div>
       {error && <SoAlert type="error" title="账号验证未通过" description={error} />}
-      <SoField label="员工账号" htmlFor="forgot-username" error={localError} required>
+      <SoField label="账号或邮箱" htmlFor="forgot-username" error={localError} required>
         <SoInput
           id="forgot-username"
           value={username}
           onValueChange={setUsername}
-          placeholder="例如 admin"
+          placeholder="请输入账号或邮箱，如 admin 或 name@example.com"
           autoComplete="username"
           invalid={Boolean(localError)}
           autoFocus

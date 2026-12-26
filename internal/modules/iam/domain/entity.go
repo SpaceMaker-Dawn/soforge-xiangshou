@@ -11,6 +11,7 @@ const (
 type StaffUser struct {
 	ID                 string
 	Username           string
+	Email              string
 	PasswordHash       string
 	Name               string
 	PhoneEnc           string

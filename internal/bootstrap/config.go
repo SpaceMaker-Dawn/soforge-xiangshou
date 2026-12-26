@@ -13,8 +13,15 @@ import (
 )
 
 type AppConfig struct {
-	Name string `yaml:"name"`
-	Env  string `yaml:"env"`
+	Name        string `yaml:"name"`
+	DisplayName string `yaml:"displayName"`
+	Env         string `yaml:"env"`
+}
+
+// ComplianceConfig holds the active consent/contract document versions exposed by /meta/config.
+type ComplianceConfig struct {
+	ConsentVersion  string `yaml:"consentVersion"`
+	ContractVersion string `yaml:"contractVersion"`
 }
 
 type ServerConfig struct {
@@ -84,23 +91,29 @@ type LogConfig struct {
 	Format string `yaml:"format"`
 }
 
+type WebSiteConfig struct {
+	ContactPhone string `yaml:"contactPhone"`
+}
+
 type WebConfig struct {
-	AllowedOrigins []string `yaml:"allowedOrigins"`
+	AllowedOrigins []string      `yaml:"allowedOrigins"`
+	Website        WebSiteConfig `yaml:"website"`
 }
 
 type Config struct {
-	ConfigDir string
-	App       AppConfig      `yaml:"app"`
-	Server    ServerConfig   `yaml:"server"`
-	Database  DatabaseConfig `yaml:"database"`
-	Redis     RedisConfig    `yaml:"redis"`
-	RustFS    RustFSConfig   `yaml:"rustfs"`
-	Auth      AuthConfig     `yaml:"auth"`
-	SMTP      SMTPConfig     `yaml:"smtp"`
-	Casbin    CasbinConfig   `yaml:"casbin"`
-	Storage   StorageConfig  `yaml:"storage"`
-	Log       LogConfig      `yaml:"log"`
-	Web       WebConfig      `yaml:"web"`
+	ConfigDir  string
+	App        AppConfig        `yaml:"app"`
+	Server     ServerConfig     `yaml:"server"`
+	Database   DatabaseConfig   `yaml:"database"`
+	Redis      RedisConfig      `yaml:"redis"`
+	RustFS     RustFSConfig     `yaml:"rustfs"`
+	Auth       AuthConfig       `yaml:"auth"`
+	SMTP       SMTPConfig       `yaml:"smtp"`
+	Casbin     CasbinConfig     `yaml:"casbin"`
+	Storage    StorageConfig    `yaml:"storage"`
+	Log        LogConfig        `yaml:"log"`
+	Web        WebConfig        `yaml:"web"`
+	Compliance ComplianceConfig `yaml:"compliance"`
 }
 
 // SMTPConfigured 表示是否具备发信所需的最小配置（host / username / from）。
@@ -238,6 +251,15 @@ func applyDefaults(c *Config) {
 	}
 	if c.App.Env == "" {
 		c.App.Env = "dev"
+	}
+	if c.App.DisplayName == "" {
+		c.App.DisplayName = "守伴"
+	}
+	if c.Compliance.ConsentVersion == "" {
+		c.Compliance.ConsentVersion = "consent-2026-12"
+	}
+	if c.Compliance.ContractVersion == "" {
+		c.Compliance.ContractVersion = "contract-2026-12"
 	}
 	if c.Server.HTTPAddr == "" {
 		c.Server.HTTPAddr = ":8080"

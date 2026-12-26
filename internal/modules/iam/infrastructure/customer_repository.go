@@ -87,6 +87,37 @@ func (r *CustomerUserRepo) FindByEmail(ctx context.Context, email string) (*doma
 	return toCustomerDomain(&m), nil
 }
 
+func (r *CustomerUserRepo) FindByPhoneHash(ctx context.Context, phoneHash string) (*domain.CustomerUser, error) {
+	if phoneHash == "" {
+		return nil, nil
+	}
+	var m CustomerUserModel
+	if err := r.DB.WithContext(ctx).Where("phone_hash = ? AND deleted_at = 0", phoneHash).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return toCustomerDomain(&m), nil
+}
+
+// Create inserts a newly registered customer account (created by SMS verification login).
+func (r *CustomerUserRepo) Create(ctx context.Context, u *domain.CustomerUser) error {
+	status := string(u.Status)
+	if status == "" {
+		status = string(domain.CustomerActive)
+	}
+	m := &CustomerUserModel{
+		BaseModel: kernel.BaseModel{
+			ID: u.ID, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, DeletedAt: u.DeletedAt,
+		},
+		Email: u.Email, PasswordHash: u.PasswordHash, PhoneEnc: u.PhoneEnc, PhoneHash: u.PhoneHash,
+		FailedAttempts: u.FailedAttempts, LockedUntil: u.LockedUntil, LastLoginAt: u.LastLoginAt,
+		Status: status,
+	}
+	return r.DB.WithContext(ctx).Create(m).Error
+}
+
 type customerProfileRow struct {
 	UserID     string `gorm:"column:user_id"`
 	Name       string `gorm:"column:name"`

@@ -53,6 +53,8 @@ type CaptchaService interface {
 type SMSService interface {
 	SendForgotCode(ctx context.Context, username, phone string) (code string, err error)
 	VerifyForgotCode(ctx context.Context, username, code string) bool
+	SendAppCode(ctx context.Context, phoneHash, phone string) (code string, err error)
+	VerifyAppCode(ctx context.Context, phoneHash, code string) bool
 	DevEcho() bool
 }
 

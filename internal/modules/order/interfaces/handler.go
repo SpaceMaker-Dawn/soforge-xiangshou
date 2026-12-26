@@ -15,10 +15,11 @@ import (
 type Handler struct {
 	query    *orderapp.QueryService
 	dispatch *orderapp.DispatchService
+	incident *orderapp.IncidentService
 }
 
-func NewHandler(query *orderapp.QueryService, dispatch *orderapp.DispatchService) *Handler {
-	return &Handler{query: query, dispatch: dispatch}
+func NewHandler(query *orderapp.QueryService, dispatch *orderapp.DispatchService, incident *orderapp.IncidentService) *Handler {
+	return &Handler{query: query, dispatch: dispatch, incident: incident}
 }
 
 func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
@@ -28,6 +29,7 @@ func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/orders/:id/assign", h.assign)
 	g.POST("/orders/:id/reassign", h.reassign)
 	g.POST("/orders/:id/force-complete", h.forceComplete)
+	g.POST("/orders/:id/incidents", h.reportIncident)
 }
 
 func metaOf(c *gin.Context) orderapp.RequestMeta {
@@ -120,6 +122,24 @@ func (h *Handler) reassign(c *gin.Context) {
 		return
 	}
 	res, err := h.dispatch.Reassign(c.Request.Context(), p, c.Param("id"), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *Handler) reportIncident(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.IncidentInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.incident.Create(c.Request.Context(), p, c.Param("id"), in, metaOf(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

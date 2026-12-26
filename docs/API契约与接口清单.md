@@ -96,6 +96,10 @@
 | POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/send` | 发送验证码（频控 + 图形验证） | P1 |
 | POST | `/api/v1/{mini\|app\|caregiver\|admin}/auth/sms/verify` | 验证码登录/绑定 | P1 |
 | POST | `/api/v1/app/auth/email/login` | 委托人邮箱登录：`{ email, password }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt }`（随后 `GET /app/me` 取用户）；邮箱或密码错误返回 `20001`（HTTP 401），邮箱格式错误 / 密码为空 `42200`（HTTP 422），账号停用 `20004`、连续失败 5 次锁定 15 分钟 `20003`（均 HTTP 403）；JWT `aud=app`、绑定 `role:customer`，同时写 `login_logs`；Android 客户端登录页提供「邮箱登录」入口 | P1 |
+| POST | `/api/v1/app/auth/sms/send` | 委托人发送短信验证码：`{ phone }`（手机号归一：去非数字、去 `+86`/`86` 前缀并取后 11 位，校验 `^1[3-9]\d{9}$`，非法 `42200`）→ `{ sent:true, retryAfterSeconds:60, devCode? }`（`devCode` 仅 `env=dev` 返回）；验证码 Redis 命名空间 `app`、subject 为手机号哈希，TTL 5 分钟、60 秒频控（`20009`）；连续 5 次验证失败作废（`20008`，HTTP 400）；已实现（2026-12-26） | P0 |
+| POST | `/api/v1/app/auth/sms/verify` | 委托人短信验证码登录/注册：`{ phone, code }` → 同邮箱登录的会话响应（`{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt }`）；未注册手机号自动创建 `users`（不自动建 `customers`/`patients`，需完善患者档案后下单），绑定 `role:customer`，写 `login_logs`；验证码错误 `20008`（HTTP 400）；账号停用 `20004`；已实现（2026-12-26） | P0 |
+| POST | `/api/v1/app/auth/password/login` | 委托人手机号 + 密码登录：`{ phone, password }` → 同邮箱登录的会话响应；校验与锁定口径复用邮箱登录（凭证错 `20001`、连续失败 5 次锁 15 分钟 `20003`、停用 `20004`）；已实现（2026-12-26） | P0 |
+| POST | `/api/v1/app/auth/password/reset` | 委托人找回密码：`{ phone, code, newPassword }` → `{ reset:true }`；先校验密码策略（`20010`，HTTP 422），再校验并消费短信验证码（错误 `20008`，HTTP 400），用户不存在 `40400`；成功后清除锁定与失败计数并吊销该委托人全部 refresh token；已实现（2026-12-26） | P0 |
 | POST | `/api/v1/admin/auth/refresh`、`/api/v1/app/auth/refresh` 等 | 刷新 access token（body `{ refreshToken }`）→ 新 access + **轮换后的 refresh**；`/app/auth/refresh` 仅接受 `subject_type=CUSTOMER` 的会话，重放吊销该委托人全部 refresh token（`20007`） | P1 |
 | POST | `/api/v1/admin/auth/logout` | 吊销 refresh token（body `{ refreshToken }`，需 Bearer access） | P1 |
 | GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区；`/app/me` 需 Bearer access（`aud=app`、Casbin `role:customer`），当前返回 `{ id, name, phoneMasked, emailMasked, relationLabel, cityLine, countyId, countyName, defaultHospitalName, avatarText }` | P1 |
@@ -105,10 +109,6 @@
 
 | 方法 | 路径 | 说明 | 后端状态 |
 |---|---|---|---|
-| POST | `/api/v1/app/auth/sms/send` | 委托人发送短信验证码（`CustomerApi.sendSmsCode` 已调用） | 未实现 |
-| POST | `/api/v1/app/auth/sms/verify` | 委托人短信验证码登录/注册（`loginBySms`/`register` 已调用；注册语义待定稿） | 未实现 |
-| POST | `/api/v1/app/auth/password/login`（拟用路径，待定稿） | 委托人手机号 + 密码登录（`RemoteCustomerRepository.loginByPassword` 当前返回 `50100`） | 未实现 |
-| POST | `/api/v1/app/auth/password/reset`（拟用路径，待定稿） | 委托人找回密码（`RemoteCustomerRepository.resetPassword` 当前返回 `50100`） | 未实现 |
 | POST | `/api/v1/caregiver/auth/sms/send` | 接单端发送短信验证码（`CaregiverApi.sendSmsCode` 已调用） | 未实现 |
 | POST | `/api/v1/caregiver/auth/sms/verify` | 接单端短信验证码登录（`CaregiverApi.verifySms` 已调用） | 未实现 |
 | POST | `/api/v1/caregiver/auth/refresh` | 接单端刷新 token（`CaregiverApi.refresh` 已调用；`aud=caregiver` 口径待定稿） | 未实现 |
@@ -166,6 +166,8 @@
 }
 ```
 
+- 报价口径（`POST /api/v1/app/quotes` 与 `/mini/quotes` 共用）：SKU code trim 后大写归一；`quantity` 默认 1、范围 1–10；`scheduledStartAt` 必填 >0；价目未发布 `40400`。`lines` 构成：`BASE`（`{SkuName} × {quantity}{unit}`，单位缺省「次」，金额 = 单价 × 数量）、`HOLIDAY`（`isHoliday=true`，基础价 +30%，按 `(base*bps+5000)/10000` 分位取整，如 12800→3840）、`NIGHT_EMERGENCY`（`isNightEmergency=true`，基础价 +50%，暂定费率，与 HOLIDAY 可叠加）、`TRANSPORT`（`transportFeeCents>0`，标签「车费代收」，原额计入）；`quoteId` 为无状态 ULID，`expiresAt = 报价时刻 + 15 分钟`；响应含 `countyId`、`skuCode`、`lines`、`totalCents`、`quoteId`、`expiresAt`。已实现（2026-12-26）。
+
 ### 2.3 患者与同意（小程序 / App）
 
 | 方法 | 路径 | 说明 |
@@ -191,20 +193,22 @@
 | POST | `/api/v1/mini/orders/:id/reviews` | 评价（1–5 星 + 文本；敏感词审核） |
 | POST | `/api/v1/mini/orders/:id/reschedule` | 改期（重算价格快照或按新版本报价） |
 
-**委托人端（`/api/v1/app/*`，2026-12-26 补登记；客户端 `CustomerApi` 已调用，后端尚未实现）**
+**委托人端（`/api/v1/app/*`，2026-12-26 实现报价与订单核心切片，需 Bearer access `aud=app` + Casbin `role:customer`）**
 
 | 方法 | 路径 | 说明 | 后端状态 |
 |---|---|---|---|
-| POST | `/api/v1/app/quotes` | 委托人端服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `lines[]`、`totalCents`、`quoteId`、`expiresAt`（与 `/mini/quotes` 同口径） | 未实现 |
-| POST | `/api/v1/app/orders` | 创建订单（需 `Idempotency-Key`；服务端重新报价并锁快照；请求字段以 `contracts` 与客户端 `CreateOrderRequest` 对齐，含 `skuCode`、`patientId`、`hospitalName`、`scheduledStartAt`、`scheduledEndAt`、`remark` 等） | 未实现 |
-| GET | `/api/v1/app/orders?status=&cursor=&limit=` | 我的订单列表（游标分页 `{ items, nextCursor, hasMore }`） | 未实现 |
-| GET | `/api/v1/app/orders/:id` | 订单详情（状态时间线、合同、服务记录摘要、可执行操作） | 未实现 |
-| POST | `/api/v1/app/orders/:id/confirm` | 家属确认完成（`Idempotency-Key`；24h 自动确认由 Worker 执行） | 未实现 |
-| POST | `/api/v1/app/orders/:id/reviews` | 评价（1–5 星 + 标签 + 文本；敏感词审核） | 未实现 |
+| POST | `/api/v1/app/quotes` | 委托人端服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `{ quoteId, countyId, skuCode, lines[], totalCents, expiresAt }`（与 `/mini/quotes` 同口径，费率见 §2.2；校验失败 `42200`，未发布价目 `40400`） | 已实现（2026-12-26） |
+| POST | `/api/v1/app/orders` | 创建订单：**必须带 `Idempotency-Key`**（缺失/超 128 字符 `42200`）；body `{ skuCode, patientId, hospitalName, scheduledStartAt, scheduledEndAt, remark?, consentVersion, contractVersion }`；须已建客户档案（无档案 `40300`「请先完善患者档案后再下单」）；患者须归属当前委托人（不存在/他人患者统一 `40400`「就诊人不存在」）；`hospitalName` 必填 ≤128 字、`scheduledEndAt > scheduledStartAt`、`remark` ≤255 字、`consentVersion`/`contractVersion` 必须等于当前配置版本；服务端按已发布价目重算 `totalCents`（数量 1），初始状态 `PENDING_PAY` / 支付 `UNPAID`；`orderNo = GC + yyMMdd(CST) + 4 位当日序号`；事务内写 `orders`、`order_items`、`order_patient_snapshots`（姓名脱敏如 `李**`）、`order_price_snapshots`、`order_status_logs`（`DRAFT→PENDING_PAY`，`CUSTOMER`，渠道 `app`，reason「提交订单」）；返回 `{ order: CustomerOrder }` | 已实现（2026-12-26） |
+| GET | `/api/v1/app/orders?status=&cursor=&limit=` | 我的订单列表：`{ items, nextCursor, hasMore }`；`status` 非法 `42200`；`limit` 默认 20、最大 100；未建客户档案返回空列表；`items` 为 `CustomerOrder`（与客户端 `Models.kt` 对齐） | 已实现（2026-12-26） |
+| GET | `/api/v1/app/orders/:id` | 订单详情（`CustomerOrder`：脱敏就诊人快照、排班日期/时段标签、陪护员信息与统计/脱敏电话、签到时间与距离、时间线、评价等）；非本人或不存在统一 `40400` | 已实现（2026-12-26） |
+| POST | `/api/v1/app/orders/:id/confirm` | 家属确认完成：**必须带 `Idempotency-Key`**；仅 `PENDING_CONFIRM → COMPLETED`（其他状态 `42001`，HTTP 422，`body` 含 `{ currentStatus, allowedStatus }`）；写 `checkout_at`（为空则 now）、`CUSTOMER` 状态日志（reason「家属确认完成」）、乐观锁 version；返回 `{ order: CustomerOrder }`；24h 自动确认由 Worker 后续执行 | 已实现（2026-12-26） |
+| POST | `/api/v1/app/orders/:id/reviews` | 评价：仅 `COMPLETED` 订单（否则 `42001`）；body `{ stars, tags?, text? }`，`stars` 1–5、标签去空 trim 后单个 ≤16 字、`text` ≤500 字（非法 `42200`）；每单仅一次（重复 `40900`「该订单已评价」）；写 `orders.review_stars/review_text/review_tags` 并 bump version；返回 `{ order: CustomerOrder }`；敏感词审核后续接入 | 已实现（2026-12-26） |
 | POST | `/api/v1/app/orders/:id/cancel`（拟，客户端远程仓库暂未接） | 取消并试算退款（`reason`；`Idempotency-Key`） | 未实现 |
 | POST | `/api/v1/app/orders/:id/payments`（拟） | 委托人端 APP 支付参数（见 §2.5） | 未实现 |
 
-> 委托人端其余能力缺口（家人档案、同意/合同、通知、异议、发票、售后等）见《接口覆盖与补全计划.md》§2.3；`/app/*` 下未登记端点一律以该台账为准补齐文档后再落码。
+- `Idempotency-Key` 语义（创建/确认共用）：同用户 + 同路由 + 同 key 24 小时内重放首次成功响应的原始 JSON；请求体哈希不同 `40900`；首次请求仍在处理时重试 `40900`；业务失败释放预留记录允许重试；过期记录清理后重建。幂等记录落 `idempotency_keys` 表（见《数据库设计.md》）。
+- `CustomerOrder` 字段映射（对齐 `packages/android/data/.../Models.kt`）：`patientName` 为脱敏快照姓名（如 `李**`）、`patientGender` 中文化（女/男）、`patientAge` = CST 当前年 − 出生年、`patientRelation` 缺省「家属」；`scheduledDateLabel` 为 CST `MM-DD`，`scheduledSlotLabel` 为 `上午|下午 HH:mm–HH:mm`；`category` 缺省 `ESCORT`，`campus` 缺省「门诊楼」，`contractVersion` 缺省 `v2026-12`；有有效邀约/指派（`OFFERED`/`ACCEPTED`）时输出 `caregiverId/caregiverName/caregiverTitle`（`CARE`→护理员，否则陪诊员）、`caregiverStats`（`服务 N 单 · 评分 X.X`，评分为 `rating/10`）、`caregiverPhoneMasked`（解密后脱敏）；`checkinAt/checkinDistanceM` 仅实际签到后输出；`reviewStars/reviewText` 有值才输出；`timeline` 由 `order_status_logs` 映射（CST `HH:mm`、中文状态标题、`desc=reason`，最后一条未终态时 `current=true`）；`caregiverTags/timeline/photos/reviewTags` 保持数组（缺省空数组）；交接单/照片/任务明细暂不输出。
+- 委托人端其余能力缺口（家人档案、同意/合同、通知、异议、发票、售后、取消、支付等）见《接口覆盖与补全计划.md》§2.3；`/app/*` 下未登记端点一律以该台账为准补齐文档后再落码。
 
 **创建订单请求**
 
@@ -268,6 +272,7 @@
 - 人工指派 `POST /api/v1/admin/orders/:id/assign`：`{ caregiverId, reason? }`。仅 `PAID` / `DISPATCHING` 状态可指派（其他状态 `422` + `42001`，`body` 带 `{ currentStatus, allowedStatus }`）；`PAID` 单在同一事务内先记 `PAID → DISPATCHING`（「支付完成进入派单」）再记 `DISPATCHING → ASSIGNED`；指派前执行上岗资格校验（失败 `422` + `43001`，`body` 带 `{ caregiverId, reasons: [...] }`）；写入 `order_assignments`（`OFFERED`，邀约 90 秒过期，`expiresAt = now + 90000`）、`order_status_logs`（`operator_type=STAFF`、`operator_name` 为操作员工姓名）与 `audit_logs`（`ORDER_ASSIGN`）。成功返回最新订单详情。
 - 改派 `POST /api/v1/admin/orders/:id/reassign`：`{ caregiverId?, reason }`，`reason` 必填。仅 `ASSIGNED` / `ACCEPTED` 可改派；先把订单退回 `DISPATCHING` 并取消活跃邀约（`CANCELLED`）；若提供 `caregiverId`（不可与当前指派相同）则重新执行资格校验，并在同一事务内再次 `DISPATCHING → ASSIGNED` 创建新 `OFFERED` 邀约。写 `audit_logs`（`ORDER_REASSIGN`）。成功返回最新订单详情。
 - 强制完成 `POST /api/v1/admin/orders/:id/force-complete`：仅 `county_manager` / `platform_admin`（Casbin）；仅 `IN_SERVICE` / `PENDING_CONFIRM` 可强制完成（其他状态 `42001`）；body `{ reason, confirm: true }`，`confirm` 必须为 `true`（否则 `422` + `42200`）；`COMPLETED`、`actual_checkout_at` 为空时写当前毫秒，写 `order_status_logs`（`STAFF`）与 `audit_logs`（`ORDER_FORCE_COMPLETE`）。成功返回最新订单详情。
+- 事故建单 `POST /api/v1/admin/orders/:id/incidents`（本迭代最小实现）：body `{ type, level, description }`（Android 传中文标签，如 `type="身体不适"`、`level="较大 · 值班负责人牵头"`）；`type` 必填、trim 后最多 32 字，`level` 必填、trim 后最多 16 字，`description` trim 后至少 5 字、最多 1000 字（不合法 `422` + `42200`，`body.fields` 指出字段）；须对该订单有县区 DataScope（不存在 `404` + `40400`，越权 `403` + `40300`）。写 `incidents`（`reporter_id=当前员工`、`severity=level`、`status=OPEN`）与审计（action `ORDER_INCIDENT`、resource `order`）；返回 `{ id, orderId, orderNo, type, level, description, frozenCents, createdAt }`，其中 `frozenCents = totalCents * 3 / 4`（陪护员应得暂估冻结口径，支付/结算账本落地后以账本为准；本接口暂不改订单状态）。工单列表/详情/处理/结案解冻随事故模块后续补齐。
 - 上岗资格硬校验（本迭代已实现）：陪护员存在、未删除、`status=ACTIVE`、与订单同县区，且 `caregiver_credentials` 中 `verified=true` 且未过期的 `HEALTH_CERT`、`TRAINING_PASS`、`INSURANCE`（SKU `requires_care_aide=true` 时追加 `CARE_AIDE_LEVEL`）；暂停/拉黑按非 `ACTIVE` 处理。`24h 班后休息 ≥ 8h` 与医院准入协议校验依赖排班/医院表，尚未建表；落地后在 `caregiver` 模块补齐（未通过同样返回 `43001`）。
 
 ### 2.5 支付与退款（小程序 / 后台 / 回调）
@@ -374,6 +379,21 @@
 | GET | `/healthz` | 进程存活（不走 `/api/v1`） |
 | GET | `/readyz` | PostgreSQL / Redis / RustFS 就绪检查 |
 | GET | `/api/v1/meta/config` | 客户端配置（县区、客服电话、协议版本；可缓存） |
+
+- `GET /api/v1/meta/config` 为公开接口（不鉴权、不过 Casbin），响应头 `Cache-Control: public, max-age=300`；响应 `body`：
+
+```json
+{
+  "appName": "守伴",
+  "contactPhone": "400-000-0000",
+  "consentVersion": "consent-2026-12",
+  "contractVersion": "contract-2026-12",
+  "counties": [{ "id": "01J...", "code": "QINGHE", "name": "青禾县" }],
+  "cacheTtlSeconds": 300
+}
+```
+
+- 数据来源：`app.displayName`、`web.website.contactPhone`、`compliance.consentVersion` / `compliance.contractVersion` 来自 `config/config.yaml`；`counties` 只返回 `status='ACTIVE'` 且 `deleted_at=0` 的县区并按 `code` 排序；`appName` 缺省「守伴」。
 
 ---
 

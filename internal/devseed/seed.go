@@ -172,6 +172,12 @@ func Run(ctx context.Context, db *gorm.DB) (*Summary, error) {
 	if len(adminRows) == 0 {
 		return nil, errors.New("seed: built-in super admin not found; run cmd/bootstrap first")
 	}
+	// Backfill a demo email for the built-in super admin (databases created before 000004).
+	if err := db.WithContext(ctx).Table("staff_users").
+		Where("id = ? AND email = ''", adminRows[0].ID).
+		Updates(map[string]any{"email": "admin@example.com", "updated_at": time.Now().UnixMilli()}).Error; err != nil {
+		return nil, fmt.Errorf("seed: backfill admin email: %w", err)
+	}
 	s := &seeder{
 		db: db, now: time.Now().UnixMilli(),
 		staffID: adminRows[0].ID, staffName: adminRows[0].Name, staffRole: "platform_admin",

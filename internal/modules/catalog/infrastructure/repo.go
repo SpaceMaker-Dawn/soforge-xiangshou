@@ -54,6 +54,26 @@ LIMIT 1`
 	return quote, nil
 }
 
+// ListActiveCounties returns ACTIVE, non-deleted counties ordered by code for public meta config.
+func (r *Repo) ListActiveCounties(ctx context.Context) ([]catalogapp.CountyInfo, error) {
+	var rows []struct {
+		ID   string `gorm:"column:id"`
+		Code string `gorm:"column:code"`
+		Name string `gorm:"column:name"`
+	}
+	err := r.DB.WithContext(ctx).
+		Raw("SELECT id, code, name FROM counties WHERE status = 'ACTIVE' AND deleted_at = 0 ORDER BY code ASC, id ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]catalogapp.CountyInfo, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, catalogapp.CountyInfo{ID: row.ID, Code: row.Code, Name: row.Name})
+	}
+	return out, nil
+}
+
 func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, error) {
 	var rows []struct {
 		RequiresCareAide bool `gorm:"column:requires_care_aide"`

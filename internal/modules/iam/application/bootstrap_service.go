@@ -12,6 +12,7 @@ import (
 
 type BootstrapOptions struct {
 	Username string
+	Email    string
 	Phone    string
 	Password string
 	Name     string
@@ -22,6 +23,7 @@ type BootstrapResult struct {
 	AdminCreated       bool
 	AdminID            string
 	AdminUsername      string
+	AdminEmail         string
 }
 
 type BootstrapService struct {
@@ -100,6 +102,17 @@ func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*Boo
 	if !phoneRe.MatchString(opts.Phone) {
 		return nil, errors.New("bootstrap: invalid GC_BOOTSTRAP_ADMIN_PHONE (11 digits)")
 	}
+	opts.Email = domain.NormalizeEmail(opts.Email)
+	if opts.Email != "" && !domain.ValidEmail(opts.Email) {
+		return nil, errors.New("bootstrap: invalid GC_BOOTSTRAP_ADMIN_EMAIL")
+	}
+	if opts.Email != "" {
+		if existing, err := s.staff.FindByEmail(ctx, opts.Email); err != nil {
+			return nil, err
+		} else if existing != nil {
+			return nil, errors.New("bootstrap: email already bound to another staff account; choose another GC_BOOTSTRAP_ADMIN_EMAIL")
+		}
+	}
 	if opts.Password == "" {
 		return nil, errors.New("bootstrap: GC_BOOTSTRAP_ADMIN_PASSWORD is required on first initialization")
 	}
@@ -126,7 +139,7 @@ func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*Boo
 		return nil, err
 	}
 	u := &domain.StaffUser{
-		Username: opts.Username, PasswordHash: hash, Name: opts.Name, PhoneEnc: phoneEnc, PhoneHash: phoneHash,
+		Username: opts.Username, Email: opts.Email, PasswordHash: hash, Name: opts.Name, PhoneEnc: phoneEnc, PhoneHash: phoneHash,
 		CountyID: "", MFAEnabled: false, IsBuiltin: true, MustChangePassword: true, Status: domain.StaffActive,
 	}
 	if err := s.staff.Create(ctx, u); err != nil {
@@ -149,5 +162,6 @@ func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*Boo
 	res.AdminCreated = true
 	res.AdminID = u.ID
 	res.AdminUsername = u.Username
+	res.AdminEmail = u.Email
 	return res, nil
 }

@@ -45,6 +45,22 @@ func (f *fakeCustomerRepo) FindByEmail(_ context.Context, email string) (*domain
 	return nil, nil
 }
 
+func (f *fakeCustomerRepo) FindByPhoneHash(_ context.Context, phoneHash string) (*domain.CustomerUser, error) {
+	for _, u := range f.users {
+		if u.PhoneHash == phoneHash && phoneHash != "" && u.DeletedAt == 0 {
+			c := *u
+			return &c, nil
+		}
+	}
+	return nil, nil
+}
+
+func (f *fakeCustomerRepo) Create(_ context.Context, u *domain.CustomerUser) error {
+	c := *u
+	f.users[u.ID] = &c
+	return nil
+}
+
 func (f *fakeCustomerRepo) FindByID(_ context.Context, id string) (*domain.CustomerUser, error) {
 	u, ok := f.users[id]
 	if !ok || u.DeletedAt != 0 {
@@ -188,6 +204,32 @@ type fakeRoles struct {
 	ensured []string
 }
 
+type fakeSMS struct {
+	codes   map[string]string
+	sends   int
+	devEcho bool
+}
+
+func newFakeSMS() *fakeSMS { return &fakeSMS{codes: map[string]string{}} }
+
+func (f *fakeSMS) SendForgotCode(context.Context, string, string) (string, error) {
+	return "654321", nil
+}
+func (f *fakeSMS) VerifyForgotCode(context.Context, string, string) bool { return false }
+func (f *fakeSMS) SendAppCode(_ context.Context, phoneHash, _ string) (string, error) {
+	f.sends++
+	f.codes[phoneHash] = "654321"
+	return "654321", nil
+}
+func (f *fakeSMS) VerifyAppCode(_ context.Context, phoneHash, code string) bool {
+	if f.codes[phoneHash] != "" && f.codes[phoneHash] == code {
+		delete(f.codes, phoneHash)
+		return true
+	}
+	return false
+}
+func (f *fakeSMS) DevEcho() bool { return f.devEcho }
+
 func (f *fakeRoles) GetRole(string) (string, error) { return "", nil }
 func (f *fakeRoles) SetRole(string, string) error   { return nil }
 func (f *fakeRoles) EnsureRole(userID, roleCode string) error {
@@ -201,6 +243,7 @@ type customerFixture struct {
 	refresh *fakeRefreshRepo
 	logs    *fakeLoginLogs
 	roles   *fakeRoles
+	sms     *fakeSMS
 	now     *time.Time
 	userID  string
 }
@@ -217,7 +260,7 @@ func newCustomerFixture(t *testing.T) *customerFixture {
 		users: map[string]*domain.CustomerUser{
 			userID: {
 				ID: userID, Email: "chen.xiaoyan@example.com", PasswordHash: "pw:Guard1234",
-				PhoneEnc: "enc:13800138000", Status: domain.CustomerActive,
+				PhoneEnc: "enc:13800138000", PhoneHash: "hash:13800138000", Status: domain.CustomerActive,
 			},
 		},
 		profile: map[string]*domain.CustomerProfile{},
@@ -225,8 +268,9 @@ func newCustomerFixture(t *testing.T) *customerFixture {
 	refresh := newFakeRefreshRepo()
 	logs := &fakeLoginLogs{}
 	roles := &fakeRoles{}
-	svc := NewCustomerAuthService(users, refresh, logs, fakeHasher{}, fakeCipher{}, &fakeTokens{}, roles, time.Hour)
-	return &customerFixture{svc: svc, users: users, refresh: refresh, logs: logs, roles: roles, now: &now, userID: userID}
+	sms := newFakeSMS()
+	svc := NewCustomerAuthService(users, refresh, logs, fakeHasher{}, fakeCipher{}, &fakeTokens{}, roles, sms, time.Hour)
+	return &customerFixture{svc: svc, users: users, refresh: refresh, logs: logs, roles: roles, sms: sms, now: &now, userID: userID}
 }
 
 var testMeta = RequestMeta{IP: "127.0.0.1", UserAgent: "guardcare-test"}
@@ -410,4 +454,125 @@ func TestCustomerMeProfile(t *testing.T) {
 	f.users.users[f.userID].Status = domain.CustomerSuspended
 	_, err = f.svc.Me(ctx, principal)
 	wantAppError(t, err, errs.CodeUnauthorized, http.StatusUnauthorized)
+}
+
+func TestCustomerPhoneNormalizeAndValidate(t *testing.T) {
+	cases := map[string]string{
+		" 138 0013 8000 ":   "13800138000",
+		"+86 138-0013-8000": "13800138000",
+		"8613800138000":     "13800138000",
+	}
+	for in, want := range cases {
+		if got := domain.NormalizePhone(in); got != want {
+			t.Fatalf("NormalizePhone(%q) = %q, want %q", in, got, want)
+		}
+		if !domain.ValidCustomerPhone(want) {
+			t.Fatalf("expected %q to be valid", want)
+		}
+	}
+	for _, bad := range []string{"", "12800138000", "1380013800", "138001380001", "abcdefghijk"} {
+		if domain.ValidCustomerPhone(domain.NormalizePhone(bad)) {
+			t.Fatalf("expected %q to be invalid", bad)
+		}
+	}
+}
+
+func TestCustomerSendSmsCode(t *testing.T) {
+	f := newCustomerFixture(t)
+	ctx := context.Background()
+	_, err := f.svc.SendSmsCode(ctx, CustomerSendSmsInput{Phone: "12345"})
+	wantAppError(t, err, errs.CodeValidation, http.StatusUnprocessableEntity)
+	if f.sms.sends != 0 {
+		t.Fatalf("invalid phone should not send sms")
+	}
+	res, err := f.svc.SendSmsCode(ctx, CustomerSendSmsInput{Phone: "+86 138-0013-8000"})
+	if err != nil {
+		t.Fatalf("send sms failed: %v", err)
+	}
+	if !res.Sent || res.RetryAfterSeconds != 60 || res.DevCode != "" {
+		t.Fatalf("unexpected sms result: %+v", res)
+	}
+	f.sms.devEcho = true
+	res, err = f.svc.SendSmsCode(ctx, CustomerSendSmsInput{Phone: "13800138000"})
+	if err != nil || res.DevCode != "654321" {
+		t.Fatalf("expected dev code echo, got %+v err=%v", res, err)
+	}
+}
+
+func TestCustomerSmsVerifyAutoRegistersAccount(t *testing.T) {
+	f := newCustomerFixture(t)
+	ctx := context.Background()
+	phone := "13900139000"
+	if _, err := f.svc.SendSmsCode(ctx, CustomerSendSmsInput{Phone: phone}); err != nil {
+		t.Fatalf("send failed: %v", err)
+	}
+	_, err := f.svc.VerifySmsCode(ctx, CustomerSmsVerifyInput{Phone: phone, Code: "000000"}, testMeta)
+	wantAppError(t, err, errs.CodeSMSCodeInvalid, http.StatusBadRequest)
+
+	// The wrong code above must not consume the stored code.
+	res, err := f.svc.VerifySmsCode(ctx, CustomerSmsVerifyInput{Phone: phone, Code: "654321"}, testMeta)
+	if err != nil {
+		t.Fatalf("verify failed: %v", err)
+	}
+	u, _ := f.users.FindByPhoneHash(ctx, "hash:"+phone)
+	if u == nil || u.PhoneEnc != "enc:"+phone || u.Status != domain.CustomerActive || u.LastLoginAt != f.now.UnixMilli() {
+		t.Fatalf("expected auto-registered user, got %+v", u)
+	}
+	if res.AccessToken != "access-"+u.ID || res.RefreshToken == "" {
+		t.Fatalf("unexpected session: %+v", res)
+	}
+	if len(f.roles.ensured) != 1 || f.roles.ensured[0] != u.ID+":"+domain.RoleCustomer {
+		t.Fatalf("expected role binding, got %v", f.roles.ensured)
+	}
+	if len(f.logs.logs) != 1 || !f.logs.logs[0].Success || f.logs.logs[0].SubjectID != u.ID {
+		t.Fatalf("unexpected login logs: %+v", f.logs.logs)
+	}
+}
+
+func TestCustomerPasswordLoginByPhone(t *testing.T) {
+	f := newCustomerFixture(t)
+	ctx := context.Background()
+	_, err := f.svc.PasswordLogin(ctx, CustomerPasswordLoginInput{Phone: "13800138000", Password: "wrong"}, testMeta)
+	wantAppError(t, err, errs.CodeInvalidCredentials, http.StatusUnauthorized)
+	res, err := f.svc.PasswordLogin(ctx, CustomerPasswordLoginInput{Phone: "+86 138 0013 8000", Password: "Guard1234"}, testMeta)
+	if err != nil {
+		t.Fatalf("phone login failed: %v", err)
+	}
+	if res.AccessToken != "access-"+f.userID {
+		t.Fatalf("unexpected session: %+v", res)
+	}
+}
+
+func TestCustomerPasswordReset(t *testing.T) {
+	f := newCustomerFixture(t)
+	ctx := context.Background()
+	// Seed an existing session to verify reset revokes all customer refresh tokens.
+	_ = f.refresh.Create(ctx, &domain.RefreshToken{SubjectType: string(actor.TypeCustomer), SubjectID: f.userID, TokenHash: "hash:existing", ExpiresAt: f.now.UnixMilli() + 1000})
+	if _, err := f.svc.SendSmsCode(ctx, CustomerSendSmsInput{Phone: "13800138000"}); err != nil {
+		t.Fatalf("send failed: %v", err)
+	}
+	_, err := f.svc.ResetPassword(ctx, CustomerPasswordResetInput{Phone: "13800138000", Code: "654321", NewPassword: "short"})
+	wantAppError(t, err, errs.CodePasswordPolicy, http.StatusUnprocessableEntity)
+	// Code still valid after policy rejection.
+	_, err = f.svc.ResetPassword(ctx, CustomerPasswordResetInput{Phone: "13800138000", Code: "654321", NewPassword: "NewPass1234"})
+	if err != nil {
+		t.Fatalf("reset failed: %v", err)
+	}
+	u := f.users.users[f.userID]
+	if u.PasswordHash != "pw:NewPass1234" || u.FailedAttempts != 0 || u.LockedUntil != 0 {
+		t.Fatalf("password not reset: %+v", u)
+	}
+	if f.refresh.revokeAll != 1 {
+		t.Fatalf("expected refresh tokens revoked, got %d", f.refresh.revokeAll)
+	}
+	if f.refresh.rows[f.refresh.byHash["hash:existing"]].RevokedAt == 0 {
+		t.Fatalf("existing refresh token should be revoked")
+	}
+	// Code is single-use.
+	_, err = f.svc.ResetPassword(ctx, CustomerPasswordResetInput{Phone: "13800138000", Code: "654321", NewPassword: "Another1234"})
+	wantAppError(t, err, errs.CodeSMSCodeInvalid, http.StatusBadRequest)
+	// New password works for login.
+	if _, err := f.svc.PasswordLogin(ctx, CustomerPasswordLoginInput{Phone: "13800138000", Password: "NewPass1234"}, testMeta); err != nil {
+		t.Fatalf("login with new password failed: %v", err)
+	}
 }

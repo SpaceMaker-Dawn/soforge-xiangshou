@@ -5,8 +5,26 @@ import (
 
 	auditapp "guard-care/internal/modules/audit/application"
 	caregiverapp "guard-care/internal/modules/caregiver/application"
+	catalogapp "guard-care/internal/modules/catalog/application"
 	orderapp "guard-care/internal/modules/order/application"
 )
+
+// priceProviderAdapter converts catalog price quotes into the order module's port type.
+type priceProviderAdapter struct {
+	svc catalogapp.PriceProvider
+}
+
+func (a *priceProviderAdapter) GetPublishedPrice(ctx context.Context, countyID, skuCode string) (*orderapp.CatalogPrice, error) {
+	p, err := a.svc.GetPublishedPrice(ctx, countyID, skuCode)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	return &orderapp.CatalogPrice{
+		PriceBookID: p.PriceBookID, PriceBookVersion: p.PriceBookVersion,
+		SkuCode: p.SkuCode, SkuName: p.SkuName, Category: p.Category, Unit: p.Unit,
+		PriceCents: p.PriceCents, Included: p.Included, Excluded: p.Excluded,
+	}, nil
+}
 
 // orderAuditAdapter converts order module audit entries into the audit module's entry type.
 type orderAuditAdapter struct {

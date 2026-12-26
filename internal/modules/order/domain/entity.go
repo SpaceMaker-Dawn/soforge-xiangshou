@@ -17,6 +17,7 @@ type Order struct {
 	ActualCheckinAt  int64
 	ActualCheckoutAt int64
 	Version          int
+	ReviewStars      int
 	CreatedAt        int64
 	UpdatedAt        int64
 	DeletedAt        int64

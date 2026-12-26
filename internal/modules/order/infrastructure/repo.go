@@ -92,6 +92,16 @@ func (r *Repo) Get(ctx context.Context, id string) (*orderapp.OrderRow, error) {
 	return &rows[0], nil
 }
 
+// InsertIncident persists an incident ticket (status OPEN, resolution empty, closed_at 0).
+func (r *Repo) InsertIncident(ctx context.Context, row *orderapp.IncidentRow) error {
+	return r.DB.WithContext(ctx).Exec(
+		`INSERT INTO incidents
+		 (id, order_id, reporter_id, type, severity, description, status, resolution, closed_at, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?, 0)`,
+		row.ID, row.OrderID, row.ReporterID, row.Type, row.Severity, row.Description, row.Status,
+		row.CreatedAt, row.UpdatedAt).Error
+}
+
 func (r *Repo) Items(ctx context.Context, orderID string) ([]orderapp.ItemRow, error) {
 	var rows []orderapp.ItemRow
 	err := r.DB.WithContext(ctx).
@@ -152,6 +162,164 @@ func (r *Repo) Assignments(ctx context.Context, orderID string) ([]orderapp.Assi
 		     ORDER BY CASE WHEN oa.status IN ('OFFERED','ACCEPTED') THEN 0 ELSE 1 END, oa.created_at DESC, oa.id DESC`, orderID).
 		Scan(&rows).Error
 	return rows, err
+}
+
+// ---------------- Customer app (/api/v1/app) order reads + idempotency ----------------
+
+const customerOrderColumns = `
+	o.id, o.order_no, o.customer_id, o.county_id, COALESCE(c.name, '') AS county_name,
+	o.sku_code, COALESCE(s.name, '') AS sku_name, o.category, o.status, o.payment_status,
+	o.total_cents, o.paid_cents, o.refunded_cents,
+	o.scheduled_start_at, o.scheduled_end_at, o.actual_checkin_at, o.actual_checkout_at,
+	o.version, o.created_at, o.updated_at,
+	o.patient_id, o.hospital_name, o.campus, o.remark, o.consent_version, o.contract_version,
+	o.review_stars, o.review_text, o.review_tags::text AS review_tags_json, o.checkin_distance_m,
+	COALESCE(ps.snapshot::text, '') AS patient_snapshot,
+	COALESCE(a.caregiver_id, '') AS caregiver_id, COALESCE(cg.name, '') AS caregiver_name,
+	COALESCE(cg.phone_enc, '') AS caregiver_phone_enc, COALESCE(cg.rating, 0) AS caregiver_rating,
+	COALESCE(cg.completed_orders, 0) AS caregiver_done, COALESCE(a.status, '') AS assignment_status`
+
+const customerOrderJoins = `
+FROM orders o
+LEFT JOIN counties c ON c.id = o.county_id AND c.deleted_at = 0
+LEFT JOIN service_skus s ON s.code = o.sku_code AND s.deleted_at = 0
+LEFT JOIN order_patient_snapshots ps ON ps.order_id = o.id
+LEFT JOIN LATERAL (
+	SELECT oa.id, oa.caregiver_id, oa.status
+	FROM order_assignments oa
+	WHERE oa.order_id = o.id AND oa.status IN ('OFFERED','ACCEPTED')
+	ORDER BY oa.created_at DESC, oa.id DESC
+	LIMIT 1
+) a ON TRUE
+LEFT JOIN caregivers cg ON cg.id = a.caregiver_id AND cg.deleted_at = 0`
+
+func (r *Repo) FindCustomerByUser(ctx context.Context, userID string) (*orderapp.CustomerRef, error) {
+	rows := make([]orderapp.CustomerRef, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		"SELECT id, name, county_id FROM customers WHERE user_id = ? AND deleted_at = 0 ORDER BY created_at ASC, id ASC LIMIT 1",
+		userID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (r *Repo) GetPatient(ctx context.Context, patientID string) (*orderapp.PatientRow, error) {
+	if patientID == "" {
+		return nil, nil
+	}
+	rows := make([]orderapp.PatientRow, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		"SELECT id, customer_id, name, gender, birth_year, county_id, risk_level FROM patients WHERE id = ? AND deleted_at = 0 LIMIT 1",
+		patientID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (r *Repo) ListCustomerOrders(ctx context.Context, customerID, status, cursor string, limit int) ([]orderapp.CustomerOrderRow, string, bool, error) {
+	where := "o.deleted_at = 0 AND o.customer_id = ?"
+	args := make([]any, 0, 8)
+	args = append(args, customerID)
+	if status != "" {
+		where += " AND o.status = ?"
+		args = append(args, status)
+	}
+	if cursor != "" {
+		var curs []struct {
+			CreatedAt int64  `gorm:"column:created_at"`
+			ID        string `gorm:"column:id"`
+		}
+		if err := r.DB.WithContext(ctx).Table("orders").Select("created_at, id").
+			Where("id = ? AND customer_id = ? AND deleted_at = 0", cursor, customerID).Limit(1).Scan(&curs).Error; err != nil {
+			return nil, "", false, err
+		}
+		if len(curs) == 1 {
+			where += " AND (o.created_at < ? OR (o.created_at = ? AND o.id < ?))"
+			args = append(args, curs[0].CreatedAt, curs[0].CreatedAt, curs[0].ID)
+		}
+	}
+	q := "SELECT " + customerOrderColumns + customerOrderJoins + " WHERE " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ?"
+	args = append(args, limit+1)
+	rows := make([]orderapp.CustomerOrderRow, 0, limit+1)
+	if err := r.DB.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	next := ""
+	if hasMore && len(rows) > 0 {
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, hasMore, nil
+}
+
+func (r *Repo) GetCustomerOrder(ctx context.Context, id string) (*orderapp.CustomerOrderRow, error) {
+	if id == "" {
+		return nil, nil
+	}
+	q := "SELECT " + customerOrderColumns + customerOrderJoins + " WHERE o.id = ? AND o.deleted_at = 0 LIMIT 1"
+	rows := make([]orderapp.CustomerOrderRow, 0, 1)
+	if err := r.DB.WithContext(ctx).Raw(q, id).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (r *Repo) FindIdempotency(ctx context.Context, actorType, actorID, route, key string) (*orderapp.IdempotencyRecord, error) {
+	rows := make([]orderapp.IdempotencyRecord, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		`SELECT id, actor_type, actor_id, route, idem_key, request_hash, response_status,
+		        response_body::text AS response_body, created_at, expires_at
+		 FROM idempotency_keys
+		 WHERE actor_type = ? AND actor_id = ? AND route = ? AND idem_key = ? LIMIT 1`,
+		actorType, actorID, route, key).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+func (r *Repo) InsertIdempotency(ctx context.Context, rec *orderapp.IdempotencyRecord) error {
+	body := "{}"
+	if len(rec.ResponseBody) > 0 {
+		body = string(rec.ResponseBody)
+	}
+	return r.DB.WithContext(ctx).Exec(
+		`INSERT INTO idempotency_keys
+		 (id, actor_type, actor_id, route, idem_key, request_hash, response_status, response_body, created_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, ?)`,
+		rec.ID, rec.ActorType, rec.ActorID, rec.Route, rec.IdemKey, rec.RequestHash,
+		rec.ResponseStatus, body, rec.CreatedAt, rec.ExpiresAt).Error
+}
+
+func (r *Repo) UpdateIdempotencyResponse(ctx context.Context, id string, status int, body []byte) error {
+	text := "{}"
+	if len(body) > 0 {
+		text = string(body)
+	}
+	return r.DB.WithContext(ctx).Exec(
+		"UPDATE idempotency_keys SET response_status = ?, response_body = CAST(? AS JSONB) WHERE id = ?",
+		status, text, id).Error
+}
+
+func (r *Repo) DeleteIdempotency(ctx context.Context, id string) error {
+	return r.DB.WithContext(ctx).Exec("DELETE FROM idempotency_keys WHERE id = ?", id).Error
 }
 
 func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, error) {

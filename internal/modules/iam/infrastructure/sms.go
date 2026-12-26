@@ -25,14 +25,14 @@ func NewSMSService(rdb *redis.Client, env string) *SMSService {
 
 func (s *SMSService) DevEcho() bool { return strings.EqualFold(s.Env, "dev") }
 
-func (s *SMSService) rateKey(username string) string {
-	return fmt.Sprintf("gc:%s:sms:rl:forgot:%s", s.Env, username)
+func (s *SMSService) rateKey(namespace, subject string) string {
+	return fmt.Sprintf("gc:%s:sms:rl:%s:%s", s.Env, namespace, subject)
 }
-func (s *SMSService) codeKey(username string) string {
-	return fmt.Sprintf("gc:%s:sms:forgot:%s", s.Env, username)
+func (s *SMSService) codeKey(namespace, subject string) string {
+	return fmt.Sprintf("gc:%s:sms:%s:%s", s.Env, namespace, subject)
 }
-func (s *SMSService) codeFailKey(username string) string {
-	return fmt.Sprintf("gc:%s:sms:forgot:fail:%s", s.Env, username)
+func (s *SMSService) codeFailKey(namespace, subject string) string {
+	return fmt.Sprintf("gc:%s:sms:%s:fail:%s", s.Env, namespace, subject)
 }
 
 const maxSMSCodeFailures = 5
@@ -45,8 +45,8 @@ func sixDigitCode() string {
 	return fmt.Sprintf("%06d", n.Int64())
 }
 
-func (s *SMSService) SendForgotCode(ctx context.Context, username, phone string) (string, error) {
-	ok, err := s.RDB.SetNX(ctx, s.rateKey(username), "1", 60*time.Second).Result()
+func (s *SMSService) sendCode(ctx context.Context, namespace, subject, phone, logLabel string) (string, error) {
+	ok, err := s.RDB.SetNX(ctx, s.rateKey(namespace, subject), "1", 60*time.Second).Result()
 	if err != nil {
 		return "", err
 	}
@@ -55,29 +55,29 @@ func (s *SMSService) SendForgotCode(ctx context.Context, username, phone string)
 	}
 	code := sixDigitCode()
 	pipe := s.RDB.TxPipeline()
-	pipe.Set(ctx, s.codeKey(username), code, 5*time.Minute)
-	pipe.Del(ctx, s.codeFailKey(username))
+	pipe.Set(ctx, s.codeKey(namespace, subject), code, 5*time.Minute)
+	pipe.Del(ctx, s.codeFailKey(namespace, subject))
 	if _, err := pipe.Exec(ctx); err != nil {
 		return "", err
 	}
 	if s.DevEcho() {
 		// Dev-only observability: SMS gateway is not configured in this slice.
-		log.Printf("[DEV SMS] forgot-password code for username=%s phone=%s code=%s", username, phone, code)
+		log.Printf("[DEV SMS] %s code for subject=%s phone=%s code=%s", logLabel, subject, phone, code)
 	}
 	return code, nil
 }
 
-func (s *SMSService) VerifyForgotCode(ctx context.Context, username, code string) bool {
+func (s *SMSService) verifyCode(ctx context.Context, namespace, subject, code string) bool {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return false
 	}
-	failKey := s.codeFailKey(username)
+	failKey := s.codeFailKey(namespace, subject)
 	if fails, err := s.RDB.Get(ctx, failKey).Int(); err == nil && fails >= maxSMSCodeFailures {
-		_ = s.RDB.Del(ctx, s.codeKey(username), failKey).Err()
+		_ = s.RDB.Del(ctx, s.codeKey(namespace, subject), failKey).Err()
 		return false
 	}
-	stored, err := s.RDB.Get(ctx, s.codeKey(username)).Result()
+	stored, err := s.RDB.Get(ctx, s.codeKey(namespace, subject)).Result()
 	if err != nil {
 		return false
 	}
@@ -88,11 +88,29 @@ func (s *SMSService) VerifyForgotCode(ctx context.Context, username, code string
 				_ = s.RDB.Expire(ctx, failKey, 5*time.Minute).Err()
 			}
 			if n >= maxSMSCodeFailures {
-				_ = s.RDB.Del(ctx, s.codeKey(username), failKey).Err()
+				_ = s.RDB.Del(ctx, s.codeKey(namespace, subject), failKey).Err()
 			}
 		}
 		return false
 	}
-	_ = s.RDB.Del(ctx, s.codeKey(username), failKey).Err()
+	_ = s.RDB.Del(ctx, s.codeKey(namespace, subject), failKey).Err()
 	return true
+}
+
+func (s *SMSService) SendForgotCode(ctx context.Context, username, phone string) (string, error) {
+	return s.sendCode(ctx, "forgot", username, phone, "forgot-password")
+}
+
+func (s *SMSService) VerifyForgotCode(ctx context.Context, username, code string) bool {
+	return s.verifyCode(ctx, "forgot", username, code)
+}
+
+// SendAppCode sends a CUSTOMER app login/reset verification code keyed by phone hash.
+func (s *SMSService) SendAppCode(ctx context.Context, phoneHash, phone string) (string, error) {
+	return s.sendCode(ctx, "app", phoneHash, phone, "app")
+}
+
+// VerifyAppCode consumes a CUSTOMER app verification code (single use, max 5 failures).
+func (s *SMSService) VerifyAppCode(ctx context.Context, phoneHash, code string) bool {
+	return s.verifyCode(ctx, "app", phoneHash, code)
 }
