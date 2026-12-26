@@ -129,7 +129,8 @@ func careTimeLabel(startAt, endAt, now int64) string {
 // total when an order was created without item rows. The commission is deliberately NOT derived
 // here: 抽成在订单完成计提时才产生（docs/API契约与接口清单.md §2.7.5），接单前的报价只给基数，
 // 所以 platformFeeCents 恒为 0 且 payNote 指向结算单，而不是按当前费率编一个尚未成立的分成。
-// 需要看当前费率试算的是 GET /api/v1/caregiver/earnings（caregiver_earnings.go）。
+// 需要看金额的是 GET /api/v1/caregiver/earnings，且自 PRE-28 起它直读 caregiver_earnings 账本快照，
+// 不再按当前费率试算（caregiver_earnings.go）。
 func payCentsOf(itemCents, orderTotalCents int64) int64 {
 	if itemCents > 0 {
 		return itemCents

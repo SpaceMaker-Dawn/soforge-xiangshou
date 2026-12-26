@@ -231,8 +231,10 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	paymentAppHandler := paymenthttp.NewAppHandler(paymentSvc)
 	paymentWebhookHandler := paymenthttp.NewWebhookHandler(paymentSvc)
 
-	// Same Service instance: the caregiver cut is read from the row the ledger accrues with.
-	orderEarningSvc := orderapp.NewCaregiverEarningService(orderRepo, settlementSvc)
+	// PRE-28（2026-12-26 裁决）：接单端收益改读结算账本——同一个 settlementapp.Service 的
+	// caregiver 作用域读，与后台应得列表共用同一条投影。接单侧不再拿费率、不再按 bps 现算，
+	// 「展示＝计提」由读取同一张表的同一份 SQL 构造保证（docs/接口覆盖与补全计划.md PRE-28）。
+	orderEarningSvc := orderapp.NewCaregiverEarningService(&caregiverEarningLedgerAdapter{svc: settlementSvc})
 	orderEarningHandler := orderhttp.NewCaregiverEarningHandler(orderEarningSvc)
 
 	catalogRepo := cataloginfra.NewRepo(db)

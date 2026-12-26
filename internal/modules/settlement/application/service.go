@@ -61,6 +61,14 @@ type EarningItem struct {
 	AvailableAt      int64  `json:"availableAt"`
 	SettlementItemID string `json:"settlementItemId"`
 	FrozenReason     string `json:"frozenReason"`
+	// 以下六项由 PRE-28 起随账本读一起带出（接单端收益需要项目/患者标签与订单实付，后台同值）。
+	// 都是新增字段：GET /api/v1/admin/settlements/earnings 既有字段的名称与含义未变。
+	Category       string `json:"category"`
+	ItemName       string `json:"itemName"`
+	PatientName    string `json:"patientName"`
+	OrderPaidCents int64  `json:"orderPaidCents"`
+	RefundedCents  int64  `json:"refundedCents"`
+	PaidAt         int64  `json:"paidAt"`
 }
 
 type BatchRow struct {
@@ -471,6 +479,42 @@ func (s *Service) ListEarnings(ctx context.Context, p httptransport.Principal, c
 		rows = []EarningItem{}
 	}
 	return &EarningList{Items: rows, NextCursor: next, HasMore: more}, nil
+}
+
+// CaregiverEarnings is the 接单端 read of the same ledger projection (PRE-28). It deliberately does not
+// call ResolveCountyScope: that helper is for STAFF principals and refuses actor_type=CAREGIVER with
+// 403, while the earnings owner is allowed to see their own rows. The scope is instead fixed by the
+// caregiver id, which the caller takes from the session principal and never from the query string, so
+// no request parameter can widen it. countyID/status/cursor stay empty here — the caregiver screen has
+// no county selector and no pagination, and passing them through would let a client filter another
+// caregiver's rows by status.
+//
+// from/to are the half-open window [from, to) required by AGENTS.md §6. Repo.ListEarnings keeps its
+// inclusive upper bound (the 后台 page is filtered that way and that endpoint's contract is unchanged),
+// so the mapping happens here, in the one place that has to respect both.
+func (s *Service) CaregiverEarnings(ctx context.Context, caregiverID string, from, to int64, limit int) ([]EarningItem, error) {
+	caregiverID = strings.TrimSpace(caregiverID)
+	if caregiverID == "" {
+		return nil, errs.Internal("缺少陪护员身份，无法读取应得账本")
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	upper := int64(0)
+	if to > 0 {
+		upper = to - 1
+	}
+	rows, _, _, err := s.repo.ListEarnings(ctx, "", "", caregiverID, from, upper, "", limit)
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []EarningItem{}
+	}
+	return rows, nil
 }
 
 func staffActor(p httptransport.Principal) actor.Actor {

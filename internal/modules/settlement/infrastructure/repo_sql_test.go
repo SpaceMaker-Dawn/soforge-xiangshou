@@ -111,3 +111,47 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "..."
 }
+
+// TestLedgerProjectionIsShared locks the structural half of PRE-28 (2026-12-26 裁决): the 后台应得列表,
+// FindEarningByOrder and the 接单端收益 all read one projection of caregiver_earnings. A second
+// "SELECT … FROM caregiver_earnings" with its own column list is exactly how 展示口径 and 计提口径
+// diverged before, so the guard counts the shared fragments instead of trusting a comment.
+func TestLedgerProjectionIsShared(t *testing.T) {
+	raw, err := os.ReadFile("repo.go")
+	if err != nil {
+		t.Fatalf("required file is missing/unreadable: repo.go (%v)", err)
+	}
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+
+	if got := strings.Count(src, "+earningFrom+"); got != 2 {
+		t.Fatalf("scanEarnings and ListEarnings must both append earningFrom, found %d uses", got)
+	}
+	if got := strings.Count(src, "+earningColumns+"); got != 2 {
+		t.Fatalf("scanEarnings and ListEarnings must both select earningColumns, found %d uses", got)
+	}
+	// The label joins belong to the shared block only. Repo.CreateBatch reads caregiver_earnings too,
+	// but as a settleable selection (id/caregiver_id/payable) — it must not grow its own label joins,
+	// because that is how a second money口径 starts.
+	for _, frag := range []string{
+		"LEFT JOIN order_patient_snapshots ps ON ps.order_id = e.order_id",
+		"LEFT JOIN settlement_items si ON si.id = e.settlement_item_id",
+		"e.gross_cents", "e.platform_fee_cents",
+	} {
+		if got := strings.Count(src, frag); got != 1 {
+			t.Errorf("%q must appear exactly once (inside the shared projection), found %d", frag, got)
+		}
+	}
+	for _, col := range []string{
+		"AS item_name", "AS patient_name", "AS category", "AS order_paid_cents", "AS refunded_cents", "AS paid_at",
+		"(e.net_cents - e.deducted_cents) AS payable_cents",
+	} {
+		if !strings.Contains(earningColumns, col) {
+			t.Errorf("earningColumns must expose %q — the caregiver view reads these through the same projection", col)
+		}
+	}
+	// settlement_item_id is a blank-padded char(26) until a batch claims the row; the payout date must
+	// still not come from a soft-deleted item.
+	if !strings.Contains(earningFrom, "si.deleted_at = 0") {
+		t.Error("earningFrom must filter settlement_items.deleted_at when joining for paid_at")
+	}
+}

@@ -189,3 +189,34 @@ func (a *adminIncidentRepoAdapter) Close(ctx context.Context, id, closedBy, reso
 func (a *adminIncidentRepoAdapter) Reopen(ctx context.Context, id, closedBy string, now int64) (bool, error) {
 	return a.repo.ReopenIncident(ctx, id, closedBy, now)
 }
+
+// caregiverEarningLedgerAdapter exposes the settlement 应得账本 to the 接单端收益 view through
+// orderapp.EarningLedger (PRE-28): the caregiver screen reports caregiver_earnings rows, so it shows
+// the accrual snapshot — platformFee/net as booked, plus deducted/available_at and the FROZEN/SETTLED
+// state — instead of recomputing base × the live rate. Field-for-field copy; the two structs exist
+// because modules must not import each other's application layer (AGENTS.md §3.1).
+type caregiverEarningLedgerAdapter struct {
+	svc *settlementapp.Service
+}
+
+func (a *caregiverEarningLedgerAdapter) CaregiverEarnings(
+	ctx context.Context, caregiverID string, from, to int64, limit int,
+) ([]orderapp.LedgerEarning, error) {
+	rows, err := a.svc.CaregiverEarnings(ctx, caregiverID, from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]orderapp.LedgerEarning, 0, len(rows))
+	for _, e := range rows {
+		out = append(out, orderapp.LedgerEarning{
+			ID: e.ID, OrderID: e.OrderID, OrderNo: e.OrderNo, SkuName: e.SkuName,
+			Category: e.Category, ItemName: e.ItemName, PatientName: e.PatientName,
+			Status: e.Status, FrozenReason: e.FrozenReason,
+			CompletedAt: e.CompletedAt, AvailableAt: e.AvailableAt, PaidAt: e.PaidAt,
+			GrossCents: e.GrossCents, PlatformFeeCents: e.PlatformFeeCents,
+			NetCents: e.NetCents, DeductedCents: e.DeductedCents, PayableCents: e.PayableCents,
+			OrderPaidCents: e.OrderPaidCents, RefundedCents: e.RefundedCents,
+		})
+	}
+	return out, nil
+}

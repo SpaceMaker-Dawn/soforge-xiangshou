@@ -6,11 +6,14 @@ import (
 	orderapp "guard-care/internal/modules/order/application"
 )
 
-// Earnings implements orderapp.EarningStore: one read over the caregiver's submitted handovers joined
-// to the order and its order_items snapshot. The rows are derived, not read from caregiver_earnings:
-// 接单端刻意不依赖结算账本（台账裁决①），于是同一套基数/费率规则在这里现算一遍——算法与后台计提共用
-// internal/shared/kernel/fee 与同一行 platform_fee_settings，因此两侧逐分一致（docs/API契约 §2.7.5）。
-// An open incident freezes the accrual.
+// Earnings is the retired 接单端收益 read (PRE-28, 2026-12-26 裁决). It used to implement
+// orderapp.EarningStore: one derived read over the caregiver's submitted handovers joined to the order
+// and its order_items snapshot, recomputing base × live rate instead of reading caregiver_earnings.
+// GET /api/v1/caregiver/earnings no longer calls it — orderapp.CaregiverEarningService now reads the
+// settlement ledger through orderapp.EarningLedger, so 接单端 reports the accrual snapshot (including
+// FROZEN/SETTLED and 事故扣减) rather than a 试算. Nothing references this method in the tree; it stays
+// only because removing a file needs an explicit 裁决 (AGENTS.md §2.4). 派生金额与账本快照在费率调整后
+// 本就可能不同（docs/接口覆盖与补全计划.md PRE-28 记录的实测差异），因此不得再把它接回任何用户可见路径。
 //
 // Status set is deliberately narrow: only COMPLETED / AFTER_SALES orders have been paid for and
 // finished. CANCELLED / REFUNDING / REFUNDED produced no accrual, and anything still in service has

@@ -83,14 +83,16 @@ type FeeConfigInput struct {
 	Note           string `json:"note"`
 }
 
-// PlatformFeeBps is the single rate read used by every caller in the process: the settlement
-// accrual above and, through orderapp.FeeSource, the caregiver earnings view. Injecting the same
-// Service into both is what makes 后台计提 and 接单端试算 agree by construction.
+// PlatformFeeBps is the single rate read in the process: it resolves the live platform_fee_settings row
+// and falls back to the configured default. Since PRE-28 (2026-12-26 裁决) the 接单端收益 view no longer
+// calls it — GET /api/v1/caregiver/earnings reports the ledger snapshot — so the accrual below is its
+// only caller. Keeping the exported form is deliberate: any future rate surface must go through this
+// function rather than read platform_fee_settings or config.yaml again.
 func (s *Service) PlatformFeeBps(ctx context.Context) (int, error) { return s.platformFeeBps(ctx) }
 
 // platformFeeBps resolves the rate the accrual must use: the live DB row when there is one, otherwise
-// the configured default. Both the settlement ledger and the caregiver earnings view call this same
-// function (via their own port), so one adjustment moves both ends at once.
+// the configured default. 自 PRE-28 起接单端不再读费率（它读账本快照），因此这里只有结算计提一个调用方；
+// 同值不再是「两处各算一遍后对齐」，而是「两处读同一行账本」。
 func (s *Service) platformFeeBps(ctx context.Context) (int, error) {
 	if s.fees == nil {
 		return s.defaultFeeBps, nil

@@ -72,20 +72,42 @@ func (r *Repo) OrderFacts(ctx context.Context, orderID string) (*settlementapp.O
 	}, nil
 }
 
+// earningColumns is the one ledger projection every reader shares: the 后台应得列表 through
+// ListEarnings, the 接单端收益 through Service.CaregiverEarnings (PRE-28, 2026-12-26 裁决) and
+// FindEarningByOrder through scanEarnings. The display labels and the order payment facts are read
+// here — not from a second SELECT in the order module — so the two ends can no longer derive different
+// numbers for one order. Every column below is an additive field on the admin response, never a
+// redefinition of an existing one.
 const earningColumns = `
 	e.id, e.order_id, COALESCE(o.order_no, '') AS order_no, COALESCE(o.sku_code, '') AS sku_name,
 	e.caregiver_id, COALESCE(cg.name, '') AS caregiver_name, e.county_id,
 	e.completed_at, e.gross_cents, e.platform_fee_cents, e.net_cents, e.deducted_cents,
 	(e.net_cents - e.deducted_cents) AS payable_cents,
-	e.status, e.available_at, e.settlement_item_id, e.frozen_reason`
+	e.status, e.available_at, e.settlement_item_id, e.frozen_reason,
+	COALESCE(o.category, '') AS category, COALESCE(o.paid_cents, 0) AS order_paid_cents,
+	COALESCE(o.refunded_cents, 0) AS refunded_cents,
+	-- 项目名取首条订单明细（沿用接单端原展示口径），患者名取下单时的患者快照。
+	COALESCE((SELECT oi.name FROM order_items oi
+	          WHERE oi.order_id = e.order_id AND oi.deleted_at = 0
+	          ORDER BY oi.created_at ASC, oi.id ASC LIMIT 1), '') AS item_name,
+	COALESCE(ps.snapshot ->> 'name', '') AS patient_name,
+	COALESCE(si.paid_at, 0) AS paid_at`
+
+// earningFrom is the join block of that projection. settlement_items joins on its primary key, so one
+// ledger row still yields one output row; an un-batched earning stores settlement_item_id as the
+// blank-padded char(26) default, which matches no ULID and therefore contributes paid_at = 0.
+const earningFrom = `
+	FROM caregiver_earnings e
+	LEFT JOIN orders o ON o.id = e.order_id
+	LEFT JOIN caregivers cg ON cg.id = e.caregiver_id
+	LEFT JOIN order_patient_snapshots ps ON ps.order_id = e.order_id
+	LEFT JOIN settlement_items si ON si.id = e.settlement_item_id AND si.deleted_at = 0`
 
 func (r *Repo) scanEarnings(ctx context.Context, where string, args ...any) ([]settlementapp.EarningItem, error) {
 	var rows []settlementapp.EarningItem
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT `+earningColumns+`
-		FROM caregiver_earnings e
-		LEFT JOIN orders o ON o.id = e.order_id
-		LEFT JOIN caregivers cg ON cg.id = e.caregiver_id
+		`+earningFrom+`
 		WHERE `+where, args...).Scan(&rows).Error
 	return rows, err
 }
@@ -429,9 +451,7 @@ func (r *Repo) ListEarnings(ctx context.Context, countyID, status, caregiverID s
 	var rows []settlementapp.EarningItem
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT `+earningColumns+`
-		FROM caregiver_earnings e
-		LEFT JOIN orders o ON o.id = e.order_id
-		LEFT JOIN caregivers cg ON cg.id = e.caregiver_id
+		`+earningFrom+`
 		WHERE `+where+`
 		ORDER BY e.created_at DESC, e.id DESC LIMIT ?`, args...).Scan(&rows).Error
 	if err != nil {
