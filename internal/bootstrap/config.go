@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +55,16 @@ type AuthConfig struct {
 	MFAEncKey  string `yaml:"-"`
 }
 
+// SMTPConfig 邮件发送配置（邮箱验证码 / 找回密码 / 通知等）。password 不写进入库 yaml：
+// 非 dev 环境仅认 GC_SMTP_PASSWORD；dev 环境允许 config.local.yaml 本地覆盖，环境变量始终最高优先。
+type SMTPConfig struct {
+	Host     string `yaml:"host"`
+	Port     int    `yaml:"port"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
+	From     string `yaml:"from"`
+}
+
 type CasbinConfig struct {
 	ModelPath      string `yaml:"modelPath"`
 	PolicyPath     string `yaml:"policyPath"`
@@ -85,10 +96,16 @@ type Config struct {
 	Redis     RedisConfig    `yaml:"redis"`
 	RustFS    RustFSConfig   `yaml:"rustfs"`
 	Auth      AuthConfig     `yaml:"auth"`
+	SMTP      SMTPConfig     `yaml:"smtp"`
 	Casbin    CasbinConfig   `yaml:"casbin"`
 	Storage   StorageConfig  `yaml:"storage"`
 	Log       LogConfig      `yaml:"log"`
 	Web       WebConfig      `yaml:"web"`
+}
+
+// SMTPConfigured 表示是否具备发信所需的最小配置（host / username / from）。
+func (c *Config) SMTPConfigured() bool {
+	return c.SMTP.Host != "" && c.SMTP.Username != "" && c.SMTP.From != ""
 }
 
 func (c *Config) IsDev() bool {
@@ -194,6 +211,25 @@ func applyEnv(c *Config) {
 		c.Auth.JWTSecret = ""
 	}
 	c.Auth.MFAEncKey = os.Getenv("GC_MFA_ENC_KEY")
+	if v := os.Getenv("GC_SMTP_HOST"); v != "" {
+		c.SMTP.Host = v
+	}
+	if v := os.Getenv("GC_SMTP_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil && port > 0 && port <= 65535 {
+			c.SMTP.Port = port
+		}
+	}
+	if v := os.Getenv("GC_SMTP_USERNAME"); v != "" {
+		c.SMTP.Username = v
+	}
+	if v := os.Getenv("GC_SMTP_PASSWORD"); v != "" {
+		c.SMTP.Password = v
+	} else if !c.IsDev() {
+		c.SMTP.Password = ""
+	}
+	if v := os.Getenv("GC_SMTP_FROM"); v != "" {
+		c.SMTP.From = v
+	}
 }
 
 func applyDefaults(c *Config) {
@@ -214,6 +250,9 @@ func applyDefaults(c *Config) {
 	}
 	if c.Auth.RefreshTTL == "" {
 		c.Auth.RefreshTTL = "168h"
+	}
+	if c.SMTP.Port == 0 {
+		c.SMTP.Port = 465
 	}
 	if c.Casbin.ModelPath == "" {
 		c.Casbin.ModelPath = "casbin/model.conf"

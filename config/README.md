@@ -5,7 +5,7 @@
 
 | 路径 | 用途 | 消费者 |
 |---|---|---|
-| `config.yaml` | 项目级统一配置：`app`、`server`、`database`、`redis`、`rustfs`、`auth`、`casbin`、`storage`、`log`、`web{admin,website}`、`miniapp`、`clients`、`android`（含 `demoMode`、`sdk`、依赖版本 `android.versions`、`apps`） | Go 服务端、Web、小程序、Android（构建期读取对应段） |
+| `config.yaml` | 项目级统一配置：`app`、`server`、`database`、`redis`、`rustfs`、`auth`、`smtp`、`casbin`、`storage`、`log`、`web{admin,website}`、`miniapp`、`clients`、`android`（含 `demoMode`、`sdk`、依赖版本 `android.versions`、`apps`） | Go 服务端、Web、小程序、Android（构建期读取对应段） |
 | `config.local.yaml` | 本机/环境覆盖（不入库）：只写与基线不同的项，深度合并；可放本机 DSN、局域网 API 地址、本地 SDK 路径、本地开发密钥 | 本地开发 |
 | `casbin/model.conf` | Casbin RBAC 模型（`sub, dom, obj, act` + `keyMatch2`，角色继承 `g`） | Go 后端 Casbin Enforcer |
 | `casbin/policy.csv` | 角色-权限与角色继承种子；具体用户绑定不写这里，落 `casbin_rule` 表 | Go 后端启动时幂等导入 |

@@ -418,7 +418,7 @@ type StatusLogRepository interface {
 1. `GC_CONFIG_DIR` 指定配置根（本地从仓库根启动：`GC_CONFIG_DIR=config`，与默认值一致；容器：`/app/config`）。
 2. 读 `config.yaml`（`GC_CONFIG_FILE` 可改文件名）。
 3. 若存在 `config.local.yaml`（或 `GC_CONFIG_LOCAL` 指定文件）则深度合并覆盖。
-4. 环境变量 `GC_*` 最高优先（`GC_DATABASE_DSN`、`GC_JWT_SECRET`、`GC_RUSTFS_SECRET_KEY` 等）。
+4. 环境变量 `GC_*` 最高优先（`GC_DATABASE_DSN`、`GC_JWT_SECRET`、`GC_RUSTFS_SECRET_KEY`、`GC_SMTP_PASSWORD` 等）。
 5. 启动时校验必填项（`auth.jwtSecret` 不能为默认 `change-me-in-env` 且长度 ≥32 字节、`database.dsn` 非空等），失败直接退出（fail fast）。`GC_JWT_SECRET` 未设置时仅 dev 环境允许取 yaml（`config.local.yaml`）的 `auth.jwtSecret`；非 dev 环境清空该值，强制走环境变量。
 6. `cmd/bootstrap` 首次创建超管时读取 `GC_BOOTSTRAP_ADMIN_USERNAME`（默认 `admin`）、`GC_BOOTSTRAP_ADMIN_PHONE`（默认 `13800000000`）与 `GC_BOOTSTRAP_ADMIN_PASSWORD`（必填、仅首次需要）；只走环境变量，不写 yaml、不打印日志；已存在超管时忽略。
 
@@ -442,6 +442,7 @@ rustfs:
   region: "us-east-1"
   useSSL: false
 auth: { jwtSecret: "change-me-in-env", accessTTL: 15m, refreshTTL: 168h, issuer: guard-care }
+smtp: { host: "smtp.exmail.qq.com", port: 465, username: "", password: "", from: "" }   # password 走 GC_SMTP_PASSWORD；host/port/username/from 可由 GC_SMTP_* 覆盖
 casbin:
   modelPath: "casbin/model.conf"       # 相对 config/
   policyPath: "casbin/policy.csv"      # 相对 config/
@@ -463,7 +464,7 @@ android:
     ops:       { applicationId: "com.guardcare.ops",       label: "守伴运营端" }
 ```
 
-- `config.local.yaml` 用于本机覆盖（不入库，见 `.gitignore`），只写与基线不同的键；生产密钥（`GC_JWT_SECRET`、`GC_RUSTFS_SECRET_KEY` 等）不经 yaml，由 `GC_*` 环境变量注入；仅 dev 环境允许在 `config.local.yaml` 写本地开发用 `auth.jwtSecret`（环境变量仍最高优先）。
+- `config.local.yaml` 用于本机覆盖（不入库，见 `.gitignore`），只写与基线不同的键；生产密钥（`GC_JWT_SECRET`、`GC_RUSTFS_SECRET_KEY`、`GC_SMTP_PASSWORD` 等）不经 yaml，由 `GC_*` 环境变量注入；仅 dev 环境允许在 `config.local.yaml` 写本地开发用 `auth.jwtSecret` / `smtp.password`（环境变量仍最高优先，非 dev 环境忽略 yaml 中的 smtp.password）。`smtp` 段当前为发信配置预留（host/port/username/password/from），`Config.SMTPConfigured()` 判断 host/username/from 是否齐备，发信服务后续接入。
 - 上表仅列服务端读取的段；`web`、`miniapp`、`clients`、`android` 段由对应客户端工程在构建期读取，Go 启动时不要求它们存在。
 
 ### 9.3 Casbin 配置（`config/casbin/`）
