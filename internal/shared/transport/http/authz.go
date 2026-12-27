@@ -12,7 +12,12 @@ type Authorizer interface {
 	Enforce(sub, dom, obj, act string) (bool, error)
 }
 
-// Casbin enforces the route-level policy. Object ownership/county scope is still checked in application.
+// Casbin enforces the route-level policy (role × route × method, 方案 A): `dom` is always the
+// platform wildcard "*" — county data isolation is an application-layer DataScope (orders are
+// traced by order id, 数据库设计 §3.9.8), NOT a Casbin domain dimension. Passing the principal's
+// county here would make the matcher `p.dom == "*"` trivially true while suggesting a false
+// capability; the model keeps the 4-tuple so a future domain dimension stays possible, but no
+// role's policy rows are county-scoped.
 func Casbin(authz Authorizer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, ok := GetPrincipal(c)
@@ -21,10 +26,7 @@ func Casbin(authz Authorizer) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		dom := p.CountyID
-		if dom == "" || p.RoleCode == "platform_admin" {
-			dom = "*"
-		}
+		const dom = "*"
 		obj := c.FullPath()
 		if obj == "" {
 			obj = c.Request.URL.Path

@@ -367,6 +367,48 @@ func (r *Repo) CreateBatch(ctx context.Context, countyID string, periodStart, pe
 	return r.GetBatch(ctx, batchID)
 }
 
+// batchItemRow is one settlement_items row of a batch, as ConfirmPaid needs it: the amount CreateBatch
+// froze at 建批 time, plus the id the rewrite is keyed by.
+type batchItemRow struct {
+	ItemID      string `gorm:"column:item_id"`
+	AmountCents int64  `gorm:"column:amount_cents"`
+}
+
+// reconcileBatchAmounts is the PRE-52 rule (2026-12-27 裁决「打款前重算回调」) kept as a pure function:
+// every item pays what the ledger owes now, not what was frozen at 建批, and the batch pays the sum of its
+// items. Amounts are integer cents added in Go (AGENTS.md §6, no float), and the result depends on nothing
+// but the two inputs, so running the recompute twice cannot drift the numbers. It returns the items whose
+// amount_cents must be rewritten and the batch total the PAYOUT lines are built from.
+//
+// Why the frozen figure is stale: an 事故扣减 that is adjudicated after the batch was created only moves
+// caregiver_earnings.deducted_cents (Repo.UnfreezeOrDeduct); settlement_items.amount_cents kept the pre-
+// deduction sum, so the payout overpaid the caregiver and debited CAREGIVER_PAYABLE twice for the same
+// money — once as INCIDENT_DEDUCT, once as PAYOUT.
+func reconcileBatchAmounts(items []batchItemRow, payableByItem map[string]int64) ([]batchItemRow, int64) {
+	changed := make([]batchItemRow, 0, len(items))
+	var total int64
+	for _, it := range items {
+		payable := payableByItem[it.ItemID]
+		total += payable
+		if payable != it.AmountCents {
+			it.AmountCents = payable
+			changed = append(changed, it)
+		}
+	}
+	return changed, total
+}
+
+// payoutLines is the PAYOUT 分录 of a batch: the caregiver's payable moves out of CAREGIVER_PAYABLE and
+// into BANK_SETTLEMENT, one integer-cent amount on both sides. insertLedgerTx skips a line whose amount is
+// not positive, so a batch whose earnings were fully deducted after 建批 writes no payout entry at all
+// instead of an amount that would break chk_ledger_amount.
+func payoutLines(total int64) []settlementapp.LedgerLine {
+	return []settlementapp.LedgerLine{
+		{Account: "CAREGIVER_PAYABLE", Direction: "D", Amount: total},
+		{Account: "BANK_SETTLEMENT", Direction: "C", Amount: total},
+	}
+}
+
 func (r *Repo) ConfirmPaid(ctx context.Context, batchID, payoutRef string, paidAt int64, actorID string) (*settlementapp.BatchDetail, error) {
 	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var rows []struct {
@@ -386,8 +428,37 @@ func (r *Repo) ConfirmPaid(ctx context.Context, batchID, payoutRef string, paidA
 			return ErrBatchNotPending
 		}
 		now := clock.NowMillis()
-		if err := tx.Exec(`UPDATE settlement_batches SET status = 'PAID', payout_ref = ?, paid_at = ?, updated_at = ? WHERE id = ?`,
-			payoutRef, paidAt, now, batchID).Error; err != nil {
+		// PRE-52: 先锁住本批要出账的账本行，再按当刻 payable 重算金额。并发的结案扣减因此只能在两个
+		// 窗口里发生——重算之前落账（被下面的求和计入）或本事务提交之后（被 UnfreezeOrDeduct 的
+		// status = 'SETTLED' 早退分支拒掉），不会出现「分录按旧额写、账本已扣减」。
+		var locked []struct {
+			ItemID  string `gorm:"column:settlement_item_id"`
+			Payable int64  `gorm:"column:payable"`
+		}
+		if err := tx.Raw(`SELECT e.settlement_item_id, (e.net_cents - e.deducted_cents) AS payable
+			FROM caregiver_earnings e
+			WHERE e.deleted_at = 0 AND e.settlement_item_id IN (SELECT si.id FROM settlement_items si WHERE si.batch_id = ? AND si.deleted_at = 0)
+			FOR UPDATE`, batchID).Scan(&locked).Error; err != nil {
+			return err
+		}
+		payableByItem := make(map[string]int64, len(locked))
+		for _, l := range locked {
+			payableByItem[l.ItemID] += l.Payable
+		}
+		var items []batchItemRow
+		if err := tx.Raw(`SELECT si.id AS item_id, si.amount_cents
+			FROM settlement_items si WHERE si.batch_id = ? AND si.deleted_at = 0`, batchID).Scan(&items).Error; err != nil {
+			return err
+		}
+		changed, total := reconcileBatchAmounts(items, payableByItem)
+		for _, it := range changed {
+			if err := tx.Exec(`UPDATE settlement_items SET amount_cents = ?, updated_at = ? WHERE id = ?`,
+				it.AmountCents, now, it.ItemID).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Exec(`UPDATE settlement_batches SET status = 'PAID', payout_ref = ?, paid_at = ?, updated_at = ?, total_cents = ? WHERE id = ?`,
+			payoutRef, paidAt, now, total, batchID).Error; err != nil {
 			return err
 		}
 		if err := tx.Exec(`UPDATE settlement_items SET status = 'PAID', payout_ref = ?, paid_at = ?, updated_at = ? WHERE batch_id = ? AND deleted_at = 0`,
@@ -399,11 +470,7 @@ func (r *Repo) ConfirmPaid(ctx context.Context, batchID, payoutRef string, paidA
 			now, batchID).Error; err != nil {
 			return err
 		}
-		lines := []settlementapp.LedgerLine{
-			{Account: "CAREGIVER_PAYABLE", Direction: "D", Amount: b.TotalCents},
-			{Account: "BANK_SETTLEMENT", Direction: "C", Amount: b.TotalCents},
-		}
-		return insertLedgerTx(tx, "", batchID, "PAYOUT", lines, now)
+		return insertLedgerTx(tx, "", batchID, "PAYOUT", payoutLines(total), now)
 	})
 	if err != nil {
 		return nil, err

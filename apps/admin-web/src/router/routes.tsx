@@ -17,6 +17,7 @@ import { SettlementsPage } from "../pages/console/SettlementsPage";
 import { IncidentsPage } from "../pages/console/IncidentsPage";
 import { PricebookPage } from "../pages/console/PricebookPage";
 import { ContractsPage } from "../pages/console/ContractsPage";
+import { ProfilePage } from "../pages/profile/ProfilePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { PlaceholderPage } from "../pages/placeholder/PlaceholderPage";
 import { HomeRedirect, RequireAuth } from "./RequireAuth";
@@ -155,6 +156,19 @@ export const appRoutes: RouteObject[] = [
             path: "/audit",
             element: <AuditLogPage />,
             handle: { meta: metaOf("/audit") },
+          },
+          {
+            path: "/profile",
+            element: <ProfilePage />,
+            handle: {
+              meta: {
+                title: "个人中心",
+                description: "头像、昵称、实名信息与账号安全",
+                requiresAuth: true,
+                menuGroup: "我的账号",
+                menuLabel: "个人中心",
+              },
+            },
           },
         ],
       },

@@ -23,11 +23,13 @@ type CaregiverAccount struct {
 	PhoneEnc     string
 	PhoneHash    string
 	Status       string
-	ActivatedAt  int64
-	LastLoginAt  int64
-	CreatedAt    int64
-	UpdatedAt    int64
-	DeletedAt    int64
+	ActivatedAt    int64
+	LastLoginAt    int64
+	FailedAttempts int
+	LockedUntil    int64
+	CreatedAt      int64
+	UpdatedAt      int64
+	DeletedAt      int64
 }
 
 // IsActive is the only status allowed to obtain a caregiver session.
@@ -43,6 +45,13 @@ type CaregiverAccountRepository interface {
 	TouchLogin(ctx context.Context, accountID string, nowMs int64) error
 	// FindProfile reads the linked caregiver archive (name/county/status) for the live session.
 	FindProfile(ctx context.Context, accountID string) (*CaregiverProfile, error)
+	// IncrementLoginFailure bumps failed_attempts and sets locked_until when the threshold is reached.
+	IncrementLoginFailure(ctx context.Context, accountID string, now, lockUntil int64) error
+	// ResetLoginFailure clears the failure streak and lock after a successful login.
+	ResetLoginFailure(ctx context.Context, accountID string, now int64) error
+	// SetPasswordAndActivate stores a password hash and moves PENDING_ACTIVATION -> ACTIVE
+	// (activation) or overwrites the hash of an ACTIVE account (password reset).
+	SetPasswordAndActivate(ctx context.Context, accountID, passwordHash string, now int64, activate bool) error
 }
 
 // CaregiverProfile is the non-secret archive summary joined through caregiver_accounts.caregiver_id.

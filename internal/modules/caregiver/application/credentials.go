@@ -10,7 +10,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // CredentialRow is one caregiver_credentials row as the接单端 sees it. `number_enc` never leaves the
@@ -111,7 +111,7 @@ func credentialValidation(message, field, reason string) error {
 	})
 }
 
-func (s *CredentialService) selfScope(p httptransport.Principal) (string, error) {
+func (s *CredentialService) selfScope(p appctx.Principal) (string, error) {
 	if p.ActorType != actor.TypeCaregiver {
 		return "", errs.Unauthorized(errs.CodeUnauthorized, "该接口仅接单端账号可用")
 	}
@@ -125,7 +125,7 @@ func (s *CredentialService) selfScope(p httptransport.Principal) (string, error)
 
 // List implements GET /api/v1/caregiver/credentials. It answers a bare array (the client model is
 // ApiEnvelope<List<Credential>>, matching the offers route).
-func (s *CredentialService) List(ctx context.Context, p httptransport.Principal) ([]CredentialListItem, error) {
+func (s *CredentialService) List(ctx context.Context, p appctx.Principal) ([]CredentialListItem, error) {
 	caregiverID, err := s.selfScope(p)
 	if err != nil {
 		return nil, err
@@ -177,7 +177,7 @@ func (s *CredentialService) List(ctx context.Context, p httptransport.Principal)
 // Submit implements POST /api/v1/caregiver/credentials: every submission lands as 待人工审核.
 // The same (caregiver, fileId) pair returns the existing row instead of duplicating a review item.
 func (s *CredentialService) Submit(
-	ctx context.Context, p httptransport.Principal, in CredentialSubmitInput,
+	ctx context.Context, p appctx.Principal, in CredentialSubmitInput,
 ) (*MessageResult, error) {
 	caregiverID, err := s.selfScope(p)
 	if err != nil {

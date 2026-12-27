@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SoAlert, SoButton, SoCard, SoCheckbox, SoField, SoInput, SoSelect, SoTag, message } from "soforge-design";
-import { api, errorMessage } from "../../lib/api";
+import { api, errorMessage, newIdempotencyKey } from "../../lib/api";
 import { useAuth } from "../../stores/auth";
 import { ErrorAlert, PageHead, formatDateTime } from "./shared";
 
@@ -84,6 +84,10 @@ export function PaymentChannelsPage() {
   });
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [clearSecrets, setClearSecrets] = useState(false);
+  // PUT /admin/payment-channels/:channel 的 Idempotency-Key：一份报文对应一把键，网络失败后原样重试命中
+  // 服务端幂等回放（docs/API契约与接口清单.md:645「必填」），改任一字段即换新键。报文只在内存里存在，
+  // 与上面的 secrets 表单状态同级，不落任何存储。
+  const saveKeyRef = useRef<{ draft: string; key: string }>({ draft: "", key: "" });
 
   const loadList = useCallback(async () => {
     try {
@@ -191,7 +195,7 @@ export function PaymentChannelsPage() {
       Object.entries(secrets).forEach(([k, v]) => {
         if (v.trim()) payloadSecrets[k] = v.trim();
       });
-      await api.put(`/admin/payment-channels/${channel}`, {
+      const body = {
         env,
         enabled: form.enabled,
         merchantId: form.merchantId.trim(),
@@ -201,7 +205,15 @@ export function PaymentChannelsPage() {
         tradeTypes: form.tradeTypes,
         secrets: payloadSecrets,
         clearSecrets,
+      };
+      const draft = JSON.stringify(body);
+      if (saveKeyRef.current.draft !== draft) {
+        saveKeyRef.current = { draft, key: newIdempotencyKey("chan") };
+      }
+      await api.put(`/admin/payment-channels/${channel}`, body, {
+        headers: { "Idempotency-Key": saveKeyRef.current.key },
       });
+      saveKeyRef.current = { draft: "", key: "" };
       message.success("支付渠道配置已保存（密钥加密落库，变更已写审计）");
       void loadList();
       void loadDetail();

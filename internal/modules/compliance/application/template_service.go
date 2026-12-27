@@ -11,7 +11,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type RequestMeta struct {
@@ -105,8 +105,8 @@ func tplValidation(code int, status int, message, field, reason string) error {
 	})
 }
 
-func (s *Service) List(ctx context.Context, p httptransport.Principal, code, status string) (*TemplateList, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+func (s *Service) List(ctx context.Context, p appctx.Principal, code, status string) (*TemplateList, error) {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	rows, err := s.repo.List(ctx, strings.ToUpper(strings.TrimSpace(code)), strings.ToUpper(strings.TrimSpace(status)))
@@ -119,8 +119,8 @@ func (s *Service) List(ctx context.Context, p httptransport.Principal, code, sta
 	return &TemplateList{Items: rows}, nil
 }
 
-func (s *Service) Detail(ctx context.Context, p httptransport.Principal, id string) (*TemplateItem, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+func (s *Service) Detail(ctx context.Context, p appctx.Principal, id string) (*TemplateItem, error) {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	row, err := s.repo.Get(ctx, strings.TrimSpace(id))
@@ -133,8 +133,8 @@ func (s *Service) Detail(ctx context.Context, p httptransport.Principal, id stri
 	return row, nil
 }
 
-func (s *Service) Create(ctx context.Context, p httptransport.Principal, in TemplateInput, meta RequestMeta) (*TemplateItem, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+func (s *Service) Create(ctx context.Context, p appctx.Principal, in TemplateInput, meta RequestMeta) (*TemplateItem, error) {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	code := strings.ToUpper(strings.TrimSpace(in.Code))
@@ -174,8 +174,8 @@ func (s *Service) Create(ctx context.Context, p httptransport.Principal, in Temp
 	return s.repo.Get(ctx, row.ID)
 }
 
-func (s *Service) Update(ctx context.Context, p httptransport.Principal, id string, in TemplateInput, meta RequestMeta) (*TemplateItem, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+func (s *Service) Update(ctx context.Context, p appctx.Principal, id string, in TemplateInput, meta RequestMeta) (*TemplateItem, error) {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	cur, err := s.repo.Get(ctx, strings.TrimSpace(id))
@@ -210,8 +210,8 @@ func (s *Service) Update(ctx context.Context, p httptransport.Principal, id stri
 	return s.repo.Get(ctx, cur.ID)
 }
 
-func (s *Service) Publish(ctx context.Context, p httptransport.Principal, id string, meta RequestMeta) (*TemplateItem, error) {
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+func (s *Service) Publish(ctx context.Context, p appctx.Principal, id string, meta RequestMeta) (*TemplateItem, error) {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	cur, err := s.repo.Get(ctx, strings.TrimSpace(id))
@@ -241,7 +241,7 @@ func (s *Service) Publish(ctx context.Context, p httptransport.Principal, id str
 	return s.repo.Get(ctx, cur.ID)
 }
 
-func (s *Service) record(ctx context.Context, p httptransport.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
+func (s *Service) record(ctx context.Context, p appctx.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
 	if s.audit == nil {
 		return
 	}

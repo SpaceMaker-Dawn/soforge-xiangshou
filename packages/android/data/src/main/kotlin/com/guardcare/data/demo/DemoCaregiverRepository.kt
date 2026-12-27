@@ -176,9 +176,10 @@ class DemoCaregiverRepository(
         return ApiResult.Success(Unit)
     }
 
-    override fun refreshOffers() {
+    override suspend fun refreshOffers(): ApiResult<Unit> {
         // 演示模式：重新拉取一份可抢单池并重置 90 秒邀约倒计时
         _offers.value = DemoCaregiverFixtures.offers(now())
+        return ApiResult.Success(Unit)
     }
 
     override suspend fun checkin(orderId: String, distanceM: Int): ApiResult<CaregiverTask> {
@@ -239,9 +240,11 @@ class DemoCaregiverRepository(
         return ApiResult.Success(updated)
     }
 
-    override suspend fun updateTaskNote(orderId: String, note: String) {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return
-        replaceTask(task.copy(note = note))
+    override suspend fun updateTaskNote(orderId: String, note: String): ApiResult<CaregiverTask> {
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val updated = task.copy(note = note)
+        replaceTask(updated)
+        return ApiResult.Success(updated)
     }
 
     override suspend fun submitHandover(orderId: String, note: String, notifyWay: String): ApiResult<CaregiverTask> {

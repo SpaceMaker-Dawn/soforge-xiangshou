@@ -4,7 +4,7 @@
 // 它按仓内惯例把「存储」留给调用方的端口（Store，由模块 infrastructure 实现或经 bootstrap 适配器注入），
 // 只共享算法本身，因此 application 层之外的模块都能复用同一套重放语义，而不必各写一份
 // （AGENTS.md §4 不造第二套）。命名空间由 (actor_type, actor_id, route, idem_key) 决定，
-// 与 idempotency_keys 表的部分唯一索引同形制（migrations/000005_customer_order_flow.up.sql）。
+// 与 idempotency_keys 表的部分唯一索引同形制（migrations/000001_init.up.sql）。
 package idem
 
 import (

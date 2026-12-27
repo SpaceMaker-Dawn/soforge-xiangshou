@@ -10,6 +10,7 @@ import com.guardcare.data.demo.DemoSupport
 import com.guardcare.data.demo.DraftDateOption
 import com.guardcare.data.demo.DraftPlanner
 import com.guardcare.data.model.AfterSalesRequest
+import com.guardcare.data.model.AuthSession
 import com.guardcare.data.model.ContractDoc
 import com.guardcare.data.model.CreateOrderRequest
 import com.guardcare.data.model.EmailLoginRequest
@@ -49,6 +50,9 @@ class RemoteCustomerRepository(
     private var draftDayOffset = 0
     private var draftSlotIndex = 0
 
+    /** meta/config 返回的 ACTIVE 县区；演示期硬编码 ULID 与后端种子不一致，报价前必须换取。 */
+    private var resolvedCountyId: String? = null
+
     init {
         tokens.onExpired = { _profile.value = null }
     }
@@ -69,17 +73,23 @@ class RemoteCustomerRepository(
         val session = safeApiCall { api.verifySms(SmsVerifyRequest(GuardMask.normalizePhone(phone), code.trim())) }
         return when (session) {
             is ApiResult.Failure -> session
+            is ApiResult.Success -> completeLogin(session.data)
+        }
+    }
+
+    /** 登录成功后统一保存会话、拉 /app/me 与订单列表；me 失败时清掉半登录态。 */
+    private suspend fun completeLogin(session: AuthSession): ApiResult<CustomerProfile> {
+        tokens.save(session)
+        val me = safeApiCall { api.me() }
+        return when (me) {
+            is ApiResult.Failure -> {
+                tokens.clear()
+                me
+            }
             is ApiResult.Success -> {
-                tokens.save(session.data)
-                val me = safeApiCall { api.me() }
-                when (me) {
-                    is ApiResult.Failure -> me
-                    is ApiResult.Success -> {
-                        _profile.value = me.data
-                        loadOrders()
-                        me
-                    }
-                }
+                _profile.value = me.data
+                loadOrders()
+                me
             }
         }
     }
@@ -89,33 +99,39 @@ class RemoteCustomerRepository(
         if (result is ApiResult.Success) _orders.value = result.data.items
     }
 
-    override suspend fun loginByPassword(phone: String, password: String): ApiResult<CustomerProfile> =
-        notImplemented("委托人密码登录")
+    override suspend fun loginByPassword(phone: String, password: String): ApiResult<CustomerProfile> {
+        if (password.isEmpty()) return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "请输入登录密码"))
+        val session = safeApiCall { api.passwordLogin(PasswordLoginRequest(GuardMask.normalizePhone(phone), password)) }
+        return when (session) {
+            is ApiResult.Failure -> session
+            is ApiResult.Success -> completeLogin(session.data)
+        }
+    }
 
     override suspend fun loginByEmail(email: String, password: String): ApiResult<CustomerProfile> {
         val session = safeApiCall { api.emailLogin(EmailLoginRequest(email.trim(), password)) }
         return when (session) {
             is ApiResult.Failure -> session
-            is ApiResult.Success -> {
-                tokens.save(session.data)
-                val me = safeApiCall { api.me() }
-                when (me) {
-                    is ApiResult.Failure -> me
-                    is ApiResult.Success -> {
-                        _profile.value = me.data
-                        loadOrders()
-                        me
-                    }
-                }
-            }
+            is ApiResult.Success -> completeLogin(session.data)
         }
     }
 
     override suspend fun register(phone: String, code: String, password: String): ApiResult<CustomerProfile> =
         loginBySms(phone, code)
 
-    override suspend fun resetPassword(phone: String, code: String, newPassword: String): ApiResult<Unit> =
-        notImplemented("委托人找回密码")
+    override suspend fun resetPassword(phone: String, code: String, newPassword: String): ApiResult<Unit> {
+        val result = safeApiCall {
+            api.passwordReset(PasswordResetRequest(GuardMask.normalizePhone(phone), code.trim(), newPassword))
+        }
+        return when (result) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> if (result.data.reset) {
+                ApiResult.Success(Unit)
+            } else {
+                ApiResult.Failure(ApiException(ErrorCodes.INVALID_RESPONSE, "密码重置未生效，请重试"))
+            }
+        }
+    }
 
     override fun logout() {
         tokens.clear()
@@ -148,14 +164,37 @@ class RemoteCustomerRepository(
 
     override suspend fun createQuote(): ApiResult<Quote> {
         val current = _draft.value
+        val countyId = when (val resolved = resolveCountyId()) {
+            is ApiResult.Failure -> return resolved
+            is ApiResult.Success -> resolved.data
+        }
         return safeApiCall {
             api.createQuote(
                 QuoteRequest(
-                    countyId = DemoSupport.COUNTY_ID,
+                    countyId = countyId,
                     skuCode = current.skuCode,
                     scheduledStartAt = current.scheduledStartAt,
                 ),
             )
+        }
+    }
+
+    /** 县区以 GET meta/config 返回的 ACTIVE 县区为准（DemoSupport.COUNTY_ID 仅用于演示数据）。 */
+    private suspend fun resolveCountyId(): ApiResult<String> {
+        resolvedCountyId?.let { return ApiResult.Success(it) }
+        val config = safeApiCall { api.metaConfig() }
+        return when (config) {
+            is ApiResult.Failure -> config
+            is ApiResult.Success -> {
+                val county = config.data.counties.firstOrNull { it.name == DemoSupport.COUNTY_NAME }
+                    ?: config.data.counties.firstOrNull()
+                if (county == null || county.id.isBlank()) {
+                    ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "当前暂无开放县区，请联系客服"))
+                } else {
+                    resolvedCountyId = county.id
+                    ApiResult.Success(county.id)
+                }
+            }
         }
     }
 
@@ -184,7 +223,21 @@ class RemoteCustomerRepository(
         return result as ApiResult.Failure
     }
 
-    override suspend fun payOrder(orderId: String): ApiResult<CustomerOrder> = notImplemented("委托人支付")
+    override suspend fun payOrder(orderId: String): ApiResult<CustomerOrder> {
+        val payment = safeApiCall {
+            api.createPayment(Idempotency.newKey(), orderId, PaymentRequest(channel = "WECHAT", tradeType = "APP"))
+        }
+        if (payment is ApiResult.Failure) return payment
+        // 支付成功由渠道回调写入订单（沙箱同样走回调），这里只回查最新状态；回查失败退回本地缓存，避免误报失败后重复下单。
+        val latest = safeApiCall { api.order(orderId) }
+        return when (latest) {
+            is ApiResult.Success -> {
+                replaceOrder(latest.data)
+                latest
+            }
+            is ApiResult.Failure -> _orders.value.firstOrNull { it.id == orderId }?.let { ApiResult.Success(it) } ?: latest
+        }
+    }
 
     override suspend fun confirmComplete(orderId: String): ApiResult<CustomerOrder> {
         val result = safeApiCall { api.confirmComplete(Idempotency.newKey(), orderId) }

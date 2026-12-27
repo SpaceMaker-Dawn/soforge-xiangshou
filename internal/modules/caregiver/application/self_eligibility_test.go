@@ -73,6 +73,10 @@ func (f *fakeSelfRepo) ListCaregivers(context.Context, string, string, int) ([]C
 	return nil, "", false, nil
 }
 
+func (f *fakeSelfRepo) ListCaregiversFiltered(context.Context, string, string, string, string, int) ([]CaregiverListItem, string, bool, error) {
+	return nil, "", false, nil
+}
+
 const selfCaregiverID = "01CAREGIVERARCHIVE0000000001"
 
 func selfPrincipal(caregiverID string) httptransport.Principal {

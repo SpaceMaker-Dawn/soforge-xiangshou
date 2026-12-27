@@ -9,7 +9,7 @@ import (
 
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // CompletionHook is invoked after an order first reaches COMPLETED (customer confirm / force complete).
@@ -99,8 +99,8 @@ func NewAdminIncidentService(repo AdminIncidentRepo, audit AuditRecorder, releas
 	return &AdminIncidentService{repo: repo, audit: audit, releaser: releaser, now: clock.NowMillis}
 }
 
-func (s *AdminIncidentService) List(ctx context.Context, p httptransport.Principal, f IncidentAdminFilter) (*AdminIncidentList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, f.CountyID)
+func (s *AdminIncidentService) List(ctx context.Context, p appctx.Principal, f IncidentAdminFilter) (*AdminIncidentList, error) {
+	scope, err := appctx.ResolveCountyScope(p, f.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +125,8 @@ func (s *AdminIncidentService) List(ctx context.Context, p httptransport.Princip
 	return &AdminIncidentList{Items: rows, NextCursor: next, HasMore: more}, nil
 }
 
-func (s *AdminIncidentService) visible(ctx context.Context, p httptransport.Principal, id string) (*AdminIncidentDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *AdminIncidentService) visible(ctx context.Context, p appctx.Principal, id string) (*AdminIncidentDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -143,11 +143,11 @@ func (s *AdminIncidentService) visible(ctx context.Context, p httptransport.Prin
 	return row, nil
 }
 
-func (s *AdminIncidentService) Detail(ctx context.Context, p httptransport.Principal, id string) (*AdminIncidentDetail, error) {
+func (s *AdminIncidentService) Detail(ctx context.Context, p appctx.Principal, id string) (*AdminIncidentDetail, error) {
 	return s.visible(ctx, p, id)
 }
 
-func (s *AdminIncidentService) Investigate(ctx context.Context, p httptransport.Principal, id, note string, meta RequestMeta) (*AdminIncidentDetail, error) {
+func (s *AdminIncidentService) Investigate(ctx context.Context, p appctx.Principal, id, note string, meta RequestMeta) (*AdminIncidentDetail, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -179,7 +179,7 @@ type IncidentCloseInput struct {
 	Reason      string `json:"reason"`
 }
 
-func (s *AdminIncidentService) Close(ctx context.Context, p httptransport.Principal, id string, in IncidentCloseInput, meta RequestMeta) (*AdminIncidentDetail, error) {
+func (s *AdminIncidentService) Close(ctx context.Context, p appctx.Principal, id string, in IncidentCloseInput, meta RequestMeta) (*AdminIncidentDetail, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -202,6 +202,15 @@ func (s *AdminIncidentService) Close(ctx context.Context, p httptransport.Princi
 	if result == "DEDUCT" {
 		deduct = in.DeductCents
 		if deduct <= 0 || deduct > cur.FrozenCents {
+			// PRE-49 (2026-12-27 裁决「建单放行 + 扣减改指退款」): frozen_cents = 0 有两种成因——账本里
+			// 没有这一单的应得行（建单时 FreezeEarning 命中 0 行），以及应得已 SETTLED（批次打款或扣除
+			// 应得满额）。两者此前共用一句「不超过冻结金额」，运营分不清，只能按无责放行。这里不改闸门
+			// 只分派措辞：命中「已结清」那一类时把追偿指到订单退款/线下追偿，因为扣减这条路在账本上已经
+			// 走不通（Repo.UnfreezeOrDeduct 对 status = 'SETTLED' 的行是静默 no-op）。错误码沿用同一条
+			// 拒绝的 42200，不新增数字码。
+			if deduct > 0 && cur.FrozenCents == 0 && cur.EarningStatus == EarningSettled {
+				return nil, errs.Validation("该订单的应得已结清（SETTLED），本单没有可扣减的冻结金额；需要追偿请走订单退款或线下追偿，不要在结案里登记扣减", map[string]any{"fields": []map[string]string{{"field": "deductCents", "reason": "earning already settled"}}})
+			}
 			return nil, errs.Validation("扣减金额必须大于 0 且不超过冻结金额", map[string]any{"fields": []map[string]string{{"field": "deductCents", "reason": "out of range"}}})
 		}
 	}

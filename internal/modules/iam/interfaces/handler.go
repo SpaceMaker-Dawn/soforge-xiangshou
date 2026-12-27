@@ -47,6 +47,26 @@ func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.GET("/staff-users", h.listStaff)
 	g.POST("/staff-users", h.createStaff)
 	g.PATCH("/staff-users/:id/role", h.changeRole)
+	g.PATCH("/staff-users/:id/status", h.changeStatus)
+}
+
+func (h *Handler) changeStatus(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	var in application.ChangeStatusInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.accounts.ChangeStatus(c.Request.Context(), p, c.Param("id"), in, metaOf(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
 }
 
 func (h *Handler) captcha(c *gin.Context) {

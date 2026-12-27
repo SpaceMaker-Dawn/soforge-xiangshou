@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log"
 	"regexp"
 	"strings"
 
@@ -9,7 +10,7 @@ import (
 	"guard-care/internal/shared/kernel/actor"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 var (
@@ -18,18 +19,94 @@ var (
 )
 
 type AccountService struct {
-	staff  domain.StaffRepository
-	roles  RoleStore
-	hasher PasswordHasher
-	cipher Cipher
-	audit  AuditRecorder
+	staff   domain.StaffRepository
+	roles   RoleStore
+	hasher  PasswordHasher
+	cipher  Cipher
+	audit   AuditRecorder
+	refresh domain.RefreshTokenRepository
 }
 
 func NewAccountService(staff domain.StaffRepository, roles RoleStore, hasher PasswordHasher, cipher Cipher, audit AuditRecorder) *AccountService {
 	return &AccountService{staff: staff, roles: roles, hasher: hasher, cipher: cipher, audit: audit}
 }
 
-func (s *AccountService) auditOperator(ctx context.Context, op httptransport.Principal, action, resourceID, countyID, requestID, ip string, detail map[string]any) {
+// SetRefreshTokens wires the refresh-token repository so disabling an account revokes every
+// session family at once (PRE-10). Optional: when nil the status change still takes effect on the
+// next request because Auth re-reads staff_users on every request.
+func (s *AccountService) SetRefreshTokens(refresh domain.RefreshTokenRepository) {
+	s.refresh = refresh
+}
+
+// ChangeStatus implements PATCH /api/v1/admin/staff-users/:id/status (PRE-10):
+// SUSPENDED / DISABLED stop the account from logging in or calling APIs (Auth session resolution
+// requires ACTIVE); ACTIVE restores it. Rules:
+//   - the built-in super admin (is_builtin) cannot be suspended/disabled;
+//   - an operator cannot disable their own account;
+//   - leaving ACTIVE revokes every refresh token of the target (subject_type=STAFF);
+//   - a reason is required and the change is audited (STAFF_STATUS_CHANGE).
+func (s *AccountService) ChangeStatus(ctx context.Context, op appctx.Principal, targetID string, in ChangeStatusInput, meta RequestMeta) (*StaffItem, error) {
+	status, ok := parseStaffStatus(in.Status)
+	if !ok {
+		return nil, errs.Validation("账号状态不合法（可选：ACTIVE / SUSPENDED / DISABLED）", nil)
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return nil, errs.Validation("请填写状态变更原因", nil)
+	}
+	target, err := s.staff.FindByID(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, errs.NotFound("账号不存在")
+	}
+	if target.IsBuiltin && status != domain.StaffActive {
+		return nil, errs.Forbidden(errs.CodeForbidden, "内置超管账号受保护，禁止停用")
+	}
+	if status != domain.StaffActive && target.ID == op.UserID {
+		return nil, errs.Forbidden(errs.CodeForbidden, "不能停用当前登录账号")
+	}
+	if target.Status == status {
+		item := s.toItem(ctx, target)
+		return &item, nil
+	}
+	now := clock.NowMillis()
+	affected, err := s.staff.SetStatus(ctx, target.ID, status, now)
+	if err != nil {
+		return nil, err
+	}
+	if !affected {
+		return nil, errs.NotFound("账号不存在")
+	}
+	// Leaving ACTIVE must invalidate every live session family of the target immediately; a
+	// refresh-token revocation failure should not mask the status change, but is logged.
+	if status != domain.StaffActive && s.refresh != nil {
+		if rerr := s.refresh.RevokeAllForSubject(ctx, string(actor.TypeStaff), target.ID, now); rerr != nil {
+			log.Printf("[iam] revoke refresh tokens for staff %s failed: %v", target.ID, rerr)
+		}
+	}
+	s.auditOperator(ctx, op, "STAFF_STATUS_CHANGE", target.ID, target.CountyID, meta.RequestID, meta.IP, map[string]any{
+		"fromStatus": string(target.Status), "toStatus": string(status), "reason": reason,
+	})
+	target.Status = status
+	item := s.toItem(ctx, target)
+	return &item, nil
+}
+
+func parseStaffStatus(raw string) (domain.StaffStatus, bool) {
+	switch domain.StaffStatus(strings.ToUpper(strings.TrimSpace(raw))) {
+	case domain.StaffActive:
+		return domain.StaffActive, true
+	case domain.StaffSuspended:
+		return domain.StaffSuspended, true
+	case domain.StaffDisabled:
+		return domain.StaffDisabled, true
+	}
+	return "", false
+}
+
+func (s *AccountService) auditOperator(ctx context.Context, op appctx.Principal, action, resourceID, countyID, requestID, ip string, detail map[string]any) {
 	if s.audit == nil {
 		return
 	}
@@ -72,7 +149,7 @@ func (s *AccountService) ListStaff(ctx context.Context, cursor string, limit int
 	return &ListStaffResult{Items: items, NextCursor: nextCursor, HasMore: hasMore}, nil
 }
 
-func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Principal, in CreateStaffInput, meta RequestMeta) (*StaffItem, error) {
+func (s *AccountService) CreateStaff(ctx context.Context, op appctx.Principal, in CreateStaffInput, meta RequestMeta) (*StaffItem, error) {
 	username := domain.NormalizeUsername(in.Username)
 	if !usernameRe.MatchString(username) {
 		return nil, errs.Validation("用户名需为 3–32 位小写字母、数字、点、下划线或短横线，且以字母或数字开头", nil)
@@ -154,7 +231,7 @@ func (s *AccountService) CreateStaff(ctx context.Context, op httptransport.Princ
 	return &item, nil
 }
 
-func (s *AccountService) ChangeRole(ctx context.Context, op httptransport.Principal, targetID string, in ChangeRoleInput, meta RequestMeta) (*StaffItem, error) {
+func (s *AccountService) ChangeRole(ctx context.Context, op appctx.Principal, targetID string, in ChangeRoleInput, meta RequestMeta) (*StaffItem, error) {
 	role := domain.NormalizeRole(in.RoleCode)
 	if !domain.IsAssignableRole(role) {
 		return nil, errs.Validation("管理身份角色不合法（可选：超管 / 经理 / 运营 / 客服 / 财务）", nil)
@@ -183,6 +260,9 @@ func (s *AccountService) ChangeRole(ctx context.Context, op httptransport.Princi
 	}
 	if err := s.roles.SetRole(target.ID, role); err != nil {
 		return nil, err
+	}
+	if err := s.roles.ReloadPolicy(); err != nil {
+		log.Printf("[iam] reload casbin policy after role change failed: %v", err)
 	}
 	s.auditOperator(ctx, op, "STAFF_ROLE_CHANGE", target.ID, target.CountyID, meta.RequestID, meta.IP, map[string]any{
 		"oldRoleCode": oldRole, "newRoleCode": role, "reason": reason,

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/casbin/casbin/v2"
 	gormadapter "github.com/casbin/gorm-adapter/v3"
@@ -14,10 +15,21 @@ import (
 
 type CasbinEnforcer struct {
 	E *casbin.SyncedEnforcer
+	// DB/table are kept so ResetPolicies can clear casbin_rule and re-seed from policy.csv
+	// (development/test bootstrap only; see cmd/bootstrap).
+	DB        *gorm.DB
+	Table     string
+	PolicyPath string
 }
 
-// New builds the enforcer backed by casbin_rule (gorm-adapter) and seeds the role policies from policy.csv.
-func New(db *gorm.DB, modelRel, policyRel, table, configDir string) (*CasbinEnforcer, error) {
+// PolicyAutoLoadInterval is the poll interval of the auto-load loop when casbin.autoLoadPolicy is
+// on: another replica's casbin_rule write (role change, custom policy) becomes visible within it.
+const PolicyAutoLoadInterval = 30 * time.Second
+
+// New builds the enforcer backed by casbin_rule (gorm-adapter) and seeds the role policies from
+// policy.csv. autoLoad=true starts the SyncedEnforcer auto-load loop (config casbin.autoLoadPolicy);
+// when off, callers reload explicitly via ReloadPolicy after a runtime policy write.
+func New(db *gorm.DB, modelRel, policyRel, table, configDir string, autoLoad bool) (*CasbinEnforcer, error) {
 	if table == "" {
 		table = "casbin_rule"
 	}
@@ -37,7 +49,36 @@ func New(db *gorm.DB, modelRel, policyRel, table, configDir string) (*CasbinEnfo
 	if err := e.LoadPolicy(); err != nil {
 		return nil, fmt.Errorf("casbin load policy: %w", err)
 	}
-	return &CasbinEnforcer{E: e}, nil
+	if autoLoad {
+		e.StartAutoLoadPolicy(PolicyAutoLoadInterval)
+	}
+	return &CasbinEnforcer{E: e, DB: db, Table: table, PolicyPath: policyPath}, nil
+}
+
+// ResetPolicies wipes every row of casbin_rule (all p and g rules) and re-seeds the role policies
+// and role inheritance from config/casbin/policy.csv. It is the development/test "每次启动重置
+// 权限" primitive: production must never call it (cmd/bootstrap gates it behind GC_RESET_DEV=1).
+// The in-memory enforcer is reloaded from the adapter when the seed completes, so the caller sees
+// the freshly seeded matrix without restarting.
+func (c *CasbinEnforcer) ResetPolicies() error {
+	if c == nil || c.DB == nil {
+		return fmt.Errorf("casbin reset: enforcer has no database handle")
+	}
+	if err := c.DB.Exec("DELETE FROM " + c.Table).Error; err != nil {
+		return fmt.Errorf("casbin reset: clear %s: %w", c.Table, err)
+	}
+	if c.E != nil {
+		if err := c.E.LoadPolicy(); err != nil {
+			return fmt.Errorf("casbin reset: reload after clear: %w", err)
+		}
+	}
+	if err := seedPolicies(c.E, c.PolicyPath); err != nil {
+		return err
+	}
+	if err := c.E.LoadPolicy(); err != nil {
+		return fmt.Errorf("casbin reset: load seeded policy: %w", err)
+	}
+	return nil
 }
 
 func seedPolicies(e *casbin.SyncedEnforcer, policyPath string) error {
@@ -128,4 +169,31 @@ func (c *CasbinEnforcer) SetRole(userID, roleCode string) error {
 	}
 	_, err := c.E.AddGroupingPolicy(userID, target)
 	return err
+}
+
+// CapabilityCrossCounty is the Casbin capability probe that answers "may this principal see data
+// of every county?" without hard-coding a role name. A principal has it iff the enforcer allows
+// GET /api/v1/admin/county-scope (a probe route that only a platform-wide role is granted).
+const (
+	PlatformScopeProbePath   = "/api/v1/admin/county-scope"
+	PlatformScopeProbeMethod = "GET"
+)
+
+// CanAnyCounty reports whether the user has the platform-wide data scope capability. It is the
+// single source for the former `RoleCode == "platform_admin"` comparisons in
+// appctx.ResolveCountyScope and httptransport.CountyQueryGuard (工程规范 §7 禁止硬编码角色白名单).
+func (c *CasbinEnforcer) CanAnyCounty(userID string) (bool, error) {
+	if c == nil || c.E == nil {
+		return false, nil
+	}
+	return c.E.Enforce(userID, "*", PlatformScopeProbePath, PlatformScopeProbeMethod)
+}
+
+// ReloadPolicy re-reads every policy row from the adapter. Call it after a runtime policy write
+// (iam role/status change) when autoLoadPolicy is off, or when another replica changed casbin_rule.
+func (c *CasbinEnforcer) ReloadPolicy() error {
+	if c == nil || c.E == nil {
+		return nil
+	}
+	return c.E.LoadPolicy()
 }

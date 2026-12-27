@@ -17,6 +17,7 @@ func NewCaregiverAccountRepo(db *gorm.DB) *CaregiverAccountRepo { return &Caregi
 const caregiverAccountSelect = `
 	SELECT a.id, a.caregiver_id, a.password_hash, a.phone_enc, a.phone_hash, a.status,
 	       COALESCE(a.activated_at, 0) AS activated_at, COALESCE(a.last_login_at, 0) AS last_login_at,
+	       COALESCE(a.failed_attempts, 0) AS failed_attempts, COALESCE(a.locked_until, 0) AS locked_until,
 	       a.created_at, a.updated_at, a.deleted_at
 	FROM caregiver_accounts a`
 
@@ -29,6 +30,34 @@ func (r *CaregiverAccountRepo) scanOne(db *gorm.DB, sql string, args ...any) (*d
 		return nil, nil
 	}
 	return &rows[0], nil
+}
+
+func (r *CaregiverAccountRepo) IncrementLoginFailure(ctx context.Context, accountID string, now, lockUntil int64) error {
+	return r.DB.WithContext(ctx).Exec(
+		`UPDATE caregiver_accounts SET failed_attempts = COALESCE(failed_attempts, 0) + 1,
+			locked_until = CASE WHEN COALESCE(failed_attempts, 0) + 1 >= 5 THEN ? ELSE COALESCE(locked_until, 0) END,
+			updated_at = ? WHERE id = ? AND deleted_at = 0`,
+		lockUntil, now, accountID).Error
+}
+
+func (r *CaregiverAccountRepo) ResetLoginFailure(ctx context.Context, accountID string, now int64) error {
+	return r.DB.WithContext(ctx).Exec(
+		`UPDATE caregiver_accounts SET failed_attempts = 0, locked_until = 0, updated_at = ? WHERE id = ? AND deleted_at = 0`,
+		now, accountID).Error
+}
+
+func (r *CaregiverAccountRepo) SetPasswordAndActivate(ctx context.Context, accountID, passwordHash string, now int64, activate bool) error {
+	if activate {
+		return r.DB.WithContext(ctx).Exec(
+			`UPDATE caregiver_accounts SET password_hash = ?, status = 'ACTIVE', activated_at = ?,
+				failed_attempts = 0, locked_until = 0, updated_at = ?
+			 WHERE id = ? AND deleted_at = 0 AND status = 'PENDING_ACTIVATION'`,
+			passwordHash, now, now, accountID).Error
+	}
+	return r.DB.WithContext(ctx).Exec(
+		`UPDATE caregiver_accounts SET password_hash = ?, failed_attempts = 0, locked_until = 0, updated_at = ?
+		 WHERE id = ? AND deleted_at = 0`,
+		passwordHash, now, accountID).Error
 }
 
 func (r *CaregiverAccountRepo) FindByPhoneHash(ctx context.Context, phoneHash string) (*domain.CaregiverAccount, error) {

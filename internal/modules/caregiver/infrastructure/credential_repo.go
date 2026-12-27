@@ -10,7 +10,7 @@ import (
 )
 
 // CredentialRepo backs the caregiver credential slice on caregiver_credentials
-// (migrations/000002_order_dispatch.up.sql:89 plus the note column added by 000009).
+// (migrations/000001_init.up.sql: caregiver_credentials incl. note column).
 type CredentialRepo struct{ DB *gorm.DB }
 
 func NewCredentialRepo(db *gorm.DB) *CredentialRepo { return &CredentialRepo{DB: db} }

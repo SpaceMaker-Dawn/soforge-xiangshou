@@ -91,8 +91,12 @@ func (r *PartnerRepo) List(ctx context.Context, countyID, ptype, status string, 
 		rows = rows[:limit]
 	}
 	filtered := make([]partnerapp.PartnerRow, 0, len(rows))
+	if len(rows) > 0 {
+		if err := r.decorateRows(ctx, rows, now); err != nil {
+			return nil, "", false, err
+		}
+	}
 	for i := range rows {
-		r.decorateList(ctx, &rows[i], now)
 		if warning && !rows[i].Warning {
 			continue
 		}
@@ -105,43 +109,80 @@ func (r *PartnerRepo) List(ctx context.Context, countyID, ptype, status string, 
 	return filtered, next, hasMore, nil
 }
 
-func (r *PartnerRepo) decorateList(ctx context.Context, row *partnerapp.PartnerRow, now int64) {
-	row.BusinessTags = []string{}
-	row.KeyLicenseType = ""
-	row.KeyLicenseExpiresAt = 0
-	row.LicenseSummary = "证照未登记"
+// decorateRows fills license summary/warning for a page of partners with two grouped queries
+// instead of two queries per row. The previous per-row decorator was an N+1: a limit=100 page
+// issued up to 200 extra round trips, and it swallowed query errors.
+func (r *PartnerRepo) decorateRows(ctx context.Context, rows []partnerapp.PartnerRow, now int64) error {
+	ids := make([]string, 0, len(rows))
+	for i := range rows {
+		rows[i].BusinessTags = []string{}
+		rows[i].KeyLicenseType = ""
+		rows[i].KeyLicenseExpiresAt = 0
+		rows[i].LicenseSummary = "证照未登记"
+		ids = append(ids, rows[i].ID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
 	warnDeadline := now + 30*24*60*60*1000
 	var lic []struct {
-		Type      string `gorm:"column:type"`
-		ExpiresAt int64  `gorm:"column:expires_at"`
-		Verified  bool   `gorm:"column:verified"`
+		PartnerOrgID string `gorm:"column:partner_org_id"`
+		Type         string `gorm:"column:type"`
+		ExpiresAt    int64  `gorm:"column:expires_at"`
+		Verified     bool   `gorm:"column:verified"`
 	}
-	_ = r.DB.WithContext(ctx).Raw(`SELECT type, expires_at, verified FROM partner_licenses
-		WHERE partner_org_id = ? AND deleted_at = 0 ORDER BY expires_at ASC`, row.ID).Scan(&lic).Error
-	if len(lic) > 0 {
-		row.KeyLicenseType = lic[0].Type
-		row.KeyLicenseExpiresAt = lic[0].ExpiresAt
-		verified := 0
-		for _, l := range lic {
-			if l.Verified && l.ExpiresAt > now {
-				verified++
+	if err := r.DB.WithContext(ctx).Raw(`SELECT partner_org_id, type, expires_at, verified FROM partner_licenses
+		WHERE partner_org_id IN ? AND deleted_at = 0 ORDER BY partner_org_id, expires_at ASC`, ids).Scan(&lic).Error; err != nil {
+		return err
+	}
+	type licRow struct {
+		Type      string
+		ExpiresAt int64
+		Verified  bool
+	}
+	licByPartner := make(map[string][]licRow, len(rows))
+	for _, l := range lic {
+		licByPartner[l.PartnerOrgID] = append(licByPartner[l.PartnerOrgID], licRow{Type: l.Type, ExpiresAt: l.ExpiresAt, Verified: l.Verified})
+	}
+	var vehicles []struct {
+		PartnerOrgID string `gorm:"column:partner_org_id"`
+		Count        int64  `gorm:"column:cnt"`
+	}
+	if err := r.DB.WithContext(ctx).Raw(`SELECT partner_org_id, COUNT(*) AS cnt FROM partner_vehicles
+		WHERE partner_org_id IN ? AND deleted_at = 0 AND insurance_expires_at > 0 AND insurance_expires_at <= ?
+		GROUP BY partner_org_id`, ids, warnDeadline).Scan(&vehicles).Error; err != nil {
+		return err
+	}
+	vehicleWarn := make(map[string]int64, len(vehicles))
+	for _, v := range vehicles {
+		vehicleWarn[v.PartnerOrgID] = v.Count
+	}
+	for i := range rows {
+		row := &rows[i]
+		items := licByPartner[row.ID]
+		if len(items) > 0 {
+			row.KeyLicenseType = items[0].Type
+			row.KeyLicenseExpiresAt = items[0].ExpiresAt
+			verified := 0
+			for _, l := range items {
+				if l.Verified && l.ExpiresAt > now {
+					verified++
+				}
+				if l.ExpiresAt > 0 && l.ExpiresAt <= warnDeadline {
+					row.Warning = true
+				}
 			}
-			if l.ExpiresAt > 0 && l.ExpiresAt <= warnDeadline {
-				row.Warning = true
+			row.LicenseSummary = "证照 " + itoa(verified) + "/" + itoa(len(items)) + " 有效"
+			if len(items) == 1 {
+				row.LicenseSummary = items[0].Type
 			}
 		}
-		row.LicenseSummary = "证照 " + itoa(verified) + "/" + itoa(len(lic)) + " 有效"
-		if len(lic) == 1 {
-			row.LicenseSummary = lic[0].Type
+		if vehicleWarn[row.ID] > 0 {
+			row.Warning = true
 		}
+		row.BusinessTags = append(row.BusinessTags, row.Type)
 	}
-	var vehicleWarn int64
-	_ = r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM partner_vehicles
-		WHERE partner_org_id = ? AND deleted_at = 0 AND insurance_expires_at > 0 AND insurance_expires_at <= ?`, row.ID, warnDeadline).Scan(&vehicleWarn).Error
-	if vehicleWarn > 0 {
-		row.Warning = true
-	}
-	row.BusinessTags = append(row.BusinessTags, row.Type)
+	return nil
 }
 
 func itoa(n int) string {
@@ -176,7 +217,10 @@ func (r *PartnerRepo) Get(ctx context.Context, id string, now int64) (*partnerap
 	detail := &partnerapp.PartnerDetail{
 		PartnerRow: rows[0], Licenses: []partnerapp.LicenseItem{}, Vehicles: []partnerapp.VehicleItem{}, Drivers: []partnerapp.DriverItem{},
 	}
-	r.decorateList(ctx, &detail.PartnerRow, now)
+	if err := r.decorateRows(ctx, rows, now); err != nil {
+		return nil, err
+	}
+	detail.PartnerRow = rows[0]
 	var lic []struct {
 		ID         string `gorm:"column:id"`
 		Type       string `gorm:"column:type"`

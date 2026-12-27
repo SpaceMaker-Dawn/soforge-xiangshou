@@ -6,7 +6,6 @@ import (
 	"gorm.io/gorm"
 
 	caregiverapp "guard-care/internal/modules/caregiver/application"
-	"guard-care/internal/shared/kernel/clock"
 )
 
 type CaregiverAdminRepo struct{ DB *gorm.DB }
@@ -27,15 +26,17 @@ func (r *CaregiverAdminRepo) PhoneExists(ctx context.Context, phoneHash string) 
 	return n > 0, err
 }
 
-func (r *CaregiverAdminRepo) CreateCaregiver(ctx context.Context, caregiverID, accountID, name, countyID, phoneEnc, phoneHash string, now int64) error {
-	return r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`INSERT INTO caregivers (id, name, phone_enc, phone_hash, county_id, status, rating, completed_orders, created_at, updated_at, deleted_at)
-			VALUES (?, ?, ?, ?, ?, 'ONBOARDING', 0, 0, ?, ?, 0)`, caregiverID, name, phoneEnc, phoneHash, countyID, now, now).Error; err != nil {
-			return err
-		}
-		return tx.Exec(`INSERT INTO caregiver_accounts (id, caregiver_id, phone_hash, phone_enc, password_hash, status, activated_at, last_login_at, created_at, updated_at, deleted_at)
-			VALUES (?, ?, ?, ?, '', 'PENDING_ACTIVATION', 0, 0, ?, ?, 0)`, accountID, caregiverID, phoneHash, phoneEnc, now, now).Error
-	})
+// CreateCaregiver only writes the caregiver module's own table. The login account row in
+// caregiver_accounts is created by the IAM module through the account provisioner port (see
+// application.CaregiverAccountProvisioner), so this module no longer writes another module's table.
+func (r *CaregiverAdminRepo) CreateCaregiver(ctx context.Context, caregiverID, name, countyID, phoneEnc, phoneHash string, now int64) error {
+	return r.DB.WithContext(ctx).Exec(`INSERT INTO caregivers (id, name, phone_enc, phone_hash, county_id, status, rating, completed_orders, created_at, updated_at, deleted_at)
+		VALUES (?, ?, ?, ?, ?, 'ONBOARDING', 0, 0, ?, ?, 0)`, caregiverID, name, phoneEnc, phoneHash, countyID, now, now).Error
+}
+
+// SoftDeleteCaregiver reverts a freshly created caregiver when the IAM account provisioning failed.
+func (r *CaregiverAdminRepo) SoftDeleteCaregiver(ctx context.Context, caregiverID string, now int64) error {
+	return r.DB.WithContext(ctx).Exec("UPDATE caregivers SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at = 0", now, now, caregiverID).Error
 }
 
 func (r *CaregiverAdminRepo) RequiredCredentialsValid(ctx context.Context, caregiverID string, now int64) (bool, error) {
@@ -58,22 +59,15 @@ func (r *CaregiverAdminRepo) RequiredCredentialsValid(ctx context.Context, careg
 	return true, nil
 }
 
-func (r *CaregiverAdminRepo) SetCaregiverStatus(ctx context.Context, caregiverID, status, accountStatus string, now int64) (bool, error) {
-	ok := false
-	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Exec("UPDATE caregivers SET status = ?, updated_at = ? WHERE id = ? AND deleted_at = 0", status, now, caregiverID)
-		if res.Error != nil {
-			return res.Error
-		}
-		ok = res.RowsAffected == 1
-		if accountStatus != "" {
-			if err := tx.Exec("UPDATE caregiver_accounts SET status = ?, updated_at = ? WHERE caregiver_id = ? AND deleted_at = 0", accountStatus, now, caregiverID).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ok, err
+// SetCaregiverStatus updates the caregiver module's own table only; caregiver_accounts.status is
+// synced by the IAM module through the account provisioner port (the service reverts this row if
+// the account sync fails).
+func (r *CaregiverAdminRepo) SetCaregiverStatus(ctx context.Context, caregiverID, status string, now int64) (bool, error) {
+	res := r.DB.WithContext(ctx).Exec("UPDATE caregivers SET status = ?, updated_at = ? WHERE id = ? AND deleted_at = 0", status, now, caregiverID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
 }
 
 func (r *CaregiverAdminRepo) CurrentStatus(ctx context.Context, caregiverID string) (string, string, string, error) {
@@ -97,23 +91,11 @@ type ExpiringRepo struct{ DB *gorm.DB }
 
 func NewExpiringRepo(db *gorm.DB) *ExpiringRepo { return &ExpiringRepo{DB: db} }
 
-type ExpiringItem struct {
-	Source    string `json:"source"`
-	OwnerType string `json:"ownerType"`
-	OwnerID   string `json:"ownerId"`
-	OwnerName string `json:"ownerName"`
-	CountyID  string `json:"countyId"`
-	Type      string `json:"type"`
-	ExpiresAt int64  `json:"expiresAt"`
-	DaysLeft  int    `json:"daysLeft"`
-	Expired   bool   `json:"expired"`
-}
-
-func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadline int64, now int64) ([]ExpiringItem, error) {
+func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadline int64, now int64) ([]caregiverapp.ExpiringItem, error) {
 	where := "deleted_at = 0 AND expires_at <= ?"
 	args := []any{deadline}
 	_ = args
-	rows := []ExpiringItem{}
+	rows := []caregiverapp.ExpiringItem{}
 	if source == "" || source == "CAREGIVER_CREDENTIAL" {
 		var items []struct {
 			OwnerID   string `gorm:"column:owner_id"`
@@ -130,11 +112,12 @@ func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadli
 			q += " AND c.county_id = ?"
 			a = append(a, countyID)
 		}
+		q += " ORDER BY cc.expires_at ASC LIMIT 300"
 		if err := r.DB.WithContext(ctx).Raw(q, a...).Scan(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
-			rows = append(rows, ExpiringItem{Source: "CAREGIVER_CREDENTIAL", OwnerType: "CAREGIVER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
+			rows = append(rows, caregiverapp.ExpiringItem{Source: "CAREGIVER_CREDENTIAL", OwnerType: "CAREGIVER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
 		}
 	}
 	if source == "" || source == "PARTNER_LICENSE" {
@@ -153,11 +136,12 @@ func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadli
 			q += " AND po.county_id = ?"
 			a = append(a, countyID)
 		}
+		q += " ORDER BY pl.expires_at ASC LIMIT 300"
 		if err := r.DB.WithContext(ctx).Raw(q, a...).Scan(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
-			rows = append(rows, ExpiringItem{Source: "PARTNER_LICENSE", OwnerType: "PARTNER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
+			rows = append(rows, caregiverapp.ExpiringItem{Source: "PARTNER_LICENSE", OwnerType: "PARTNER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
 		}
 	}
 	if source == "" || source == "PARTNER_VEHICLE" {
@@ -176,11 +160,12 @@ func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadli
 			q += " AND po.county_id = ?"
 			a = append(a, countyID)
 		}
+		q += " ORDER BY pv.insurance_expires_at ASC LIMIT 300"
 		if err := r.DB.WithContext(ctx).Raw(q, a...).Scan(&items).Error; err != nil {
 			return nil, err
 		}
 		for _, it := range items {
-			rows = append(rows, ExpiringItem{Source: "PARTNER_VEHICLE", OwnerType: "PARTNER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
+			rows = append(rows, caregiverapp.ExpiringItem{Source: "PARTNER_VEHICLE", OwnerType: "PARTNER", OwnerID: it.OwnerID, OwnerName: it.OwnerName, CountyID: it.CountyID, Type: it.Type, ExpiresAt: it.ExpiresAt})
 		}
 	}
 	for i := range rows {
@@ -189,28 +174,6 @@ func (r *ExpiringRepo) List(ctx context.Context, countyID, source string, deadli
 	}
 	_ = where
 	return rows, nil
-}
-
-type ExpiringService struct {
-	repo *ExpiringRepo
-	now  func() int64
-}
-
-func NewExpiringService(repo *ExpiringRepo) *ExpiringService {
-	return &ExpiringService{repo: repo, now: clock.NowMillis}
-}
-
-// List implements GET /api/v1/admin/compliance/expiring.
-func (s *ExpiringService) List(ctx context.Context, countyID, source string, days int) ([]ExpiringItem, error) {
-	if days <= 0 {
-		days = 30
-	}
-	if days > 180 {
-		days = 180
-	}
-	now := s.now()
-	deadline := now + int64(days)*24*60*60*1000
-	return s.repo.List(ctx, countyID, source, deadline, now)
 }
 
 var _ = caregiverapp.RequestMeta{}

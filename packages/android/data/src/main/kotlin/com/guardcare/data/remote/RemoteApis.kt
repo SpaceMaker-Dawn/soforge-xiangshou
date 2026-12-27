@@ -27,6 +27,7 @@ import com.guardcare.data.model.SendSmsRequest
 import com.guardcare.data.model.SmsCodeResult
 import com.guardcare.data.model.SmsVerifyRequest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -95,6 +96,45 @@ data class RejectOfferRequest(val reason: String)
 data class TaskItemUpdateRequest(val done: Boolean, val note: String = "", val photoFileId: String? = null)
 
 @Serializable
+data class PasswordLoginRequest(val phone: String, val password: String)
+
+@Serializable
+data class PasswordResetRequest(val phone: String, val code: String, val newPassword: String)
+
+@Serializable
+data class PasswordResetResult(val reset: Boolean = true)
+
+/** POST app/orders/:id/payments：channel 取 WECHAT|ALIPAY，tradeType 取 APP。 */
+@Serializable
+data class PaymentRequest(val channel: String = "WECHAT", val tradeType: String = "APP")
+
+/** 后端 PaymentResult：paymentParams 为渠道拉起参数（沙箱为 sandbox-mock，字段随渠道变化）。 */
+@Serializable
+data class PaymentResult(
+    val paymentOrderId: String = "",
+    val outTradeNo: String = "",
+    val channel: String = "",
+    val tradeType: String = "",
+    val env: String = "",
+    val amountCents: Long = 0,
+    val paymentParams: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+data class MetaCounty(val id: String, val code: String = "", val name: String = "")
+
+/** GET meta/config 公开响应：县区列表、协议版本与客服电话。 */
+@Serializable
+data class MetaConfig(
+    val appName: String = "守伴",
+    val contactPhone: String = "",
+    val consentVersion: String = "",
+    val contractVersion: String = "",
+    val counties: List<MetaCounty> = emptyList(),
+    val cacheTtlSeconds: Int = 0,
+)
+
+@Serializable
 data class LocationBatchRequest(val points: List<LocationPoint>)
 
 /** 目前服务端唯一开放的上传用途（platform/application/file_service.go 的 PurposeCaregiverCredential）。 */
@@ -147,8 +187,17 @@ interface CustomerApi {
     @POST("app/auth/email/login")
     suspend fun emailLogin(@Body request: EmailLoginRequest): ApiEnvelope<AuthSession>
 
+    @POST("app/auth/password/login")
+    suspend fun passwordLogin(@Body request: PasswordLoginRequest): ApiEnvelope<AuthSession>
+
+    @POST("app/auth/password/reset")
+    suspend fun passwordReset(@Body request: PasswordResetRequest): ApiEnvelope<PasswordResetResult>
+
     @POST("app/auth/refresh")
     suspend fun refresh(@Body request: RefreshRequest): ApiEnvelope<AuthSession>
+
+    @GET("meta/config")
+    suspend fun metaConfig(): ApiEnvelope<MetaConfig>
 
     @GET("app/me")
     suspend fun me(): ApiEnvelope<CustomerProfile>
@@ -180,6 +229,14 @@ interface CustomerApi {
 
     @POST("app/orders/{id}/reviews")
     suspend fun submitReview(@Path("id") id: String, @Body request: ReviewRequest): ApiEnvelope<CustomerOrder>
+
+    /** 发起 APP 支付：创建 payment_orders 并取回渠道拉起参数（支付结果以渠道回调为准）。 */
+    @POST("app/orders/{id}/payments")
+    suspend fun createPayment(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Path("id") id: String,
+        @Body request: PaymentRequest,
+    ): ApiEnvelope<PaymentResult>
 }
 
 /** 接单端接口（/api/v1/caregiver/）：按 docs/API契约与接口清单.md §2.6 定义。 */

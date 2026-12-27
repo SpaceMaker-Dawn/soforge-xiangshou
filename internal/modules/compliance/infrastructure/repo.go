@@ -112,3 +112,66 @@ func (r *Repo) Publish(ctx context.Context, id, publishedBy string, now int64) (
 	})
 	return archived, ok, err
 }
+
+// PublishedByCode returns the latest PUBLISHED template of a code (optionally exact version).
+func (r *Repo) PublishedByCode(ctx context.Context, code, version string) (*complianceapp.TemplateItem, error) {
+	var rows []complianceapp.TemplateItem
+	q := `SELECT ` + templateColumns + `
+		FROM contract_templates t LEFT JOIN staff_users s ON s.id = t.published_by
+		WHERE t.code = ? AND t.status = 'PUBLISHED' AND t.deleted_at = 0`
+	args := []any{code}
+	if version != "" {
+		q += " AND t.version = ?"
+		args = append(args, version)
+	}
+	q += " ORDER BY t.published_at DESC, t.created_at DESC LIMIT 1"
+	if err := r.DB.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// ListPublished returns every PUBLISHED template with non-empty content (customer-facing documents).
+func (r *Repo) ListPublished(ctx context.Context) ([]complianceapp.TemplateItem, error) {
+	var rows []complianceapp.TemplateItem
+	err := r.DB.WithContext(ctx).Raw(`SELECT `+templateColumns+`
+		FROM contract_templates t LEFT JOIN staff_users s ON s.id = t.published_by
+		WHERE t.status = 'PUBLISHED' AND t.deleted_at = 0 AND t.content <> ''
+		ORDER BY t.code ASC, t.published_at DESC`).Scan(&rows).Error
+	return rows, err
+}
+
+// InsertConsent records a consent_records row.
+func (r *Repo) InsertConsent(ctx context.Context, row *complianceapp.ConsentRow) error {
+	return r.DB.WithContext(ctx).Exec(`INSERT INTO consent_records
+		(id, subject_id, subject_type, template_code, template_version, channel, ip, device, evidence, signed_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, ?)`,
+		row.ID, row.SubjectID, row.SubjectType, row.TemplateCode, row.TemplateVersion, row.Channel,
+		row.IP, row.Device, row.EvidenceJSON, row.SignedAt, row.CreatedAt).Error
+}
+
+// InsertContractInstance records a signed contract_instances row.
+func (r *Repo) InsertContractInstance(ctx context.Context, row *complianceapp.ContractInstanceRow) error {
+	return r.DB.WithContext(ctx).Exec(`INSERT INTO contract_instances
+		(id, order_id, template_code, template_version, customer_id, status, signed_at, sign_channel, evidence, created_at, updated_at, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, ?, 0)`,
+		row.ID, row.OrderID, row.TemplateCode, row.TemplateVersion, row.CustomerID, row.Status,
+		row.SignedAt, row.SignChannel, row.EvidenceJSON, row.CreatedAt, row.UpdatedAt).Error
+}
+
+// CustomerForUser resolves the customers.id for a CUSTOMER user id ("" when no archive exists).
+func (r *Repo) CustomerForUser(ctx context.Context, userID string) (string, error) {
+	var rows []struct {
+		ID string `gorm:"column:id"`
+	}
+	if err := r.DB.WithContext(ctx).Raw(`SELECT id FROM customers WHERE user_id = ? AND deleted_at = 0 ORDER BY created_at ASC LIMIT 1`, userID).Scan(&rows).Error; err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "", nil
+	}
+	return rows[0].ID, nil
+}

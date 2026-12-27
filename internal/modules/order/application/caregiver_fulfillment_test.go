@@ -76,7 +76,7 @@ func newFulfilFake(base *caregiverStoreFake) *fulfilFake {
 
 // --- FulfillmentStore ---
 
-func (f *fulfilFake) FenceCentre(_ context.Context, countyID, hospitalName string) (*FenceCentreRow, error) {
+func (f *fulfilFake) FenceCentre(_ context.Context, countyID, hospitalName string, hospitalIDs ...string) (*FenceCentreRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "fence|"+countyID+"|"+hospitalName)

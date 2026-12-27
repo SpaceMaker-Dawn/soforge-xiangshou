@@ -11,7 +11,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type RequestMeta struct {
@@ -116,8 +116,8 @@ func pbValidation(message, field, reason string) error {
 	})
 }
 
-func (s *PriceBookService) List(ctx context.Context, p httptransport.Principal, countyID, status, cursor string, limit int) (*PriceBookList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, countyID)
+func (s *PriceBookService) List(ctx context.Context, p appctx.Principal, countyID, status, cursor string, limit int) (*PriceBookList, error) {
+	scope, err := appctx.ResolveCountyScope(p, countyID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,8 +148,8 @@ func (s *PriceBookService) List(ctx context.Context, p httptransport.Principal, 
 	return &PriceBookList{Items: rows, ActiveSKUs: skus, NextCursor: next, HasMore: more}, nil
 }
 
-func (s *PriceBookService) visible(ctx context.Context, p httptransport.Principal, id string) (*PriceBookDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *PriceBookService) visible(ctx context.Context, p appctx.Principal, id string) (*PriceBookDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (s *PriceBookService) visible(ctx context.Context, p httptransport.Principa
 	return row, nil
 }
 
-func (s *PriceBookService) Detail(ctx context.Context, p httptransport.Principal, id string) (*PriceBookDetail, error) {
+func (s *PriceBookService) Detail(ctx context.Context, p appctx.Principal, id string) (*PriceBookDetail, error) {
 	return s.visible(ctx, p, id)
 }
 
@@ -236,12 +236,12 @@ func (s *PriceBookService) validateInput(ctx context.Context, in *PriceBookInput
 	return nil
 }
 
-func staffActor(p httptransport.Principal) actor.Actor {
+func staffActor(p appctx.Principal) actor.Actor {
 	return actor.Actor{Type: actor.TypeStaff, ID: p.UserID, Name: p.Name, RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "admin"}
 }
 
-func (s *PriceBookService) Create(ctx context.Context, p httptransport.Principal, in PriceBookInput, meta RequestMeta) (*PriceBookDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
+func (s *PriceBookService) Create(ctx context.Context, p appctx.Principal, in PriceBookInput, meta RequestMeta) (*PriceBookDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +283,7 @@ func (s *PriceBookService) Create(ctx context.Context, p httptransport.Principal
 	return s.repo.GetPriceBook(ctx, row.ID)
 }
 
-func (s *PriceBookService) Update(ctx context.Context, p httptransport.Principal, bookID string, in PriceBookInput, meta RequestMeta) (*PriceBookDetail, error) {
+func (s *PriceBookService) Update(ctx context.Context, p appctx.Principal, bookID string, in PriceBookInput, meta RequestMeta) (*PriceBookDetail, error) {
 	cur, err := s.visible(ctx, p, bookID)
 	if err != nil {
 		return nil, err
@@ -313,7 +313,7 @@ func (s *PriceBookService) Update(ctx context.Context, p httptransport.Principal
 	return s.repo.GetPriceBook(ctx, cur.ID)
 }
 
-func (s *PriceBookService) Publish(ctx context.Context, p httptransport.Principal, bookID string, meta RequestMeta) (*PriceBookDetail, error) {
+func (s *PriceBookService) Publish(ctx context.Context, p appctx.Principal, bookID string, meta RequestMeta) (*PriceBookDetail, error) {
 	cur, err := s.visible(ctx, p, bookID)
 	if err != nil {
 		return nil, err
@@ -341,7 +341,7 @@ func (s *PriceBookService) Publish(ctx context.Context, p httptransport.Principa
 	return s.repo.GetPriceBook(ctx, cur.ID)
 }
 
-func (s *PriceBookService) record(ctx context.Context, p httptransport.Principal, action, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
+func (s *PriceBookService) record(ctx context.Context, p appctx.Principal, action, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
 	if s.audit == nil {
 		return
 	}

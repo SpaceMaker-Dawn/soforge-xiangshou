@@ -62,6 +62,67 @@ func NewSecurity(jwtSecret, mfaEncKey, issuer string, accessTTL, refreshTTL time
 	}
 }
 
+// PatientCipher encrypts patient_sensitive packs. The key domain is independent from JWT / MFA /
+// payment keys: GC_PATIENT_ENC_KEY when set, otherwise a public dev placeholder (never production).
+type PatientCipher struct {
+	key []byte
+}
+
+func NewPatientCipher(patientKey string) *PatientCipher {
+	src := patientKey
+	if src == "" {
+		src = DevPatientEncDomain
+	}
+	sum := sha256.Sum256([]byte("guard-care:patient-enc:" + src))
+	return &PatientCipher{key: sum[:]}
+}
+
+// DevPatientEncDomain is a public constant, not a secret: dev-only fallback when GC_PATIENT_ENC_KEY is unset.
+const DevPatientEncDomain = "guard-care-dev-patient-enc-key-domain"
+
+func (c *PatientCipher) Encrypt(plain string) (string, error) {
+	block, err := aes.NewCipher(c.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	return base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func (c *PatientCipher) Decrypt(enc string) (string, error) {
+	if enc == "" {
+		return "", nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(enc)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(c.key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return "", errors.New("ciphertext too short")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
 func (s *Security) Hash(password string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(b), err

@@ -27,7 +27,7 @@
 
 - `config/config.local.yaml`、任何真实密钥/证照/AppSecret 不提交 git（见根 `.gitignore`）。
 - 生产密钥由 KMS/Secret Manager 注入环境变量，不写 yaml、不进镜像、不进日志。
-- 支付渠道密钥（微信支付/支付宝的 API 密钥、商户私钥、平台证书、支付宝应用私钥等）**不进 yaml**：由运营端「支付渠道」页面可视化配置并加密落库（`payment_channel_configs.secrets_enc`，方案见 `docs/接口覆盖与补全计划.md` §4，待实施）；加密主密钥只来自环境变量 `GC_PAYMENT_ENC_KEY`（生产强制注入）。
+- 支付渠道密钥（微信支付/支付宝的 API 密钥、商户私钥、平台证书、支付宝应用私钥等）**不进 yaml**：由运营端「支付渠道」页面可视化配置并加密落库（`payment_channel_configs.secrets_enc`，方案见 `docs/接口覆盖与补全计划.md` §4，待实施）；加密主密钥只来自环境变量 `GC_PAYMENT_ENC_KEY`（生产强制注入）；设计稿见 `design/console/index.html#payment`（2026-12-26 已同步，后端与 admin-web 未落码）。
 - 系统初始化（`cmd/bootstrap`）首次创建超管读取 `GC_BOOTSTRAP_ADMIN_USERNAME`（默认 `admin`）与 `GC_BOOTSTRAP_ADMIN_PASSWORD`（必填、仅首次）；同样只走环境变量，不写 yaml、不打印日志；系统身份岗位种子（`system_actors`：`sys.init/review/verify/notify/timeout/expire/settle/pay`）也由该命令幂等写入，无需配置。
 - 修改 `config.yaml` 的结构或 `casbin/policy.csv`、`model.conf` 必须同步 `docs/工程规范与约定.md`、`docs/API契约与接口清单.md` 与 `.agents/skills/` 对应规则；权限矩阵变更要评审。
 - yaml 文件统一 UTF-8 无 BOM；键名用小驼峰，时间长度用 Go duration 字符串（`"15m"`/`"168h"`）。

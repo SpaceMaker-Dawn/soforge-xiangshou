@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,7 +19,7 @@ import (
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
 	"guard-care/internal/shared/kernel/idem"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type RequestMeta struct {
@@ -143,6 +141,7 @@ type PaymentOrder struct {
 	PayParams     string
 	TransactionID string
 	PaidAt        int64
+	CreatedAt     int64
 }
 
 type PaymentResult struct {
@@ -151,8 +150,62 @@ type PaymentResult struct {
 	Channel        string         `json:"channel"`
 	TradeType      string         `json:"tradeType"`
 	Env            string         `json:"env"`
+	Status         string         `json:"status"`
 	AmountCents    int64          `json:"amountCents"`
 	PaymentParams  map[string]any `json:"paymentParams"`
+}
+
+// PaymentStatusResult is the GET /api/v1/app/orders/:id/payments payload (ISS-12): the latest
+// payment order of the order, so a client can poll status instead of scoping this out of the order.
+type PaymentStatusResult struct {
+	PaymentOrderID string `json:"paymentOrderId"`
+	OutTradeNo     string `json:"outTradeNo"`
+	Channel        string `json:"channel"`
+	TradeType      string `json:"tradeType"`
+	Env            string `json:"env"`
+	Status         string `json:"status"`
+	AmountCents    int64  `json:"amountCents"`
+	TransactionID  string `json:"transactionId"`
+	PaidAt         int64  `json:"paidAt"`
+	CreatedAt      int64  `json:"createdAt"`
+}
+
+// PaymentStatus implements GET /api/v1/app/orders/:id/payments: the latest payment order of one of
+// the caller's own orders. Only the ordering customer may read it (shared members get 404 for the
+// whole order; non-owners see nothing).
+func (s *Service) PaymentStatus(ctx context.Context, p appctx.Principal, orderID string) (*PaymentStatusResult, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return nil, errs.NotFound("订单不存在")
+	}
+	facts, err := s.repo.OrderPayFacts(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if facts == nil {
+		return nil, errs.NotFound("订单不存在")
+	}
+	if p.ActorType == actor.TypeCustomer {
+		cid, cerr := s.repo.CustomerIDByUser(ctx, p.UserID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if cid == "" || cid != facts.CustomerID {
+			return nil, errs.NotFound("订单不存在")
+		}
+	}
+	po, err := s.repo.FindLatestPaymentOrder(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if po == nil {
+		return nil, errs.NotFound("该订单尚无支付记录")
+	}
+	return &PaymentStatusResult{
+		PaymentOrderID: po.ID, OutTradeNo: po.OutTradeNo, Channel: po.Channel, TradeType: po.TradeType,
+		Env: po.Env, Status: po.Status, AmountCents: po.AmountCents, TransactionID: po.TransactionID,
+		PaidAt: po.PaidAt, CreatedAt: po.CreatedAt,
+	}, nil
 }
 
 type RefundItem struct {
@@ -209,6 +262,8 @@ type WebhookPayload struct {
 }
 
 type Repo interface {
+	// FindLatestPaymentOrder returns the newest payment order of an order (any status).
+	FindLatestPaymentOrder(ctx context.Context, orderID string) (*PaymentOrder, error)
 	ChannelList(ctx context.Context) ([]ChannelRecord, error)
 	ChannelGet(ctx context.Context, channel, env string) (*ChannelRecord, error)
 	ChannelUpsert(ctx context.Context, rec *ChannelRecord) error
@@ -241,8 +296,8 @@ var ErrRefundCapExceeded = errors.New("refund amount exceeds the paid cap")
 // requireOrderCounty pins a money write to the caller's data scope (AGENTS.md §6; the「县区数据范围」
 // paragraph of docs/API契约与接口清单.md: 越县区请求 403 + 40300). A platform identity resolves to an
 // empty scope and may act on any county; every other staff identity is pinned to its own county_id.
-func requireOrderCounty(p httptransport.Principal, orderCountyID string) error {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func requireOrderCounty(p appctx.Principal, orderCountyID string) error {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return err
 	}
@@ -257,8 +312,8 @@ func requireOrderCounty(p httptransport.Principal, orderCountyID string) error {
 // issued per merchant account — so any county-bound identity that lists, reads or regenerates it necessarily
 // sees the whole platform. Casbin keeps finance/ops_read as the route grant; the data scope narrows it to
 // platform identities.
-func requirePlatformScope(p httptransport.Principal) error {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func requirePlatformScope(p appctx.Principal) error {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return err
 	}
@@ -282,7 +337,7 @@ const (
 // once → replay). Business failures release the reservation inside idem.Run, so a retry after a
 // refusal is still possible with the same key.
 func (s *Service) idempotent(
-	ctx context.Context, p httptransport.Principal, route, idemKey, reqHash string,
+	ctx context.Context, p appctx.Principal, route, idemKey, reqHash string,
 	fn func() (any, error),
 ) (json.RawMessage, error) {
 	if s.idem == nil {
@@ -300,10 +355,11 @@ type Service struct {
 	ledger SettlementRecorder
 	// idem 复用订单模块的 idempotency_keys 存储（internal/shared/kernel/idem，AGENTS.md §4 不造第二套）。
 	idem idem.Store
-	// key / webhookKey 是两条互不相干的密钥域（评审 M1，见 bootstrap.Config.PaymentKeyDomains）。
-	key        []byte
-	webhookKey []byte
-	now        func() int64
+	// key 是渠道配置加密密钥域（评审 M1，见 bootstrap.Config.PaymentKeyDomains）；回调验签密钥只由
+	// provider 持有（sandbox provider 持有由其派生的 HMAC key）。
+	key      []byte
+	provider PaymentProvider
+	now      func() int64
 }
 
 // NewService wires the payment service. keys is the shared idempotency store (the order module
@@ -312,7 +368,10 @@ type Service struct {
 func NewService(repo Repo, audit AuditRecorder, ledger SettlementRecorder, keys idem.Store, encKey, webhookKey string) *Service {
 	k := sha256.Sum256([]byte(encKey))
 	w := sha256.Sum256([]byte(webhookKey))
-	return &Service{repo: repo, audit: audit, ledger: ledger, idem: keys, key: k[:], webhookKey: w[:], now: clock.NowMillis}
+	return &Service{
+		repo: repo, audit: audit, ledger: ledger, idem: keys, key: k[:],
+		provider: NewSandboxProvider(w[:]), now: clock.NowMillis,
+	}
 }
 
 var channelSecrets = map[string][]string{
@@ -407,7 +466,7 @@ func (s *Service) toDetail(rec *ChannelRecord) ChannelDetailView {
 	return d
 }
 
-func (s *Service) ListChannels(ctx context.Context, p httptransport.Principal) ([]ChannelView, error) {
+func (s *Service) ListChannels(ctx context.Context, p appctx.Principal) ([]ChannelView, error) {
 	recs, err := s.repo.ChannelList(ctx)
 	if err != nil {
 		return nil, err
@@ -488,7 +547,7 @@ func secretFormatValid(key, val string) bool {
 
 // SaveChannel implements PUT /api/v1/admin/payment-channels/:channel (Idempotency-Key required).
 func (s *Service) SaveChannel(
-	ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput,
+	ctx context.Context, p appctx.Principal, channel string, in ChannelUpdateInput,
 	idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	return s.idempotent(ctx, p, saveChannelRoute, idemKey, reqHash, func() (any, error) {
@@ -496,7 +555,7 @@ func (s *Service) SaveChannel(
 	})
 }
 
-func (s *Service) applyChannelSave(ctx context.Context, p httptransport.Principal, channel string, in ChannelUpdateInput, meta RequestMeta) (*ChannelDetailView, error) {
+func (s *Service) applyChannelSave(ctx context.Context, p appctx.Principal, channel string, in ChannelUpdateInput, meta RequestMeta) (*ChannelDetailView, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channel))
 	if _, ok := channelSecrets[ch]; !ok {
 		return nil, payValidation("不支持的支付渠道", "channel", "invalid")
@@ -652,7 +711,7 @@ func (s *Service) applyChannelSave(ctx context.Context, p httptransport.Principa
 	return s.GetChannel(ctx, ch, env)
 }
 
-func (s *Service) ValidateChannel(ctx context.Context, p httptransport.Principal, channel, env string, meta RequestMeta) ([]CheckItem, error) {
+func (s *Service) ValidateChannel(ctx context.Context, p appctx.Principal, channel, env string, meta RequestMeta) ([]CheckItem, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channel))
 	env = strings.ToUpper(strings.TrimSpace(env))
 	if env == "" {
@@ -711,14 +770,14 @@ func (s *Service) ValidateChannel(ctx context.Context, p httptransport.Principal
 // CreateAppPayment implements POST /api/v1/app/orders/:id/payments (Idempotency-Key required; the
 // customer Android client already sends one, so the server has to honour it).
 func (s *Service) CreateAppPayment(
-	ctx context.Context, p httptransport.Principal, orderID, channel, tradeType, idemKey, reqHash string,
+	ctx context.Context, p appctx.Principal, orderID, channel, tradeType, idemKey, reqHash string,
 ) (json.RawMessage, error) {
 	return s.idempotent(ctx, p, appPaymentRoute, idemKey, reqHash, func() (any, error) {
 		return s.applyAppPayment(ctx, p, orderID, channel, tradeType)
 	})
 }
 
-func (s *Service) applyAppPayment(ctx context.Context, p httptransport.Principal, orderID, channel, tradeType string) (*PaymentResult, error) {
+func (s *Service) applyAppPayment(ctx context.Context, p appctx.Principal, orderID, channel, tradeType string) (*PaymentResult, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channel))
 	tradeType = strings.ToUpper(strings.TrimSpace(tradeType))
 	if tradeType == "" {
@@ -781,11 +840,10 @@ func (s *Service) applyAppPayment(ctx context.Context, p httptransport.Principal
 		Channel: ch, TradeType: tradeType, Env: env, AmountCents: facts.TotalCents, Status: "PENDING",
 		PayParams: "{}",
 	}
-	// Sandbox/mock provider: returns client-side pull-up params without contacting a real gateway.
-	params := map[string]any{
-		"provider": "sandbox-mock", "channel": ch, "tradeType": tradeType, "outTradeNo": po.OutTradeNo,
-		"amountCents": po.AmountCents, "merchantId": cfg.MerchantID, "appId": cfg.AppID,
-		"notifyUrl": cfg.NotifyURL, "sandbox": env == "SANDBOX",
+	// The provider builds the client pull-up params; a real SDK would issue the unified order here.
+	params, perr := s.provider.Prepay(po, cfg)
+	if perr != nil {
+		return nil, perr
 	}
 	pb, _ := json.Marshal(params)
 	po.PayParams = string(pb)
@@ -797,25 +855,14 @@ func (s *Service) applyAppPayment(ctx context.Context, p httptransport.Principal
 	}
 	return &PaymentResult{
 		PaymentOrderID: po.ID, OutTradeNo: po.OutTradeNo, Channel: ch, TradeType: tradeType,
-		Env: env, AmountCents: po.AmountCents, PaymentParams: params,
+		Env: env, Status: po.Status, AmountCents: po.AmountCents, PaymentParams: params,
 	}, nil
-}
-
-func (s *Service) verifySignature(body []byte, signature string) bool {
-	signature = strings.TrimSpace(strings.ToLower(signature))
-	if signature == "" {
-		return false
-	}
-	mac := hmac.New(sha256.New, s.webhookKey)
-	mac.Write(body)
-	expected := hex.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(expected), []byte(signature))
 }
 
 // HandleWebhook processes a verified payment callback. It returns nil on idempotent replays.
 func (s *Service) HandleWebhook(ctx context.Context, channel string, body []byte, signature string) error {
-	if !s.verifySignature(body, signature) {
-		return errs.New(errs.CodePaymentSignatureInvalid, http.StatusBadRequest, "回调验签失败", nil)
+	if err := s.provider.VerifyNotify(channel, body, signature, s.now()); err != nil {
+		return err
 	}
 	var payload WebhookPayload
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -869,7 +916,7 @@ func (s *Service) HandleWebhook(ctx context.Context, channel string, body []byte
 
 // Refund implements POST /api/v1/admin/orders/:id/refund (Idempotency-Key required: out-fund write).
 func (s *Service) Refund(
-	ctx context.Context, p httptransport.Principal, orderID string, in RefundInput,
+	ctx context.Context, p appctx.Principal, orderID string, in RefundInput,
 	idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	return s.idempotent(ctx, p, refundRoute, idemKey, reqHash, func() (any, error) {
@@ -877,7 +924,7 @@ func (s *Service) Refund(
 	})
 }
 
-func (s *Service) applyRefund(ctx context.Context, p httptransport.Principal, orderID string, in RefundInput, meta RequestMeta) (*RefundItem, error) {
+func (s *Service) applyRefund(ctx context.Context, p appctx.Principal, orderID string, in RefundInput, meta RequestMeta) (*RefundItem, error) {
 	if in.AmountCents <= 0 {
 		return nil, payValidation("退款金额必须大于 0", "amountCents", "required")
 	}
@@ -917,20 +964,24 @@ func (s *Service) applyRefund(ctx context.Context, p httptransport.Principal, or
 	if err := s.repo.CreateRefund(ctx, r, po.ID); err != nil {
 		return nil, err
 	}
-	// Sandbox/mock provider: approve refund synchronously.
-	orderID2, amount, total, service, err := s.repo.CompleteRefund(ctx, r.ID, "MOCK-"+r.RefundNo, now)
-	if err != nil {
-		_ = s.repo.FailRefund(ctx, r.ID, now)
-		if errors.Is(err, ErrRefundCapExceeded) {
-			return nil, errs.New(errs.CodeRefundExceedsPaid, http.StatusUnprocessableEntity, "退款金额超过可退金额", nil)
+	// The provider executes the refund: sandbox approves synchronously; an async gateway leaves the
+	// refund PENDING until its refund notify arrives.
+	refundID, settled := s.provider.Refund(r.RefundNo)
+	if settled {
+		orderID2, amount, total, service, err := s.repo.CompleteRefund(ctx, r.ID, refundID, now)
+		if err != nil {
+			_ = s.repo.FailRefund(ctx, r.ID, now)
+			if errors.Is(err, ErrRefundCapExceeded) {
+				return nil, errs.New(errs.CodeRefundExceedsPaid, http.StatusUnprocessableEntity, "退款金额超过可退金额", nil)
+			}
+			return nil, err
 		}
-		return nil, err
-	}
-	r.Status = "SUCCESS"
-	r.RefundID = "MOCK-" + r.RefundNo
-	r.RefundedAt = now
-	if s.ledger != nil && orderID2 != "" {
-		_ = s.ledger.RecordRefund(ctx, orderID2, r.ID, amount, total, service)
+		r.Status = "SUCCESS"
+		r.RefundID = refundID
+		r.RefundedAt = now
+		if s.ledger != nil && orderID2 != "" {
+			_ = s.ledger.RecordRefund(ctx, orderID2, r.ID, amount, total, service)
+		}
 	}
 	s.record(ctx, p, "REFUND_APPROVE", r.ID, map[string]any{
 		"orderId": facts.OrderID, "refundId": r.ID, "amountCents": in.AmountCents, "reasonRunes": len([]rune(r.Reason)),
@@ -938,8 +989,8 @@ func (s *Service) applyRefund(ctx context.Context, p httptransport.Principal, or
 	return r, nil
 }
 
-func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, status, orderID, cursor string, limit int) (*RefundList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *Service) ListRefunds(ctx context.Context, p appctx.Principal, status, orderID, cursor string, limit int) (*RefundList, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -959,8 +1010,8 @@ func (s *Service) ListRefunds(ctx context.Context, p httptransport.Principal, st
 	return &RefundList{Items: rows, NextCursor: next, HasMore: more}, nil
 }
 
-func (s *Service) GetRefund(ctx context.Context, p httptransport.Principal, id string) (*RefundItem, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *Service) GetRefund(ctx context.Context, p appctx.Principal, id string) (*RefundItem, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -974,11 +1025,11 @@ func (s *Service) GetRefund(ctx context.Context, p httptransport.Principal, id s
 	return row, nil
 }
 
-func (s *Service) ListRecon(ctx context.Context, p httptransport.Principal, channel, date string, from, to int64, limit int) (*ReconList, error) {
+func (s *Service) ListRecon(ctx context.Context, p appctx.Principal, channel, date string, from, to int64, limit int) (*ReconList, error) {
 	if err := requirePlatformScope(p); err != nil {
 		return nil, err
 	}
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
@@ -994,11 +1045,11 @@ func (s *Service) ListRecon(ctx context.Context, p httptransport.Principal, chan
 	return &ReconList{Items: rows}, nil
 }
 
-func (s *Service) GetRecon(ctx context.Context, p httptransport.Principal, id string) (*ReconItem, error) {
+func (s *Service) GetRecon(ctx context.Context, p appctx.Principal, id string) (*ReconItem, error) {
 	if err := requirePlatformScope(p); err != nil {
 		return nil, err
 	}
-	if _, err := httptransport.ResolveCountyScope(p, ""); err != nil {
+	if _, err := appctx.ResolveCountyScope(p, ""); err != nil {
 		return nil, err
 	}
 	row, err := s.repo.GetRecon(ctx, strings.TrimSpace(id))
@@ -1014,14 +1065,14 @@ func (s *Service) GetRecon(ctx context.Context, p httptransport.Principal, id st
 // RunRecon implements POST /api/v1/admin/payments/reconciliation/run (Idempotency-Key required: it
 // rewrites the day rows, so a replayed click must not run the channel bill pull twice).
 func (s *Service) RunRecon(
-	ctx context.Context, p httptransport.Principal, billDate, channel, idemKey, reqHash string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, billDate, channel, idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	return s.idempotent(ctx, p, runReconRoute, idemKey, reqHash, func() (any, error) {
 		return s.applyRunRecon(ctx, p, billDate, channel, meta)
 	})
 }
 
-func (s *Service) applyRunRecon(ctx context.Context, p httptransport.Principal, billDate, channel string, meta RequestMeta) (*ReconItem, error) {
+func (s *Service) applyRunRecon(ctx context.Context, p appctx.Principal, billDate, channel string, meta RequestMeta) (*ReconItem, error) {
 	if err := requirePlatformScope(p); err != nil {
 		return nil, err
 	}
@@ -1064,7 +1115,7 @@ func (s *Service) applyRunRecon(ctx context.Context, p httptransport.Principal, 
 				"paidCount": paidCount, "refundCount": refundCount, "paidCents": paid,
 				"refundInTransitCents": refundTransit, "diffCents": diff,
 				"diffs": []map[string]any{},
-				"provider": "sandbox-mock（渠道账单与本地流水同源）",
+				"provider": s.provider.ReconSourceNote(),
 			},
 		}
 		if err := s.repo.UpsertRecon(ctx, item); err != nil {
@@ -1080,7 +1131,7 @@ func (s *Service) applyRunRecon(ctx context.Context, p httptransport.Principal, 
 	return last, nil
 }
 
-func (s *Service) record(ctx context.Context, p httptransport.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
+func (s *Service) record(ctx context.Context, p appctx.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
 	if s.audit == nil {
 		return
 	}

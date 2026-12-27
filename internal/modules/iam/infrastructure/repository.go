@@ -152,6 +152,17 @@ func (r *StaffRepo) Update(ctx context.Context, u *domain.StaffUser) error {
 	return nil
 }
 
+// SetStatus updates a live staff row's status in place; rows already soft-deleted never match.
+func (r *StaffRepo) SetStatus(ctx context.Context, id string, status domain.StaffStatus, nowMs int64) (bool, error) {
+	res := r.DB.WithContext(ctx).Exec(
+		"UPDATE staff_users SET status = ?, updated_at = ? WHERE id = ? AND deleted_at = 0",
+		string(status), nowMs, id)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
 func (r *StaffRepo) SoftDelete(ctx context.Context, id string, nowMs int64) error {
 	return r.DB.WithContext(ctx).Model(&StaffUserModel{}).
 		Where("id = ? AND deleted_at = 0", id).

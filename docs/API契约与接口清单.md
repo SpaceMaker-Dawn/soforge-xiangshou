@@ -101,20 +101,24 @@
 | POST | `/api/v1/app/auth/password/login` | 委托人手机号 + 密码登录：`{ phone, password }` → 同邮箱登录的会话响应；校验与锁定口径复用邮箱登录（凭证错 `20001`、连续失败 5 次锁 15 分钟 `20003`、停用 `20004`）；已实现（2026-12-26） | P0 |
 | POST | `/api/v1/app/auth/password/reset` | 委托人找回密码：`{ phone, code, newPassword }` → `{ reset:true }`；先校验密码策略（`20010`，HTTP 422），再校验并消费短信验证码（错误 `20008`，HTTP 400），用户不存在 `40400`；成功后清除锁定与失败计数并吊销该委托人全部 refresh token；已实现（2026-12-26） | P0 |
 | POST | `/api/v1/admin/auth/refresh`、`/api/v1/app/auth/refresh` 等 | 刷新 access token（body `{ refreshToken }`）→ 新 access + **轮换后的 refresh**；`/app/auth/refresh` 仅接受 `subject_type=CUSTOMER` 的会话，重放吊销该委托人全部 refresh token（`20007`） | P1 |
+| POST | `/api/v1/app/auth/logout`（受保护） | 委托人登出：`{ refreshToken?, revokeAll? }`；撤销所提供 refresh token（或 `revokeAll=true` 时吊销该用户全部会话家族），幂等；已实现（2026-12-27 治理批） |
 | POST | `/api/v1/admin/auth/logout` | 吊销 refresh token（body `{ refreshToken }`，需 Bearer access） | P1 |
 | GET | `/api/v1/{mini\|app}/me` | 当前用户信息、默认县区；`/app/me` 需 Bearer access（`aud=app`、Casbin `role:customer`），当前返回 `{ id, name, phoneMasked, emailMasked, relationLabel, cityLine, countyId, countyName, defaultHospitalName, avatarText }` | P1 |
 | GET | `/api/v1/caregiver/me/eligibility` | 是否可接单、缺哪些资质、保险是否有效 | P1 |
+| GET | `/api/v1/caregiver/me` | 接单端真实档案：`{ id, name, phoneMasked, countyId, countyName, status, rating, completedOrders, title, avatarText, skills[], joinedAt }`（ISS-07，去掉客户端演示常量） | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/caregiver/auth/password/login` | 已实现：`{ phone, password }` → 会话（5 次错锁 15 分钟；PENDING_ACTIVATION 先激活） |
 
-**客户端已调用/已定义但后端尚未实现（2026-12-26 登记，待补全；现状与排期见《接口覆盖与补全计划.md》。2026-12-26 接单端 A/B 段后，下表三行 `caregiver/auth/{sms/send,sms/verify,refresh}` 已落码、状态列已按现盘改写，其余行仍未实现或路径待定稿）**
+**客户端已调用/已定义但后端尚未实现（2026-12-26 登记，待补全；现状与排期见《接口覆盖与补全计划.md》。2026-12-26 接单端 A/B 段后，下表三行 `caregiver/auth/{sms/send,sms/verify,refresh}` 已落码、状态列已按现盘改写，其余行仍未实现或路径待定稿；2026-12-27 治理批后 `/caregiver/auth/{logout,password/login,activate,password/reset}` 已落码）**
 
 | 方法 | 路径 | 说明 | 后端状态 |
 |---|---|---|---|
 | POST | `/api/v1/caregiver/auth/sms/send` | 接单端发送短信验证码（`CaregiverApi.sendSmsCode` 已调用） | **已实现**（2026-12-26 接单端 A 段落码，口径见 §2.6） |
 | POST | `/api/v1/caregiver/auth/sms/verify` | 接单端短信验证码登录（`CaregiverApi.verifySms` 已调用） | **已实现**（同上；无接单档案走 `20001`/401） |
 | POST | `/api/v1/caregiver/auth/refresh` | 接单端刷新 token（`CaregiverApi.refresh` 已调用；本端会话口径已随 A 段落码定为陪护员主体，见 §2.6「A 段已落码端点」） | **已实现**（2026-12-26 接单端 A 段落码） |
-| POST | `/api/v1/caregiver/auth/password/login`（拟用路径，待定稿） | 接单端密码登录（远程当前返回 `50100`） | 未实现 |
-| POST | `/api/v1/caregiver/auth/activate`（拟用路径，待定稿） | 接单端激活账号（远程当前返回 `50100`） | 未实现 |
-| POST | `/api/v1/caregiver/auth/password/reset`（拟用路径，待定稿） | 接单端找回密码（远程当前返回 `50100`） | 未实现 |
+| POST | `/api/v1/caregiver/auth/logout`（受保护） | 接单端登出：`{ refreshToken?, revokeAll? }`；撤销 refresh token / 全部会话家族，幂等 | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/caregiver/auth/password/login` | 接单端密码登录 | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/caregiver/auth/activate` | 接单端激活账号 | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/caregiver/auth/password/reset` | 接单端找回密码 | 已实现（2026-12-27 治理批） |
 
 **运营后台（`/api/v1/admin/auth/*`，管理身份 `STAFF`，本迭代完整实现）**
 
@@ -124,7 +128,7 @@
 | POST | `/api/v1/admin/auth/login` | 账号或邮箱登录：`{ username, password, captchaId, captchaCode }`（`username` 字段可填后台账号或员工邮箱，二选一）→ `200`：`{ mfaRequired:true, mfaBindRequired, mfaToken, expiresAt, mfaSecret?, otpauthUri? }`（未绑 MFA 时返回绑定密钥；失败返回 `20001`/`20002`/`20003`/`20004`）。入参 trim 后转小写：含 `@` 按邮箱格式校验（格式错 `42200`，最长 128）并按 `staff_users.email` 查找；否则按 `username` 查找；账号不存在或密码错误统一 `20001`（不暴露账号是否存在）；锁定、停用、图形验证码与 MFA 口径不变 |
 | POST | `/api/v1/admin/auth/mfa/verify` | 两步验证：`{ mfaToken, code }` → `{ accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, mustChangePassword, user }`；`mfaBindRequired=true` 时首验即绑定 TOTP；`mfaToken` 一次性消费，同一动态码（时间步）不可重放；同一 `mfaToken` 连续 5 次动态码错误即作废（`20005`/`20006`） |
 | POST | `/api/v1/admin/auth/password/change` | 已登录修改密码：`{ oldPassword, newPassword }`（Bearer access；`mustChangePassword=true` 时仅允许本接口 / `me` / `logout` / `refresh`）→ 清除 `must_change_password` 并吊销其他 refresh token（`20010`/`20001`） |
-| POST | `/api/v1/admin/auth/password/forgot/send` | 找回密码第 1 步：`{ username }`（可填后台账号或员工邮箱）→ `{ maskedPhone, sent:true, devCode? }`（向绑定手机发短信验证码；`devCode` 仅 `env=dev` 返回，生产不返回；`20009` 频控） |
+| POST | `/api/v1/admin/auth/password/forgot/send` | 找回密码第 1 步：`{ username }`（可填后台账号或员工邮箱）→ `{ maskedPhone, sent:true, devCode? }`（向绑定手机发短信验证码；`devCode` 仅 `env=dev` 返回，生产不返回；`20009` 频控；**防枚举（2026-12-27 治理批）**：未知/停用账号或未绑手机一律返回 `200` + `{ maskedPhone: "", sent: true }` 且不发码，与成功响应同形，不暴露账号是否存在） |
 | POST | `/api/v1/admin/auth/password/forgot/verify` | 第 2 步：`{ username, code }`（`username` 同第 1 步填账号或邮箱，须与第 1 步解析到同一员工）→ `{ resetToken, expiresAt }`（`20008` 验证码错误；同一短信验证码连续 5 次错误即作废，需重新发送） |
 | POST | `/api/v1/admin/auth/password/forgot/reset` | 第 3 步：`{ resetToken, newPassword }` → `{ reset:true }`；`resetToken` 10 分钟有效且一次性消费；重置密码、清除锁定与失败计数、吊销全部 refresh token（`20012`/`20010`） |
 | GET | `/api/v1/admin/me` | 当前员工：`id`、`username`、`email`、`name`、`actorType=STAFF`、`roleCode`、管理身份名、`countyId`、`mfaEnabled`、`mustChangePassword` |
@@ -141,10 +145,13 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/mini/catalog/counties` | 已开通县区列表 |
-| GET | `/api/v1/mini/catalog/hospitals?countyId=` | 县域合作医院与准入状态 |
-| GET | `/api/v1/mini/catalog/skus?countyId=` | 可售 SKU、挂牌价、包含/不包含服务、合规提示 |
-| POST | `/api/v1/mini/quotes` | 服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `lines[]`、`totalCents`、`quoteId`、`expiresAt` |
+| GET | `/api/v1/mini/catalog/counties` | 已实现（2026-12-27 治理批：/app/catalog 同实现别名） |
+| GET | `/api/v1/mini/catalog/hospitals?countyId=` | 已实现（2026-12-27 治理批：/app/catalog 同实现别名） |
+| GET | `/api/v1/mini/catalog/skus?countyId=` | 已实现（2026-12-27 治理批：/app/catalog 同实现别名） |
+| GET | `/api/v1/app/catalog/counties` | 已开通县区（复用 `meta/config` 的 ACTIVE 县区，`{ items }`） | 已实现（2026-12-27 治理批） |
+| GET | `/api/v1/app/catalog/hospitals?countyId=` | 县区医院目录（`id/countyId/name/level/address/locationLat/lng/fenceReady/status/accessStatus/serviceItems`） | 已实现（2026-12-27 治理批） |
+| GET | `/api/v1/app/catalog/skus?countyId=` | 县区已发布 SKU（挂牌价/包含/不含/需护理员等级/合规提示） | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/mini/quotes` | 已实现（2026-12-27 治理批：与 POST /app/quotes 同实现别名） |
 | GET | `/api/v1/admin/price-books?countyId=&status=&cursor=&limit=` | 价目表版本列表（**已实现（2026-12-26 `96337ad`）**：`internal/modules/catalog/interfaces/pricebook_handler.go:23-27` 五条路由、`application/pricebook.go:58-60` 出 `itemCount/effectiveFrom/publishedAt`；〔原句〕「2026-12-26 方案定稿，待落码」；非 `platform_admin` 仅本县区）：`items[]` 含 `id/countyId/version/status/effectiveFrom/publishedAt/itemCount`，按 `created_at DESC, id DESC` 游标分页 |
 | GET | `/api/v1/admin/price-books/:id` | 价目表详情：版本信息 + `items[]`（`skuCode/skuName/priceCents/included[]/excluded[]`）+ `surchargeRules[]`（`type/valueBps/flatCents/config`） |
 | POST | `/api/v1/admin/price-books` | 新建草稿版本（`county_manager`）：`{ countyId, version, effectiveFrom, items[], surchargeRules[] }`；`version` 形如 `v2026.12` 且同县区唯一（冲突 `40900`）；`items` 必须覆盖全部上架 SKU（`service_skus.status='ACTIVE'`），价格为正整数分；`surchargeRules.type ∈ NIGHT_EMERGENCY/HOLIDAY/OVERTIME/CROSS_COUNTY`；落 `DRAFT` + 审计 `PRICE_BOOK_CREATE` |
@@ -176,43 +183,76 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/mini/patients` | 我的患者档案列表（脱敏） |
-| POST | `/api/v1/mini/patients` | 新增患者（姓名、性别、出生年、县区、风险项）；敏感信息单独加密 |
-| PATCH | `/api/v1/mini/patients/:id` | 修改基础信息；敏感字段修改需重新授权 |
-| POST | `/api/v1/mini/patients/:id/authorize` | 提交授权（关系、范围、电子签名/证据） |
-| GET | `/api/v1/mini/compliance/consents/current` | 当前生效的隐私政策、敏感信息、风险告知版本 |
-| POST | `/api/v1/mini/compliance/consents` | 记录同意（模板 code + 版本 + 渠道 + 证据） |
-| GET | `/api/v1/mini/contracts/preview?skuCode=` | 合同模板预览（含价格、服务边界、禁止项） |
-| POST | `/api/v1/mini/contracts/sign` | 签署合同（电子签或手写签名 + 短信存证） |
+| GET | `/api/v1/mini/patients` | 我的被服务人档案列表（脱敏；含共享加入的，口径同 §2.3.1） | 已实现（2026-12-27 治理批：/app/patients 同实现别名） |
+| POST | `/api/v1/mini/patients` | 新增被服务人（姓名、性别、出生年、县区、关系；口径同 §2.3.1）；敏感信息单独加密 | 已实现（2026-12-27 治理批：/app/patients 同实现别名） |
+| PATCH | `/api/v1/mini/patients/:id` | 修改基础信息（仅创建者）；敏感字段修改需短信复核（2026-12-27 定稿口径） | 已实现（2026-12-27 治理批：/app/patients 同实现别名） |
+| POST | `/api/v1/mini/patients/:id/authorize` | 原「档案级授权」草案已废弃：按 2026-12-27 定稿改为**每单随下单签署《代办授权书（本单）》**；小程序落码时按 §2.3.1 同口径改为订单签名，不保留档案级长期授权 | 未实现 |
+| GET | `/api/v1/mini/compliance/consents/current` | 已实现（2026-12-27 治理批：/app/compliance 同实现别名） |
+| GET | `/api/v1/app/compliance/consents/current` | 当前生效版本（consentVersion/contractVersion/authorizationVersion）与已发布文书模板 `{ templates[] }` | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/compliance/consents` | 记录同意：`{ templateCode, templateVersion, channel?, evidence? }` → `{ consentId, templateCode, templateVersion, signedAt }` | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/mini/compliance/consents` | 已实现（2026-12-27 治理批：/app/compliance 同实现别名） |
+| GET | `/api/v1/mini/contracts/preview?skuCode=` | 已实现（2026-12-27 治理批：/app/contracts 同实现别名） |
+| GET | `/api/v1/app/contracts/preview?skuCode=` | 合同模板预览（按 SKU 选 CONTRACT_ESCORT/CONTRACT_CARE，回退任一已发布 CONTRACT_*） | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/contracts/sign` | 记录签署合同实例 `{ templateCode, templateVersion?, orderId }`（按 order+模板幂等） | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/mini/contracts/sign` | 签署合同（电子签或手写签名 + 短信存证） | 已实现（2026-12-27 治理批：/app/contracts 同实现别名） |
+
+#### 2.3.1 被服务人档案与共享（委托人端 `/app/patients*`，2026-12-27 定稿，2026-12-27 已实现）
+
+> 口径来源：《数据库设计》§3.9。全部端点需 Bearer access `aud=app` + Casbin `role:customer`；对象归属与成员角色由应用层校验。非成员/档案不存在统一 `40400`；非创建者做管理动作 `403` + `40300`；共享订单写操作 `403` + `48006`。列表与下单不返回真实姓名（`nameMasked` = 首字 + `**`，如 `李**`）。
+> 关系枚举 `relationCode`：`FATHER` 父亲、`MOTHER` 母亲、`SPOUSE_FATHER` 配偶父亲、`SPOUSE_MOTHER` 配偶母亲、`SPOUSE` 配偶、`CHILD` 子女、`OTHER_RELATIVE` 其他亲属；`relationText = relationLabel || 枚举中文名`（如「岳父」「公公」）。
+
+| 方法 | 路径 | 说明 | 后端状态 |
+|---|---|---|---|
+| GET | `/api/v1/app/patients` | 我的被服务人列表（我创建的 + 我作为 `ACTIVE` 成员的）：`{ items: PatientCard[] }`；`PatientCard = { id, nameMasked, relationCode, relationLabel, relationText, gender, age, countyName, isDefault, myRole(OWNER/MEMBER), ownerNameMasked?, sharedMemberCount, lastUsedAt }`；排序 `isDefault DESC, lastUsedAt DESC, createdAt DESC`；不含敏感字段 | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients` | 新建被服务人：`{ name, gender, birthYear, relationCode, relationLabel?, countyId, defaultHospitalId?, careNote? }` → `{ patient }`（创建者详情口径）；创建者写 `patients.customer_id` 并建 `patient_relations(role=OWNER,status=ACTIVE)`；首位自动 `isDefault=true`；创建数达 10 位返 `422`+`48001` | 已实现（2026-12-27 治理批） |
+| GET | `/api/v1/app/patients/:id` | 档案详情：`{ patient, relation, sensitiveMasked, permissions }`；`OWNER` 的 `patient` 含真实姓名（仅编辑用）；`MEMBER` 只返回 `nameMasked`；`sensitiveMasked = { idCardMasked, hasMedicalSummary, hasAllergyHistory, hasInfectiousDisease, hasCognitiveImpairment, hasFallRisk, hasEmergencyContact }`；`permissions = { canEdit, canManageSharing, canDelete, canRevealSensitive, canUpdateSensitive }` | 已实现（2026-12-27 治理批） |
+| PATCH | `/api/v1/app/patients/:id` | 修改基础信息（仅 `OWNER`）：`{ name?, gender?, birthYear?, countyId?, defaultHospitalId?, careNote?, relationCode?, relationLabel? }`；改 `relation*` 写当前操作者的关系行；非创建者 `403`+`40300` | 已实现（2026-12-27 治理批） |
+| DELETE | `/api/v1/app/patients/:id` | 删除档案（仅 `OWNER`，软删）：任意生效成员名下有进行中订单（`PAID/DISPATCHING/ASSIGNED/ACCEPTED/EN_ROUTE/IN_SERVICE/PENDING_CONFIRM/AFTER_SALES`）→ `409`+`48004`；同步使该档案全部成员关系失效；历史订单快照保留 | 已实现（2026-12-27 治理批） |
+| PUT | `/api/v1/app/patients/:id/default` | 设当前用户的默认被服务人（`ACTIVE` 成员均可；同事务清掉自己其它档案的 `is_default`）→ `{ patientId, isDefault: true }` | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients/:id/sensitive/sms` | 敏感操作短信码（查看：`ACTIVE` 成员均可；修改：仅 `OWNER`）：`{ scene: "REVEAL" | "UPDATE" }` → `{ sent:true, retryAfterSeconds:60, devCode? }`；发送到当前账号绑定手机号；5 分钟有效、60 秒频控（`20009`）、连续 5 次错作废（`20008`）；与登录短信码命名空间隔离 | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients/:id/sensitive/reveal` | 查看敏感明文（`ACTIVE` 成员均可）：`{ code }` → `{ idCardNo, medicalSummary, allergyHistory, infectiousDisease, cognitiveImpairment, fallRisk, emergencyContactName, emergencyContactPhone }`；校验并消费 `REVEAL` 短信码（错 `20008`）；每次写 `data_access_logs`（`resource='patient_sensitive'`、`purpose='REVEAL'`、`fields` 只记字段名） | 已实现（2026-12-27 治理批） |
+| PUT | `/api/v1/app/patients/:id/sensitive` | 写入/修改敏感包（仅 `OWNER`）：`{ code, ...敏感字段 }`；消费 `UPDATE` 短信码；AES-256-GCM 加密落 `patient_sensitive`；写 `audit_logs`（`PATIENT_SENSITIVE_UPDATE`，只记字段名）与 `data_access_logs`；非创建者 `403`+`40300` | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients/:id/invitations` | 生成共享邀请（仅 `OWNER`）：同档案旧 `PENDING` 置 `REVOKED`，新建 24 小时一次性邀请；生效成员已满 6 位 `422`+`48002`；响应 `{ code, expiresAt }`（明文仅返回一次，服务端只存 `code_hash`）；邀请链接 `guardcare://patient-invite?code=...` | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients/invitations/:code/accept` | 接受邀请：`{ relationCode, relationLabel? }` → `{ patientId, myRole: "MEMBER" }`；当前登录委托人成为 `ACTIVE` 成员，`joined_at=now`；已是成员 `40900`；满员 `422`+`48002`；无效/过期/已用 `404`+`48003` | 已实现（2026-12-27 治理批） |
+| GET | `/api/v1/app/patients/:id/members` | 共享成员列表（`ACTIVE` 成员均可）：`{ items: [{ memberId, nameMasked, relationCode, relationLabel, relationText, role, joinedAt }] }`，按 `joined_at ASC`；`memberId` = `patient_relations.id` | 已实现（2026-12-27 治理批） |
+| DELETE | `/api/v1/app/patients/:id/members/:memberId` | 移除共享成员（仅 `OWNER`；移除 `OWNER` 行 `42200`）：`status=REMOVED, left_at=now`；被移除者立即失去该档案及他人订单可见性（自己下的订单仍可见） | 已实现（2026-12-27 治理批） |
+| POST | `/api/v1/app/patients/:id/leave` | 退出共享（仅 `MEMBER`；`OWNER` 调用 `42200`「创建者不能退出共享，请删除档案」）：`status=EXITED, left_at=now` | 已实现（2026-12-27 治理批） |
+
+- 列表/详情/订单/授权等所有响应只下发 `nameMasked`、`idCardMasked` 等脱敏值；敏感日志只记字段名不记值；敏感包明文仅在 `sensitive/reveal` 的成功响应出现。
+- 共享邀请只允许发给已登录的委托人账号（接受时若尚未建档 `customers`，先按现有登录流程建档）；邀请码不可枚举、仅存 `code_hash`。
 
 ### 2.4 订单（小程序 / App / 后台）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/v1/mini/orders` | 创建订单（需 `Idempotency-Key`、`consentVersion`、`contractVersion`、患者；服务端重新报价并锁快照） |
-| GET | `/api/v1/mini/orders?status=&cursor=&limit=` | 我的订单列表 |
-| GET | `/api/v1/mini/orders/:id` | 订单详情（状态时间线、合同、服务记录摘要、可执行操作） |
-| POST | `/api/v1/mini/orders/:id/cancel` | 取消并试算退款（`reason`；`Idempotency-Key`） |
-| POST | `/api/v1/mini/orders/:id/confirm` | 家属确认完成（`Idempotency-Key`；24h 自动确认由 Worker 执行） |
-| POST | `/api/v1/mini/orders/:id/reviews` | 评价（1–5 星 + 文本；敏感词审核） |
-| POST | `/api/v1/mini/orders/:id/reschedule` | 改期（重算价格快照或按新版本报价） |
+| POST | `/api/v1/mini/orders` | 已实现（2026-12-27 治理批：/app/orders 同实现别名） |
+| GET | `/api/v1/mini/orders?status=&cursor=&limit=` | 已实现（2026-12-27 治理批：/app/orders 同实现别名） |
+| GET | `/api/v1/mini/orders/:id` | 已实现（2026-12-27 治理批：/app/orders 同实现别名） |
+| POST | `/api/v1/mini/orders/:id/cancel` | 已实现（2026-12-27 治理批：/app/orders/:id/cancel 同实现别名） |
+| POST | `/api/v1/mini/orders/:id/confirm` | 已实现（2026-12-27 治理批：/app/orders/:id/confirm 同实现别名） |
+| POST | `/api/v1/mini/orders/:id/reviews` | 已实现（2026-12-27 治理批：/app/orders/:id/reviews 同实现别名） |
+| POST | `/api/v1/mini/orders/:id/reschedule` | 已实现（2026-12-27 治理批：与 /app/orders/:id/reschedule 同实现别名；仅 PAID/DISPATCHING/ASSIGNED/ACCEPTED 且未签到可改期，重签授权书、取消活动邀约，金额不变） |
 
 **委托人端（`/api/v1/app/*`，2026-12-26 实现报价与订单核心切片，需 Bearer access `aud=app` + Casbin `role:customer`）**
 
 | 方法 | 路径 | 说明 | 后端状态 |
 |---|---|---|---|
 | POST | `/api/v1/app/quotes` | 委托人端服务端报价：`{ countyId, skuCode, quantity?, scheduledStartAt, isHoliday?, isNightEmergency?, transportFeeCents? }` → `{ quoteId, countyId, skuCode, lines[], totalCents, expiresAt }`（与 `/mini/quotes` 同口径，费率见 §2.2；校验失败 `42200`，未发布价目 `40400`） | 已实现（2026-12-26） |
-| POST | `/api/v1/app/orders` | 创建订单：**必须带 `Idempotency-Key`**（缺失/超 128 字符 `42200`）；body `{ skuCode, patientId, hospitalName, scheduledStartAt, scheduledEndAt, remark?, consentVersion, contractVersion }`；须已建客户档案（无档案 `40300`「请先完善患者档案后再下单」）；患者须归属当前委托人（不存在/他人患者统一 `40400`「就诊人不存在」）；`hospitalName` 必填 ≤128 字、`scheduledEndAt > scheduledStartAt`、`remark` ≤255 字、`consentVersion`/`contractVersion` 必须等于当前配置版本；服务端按已发布价目重算 `totalCents`（数量 1），初始状态 `PENDING_PAY` / 支付 `UNPAID`；`orderNo = GC + yyMMdd(CST) + 4 位当日序号`；事务内写 `orders`、`order_items`、`order_patient_snapshots`（姓名脱敏如 `李**`）、`order_price_snapshots`、`order_status_logs`（`DRAFT→PENDING_PAY`，`CUSTOMER`，渠道 `app`，reason「提交订单」）；返回 `{ order: CustomerOrder }` | 已实现（2026-12-26） |
-| GET | `/api/v1/app/orders?status=&cursor=&limit=` | 我的订单列表：`{ items, nextCursor, hasMore }`；`status` 非法 `42200`；`limit` 默认 20、最大 100；未建客户档案返回空列表；`items` 为 `CustomerOrder`（与客户端 `Models.kt` 对齐） | 已实现（2026-12-26） |
-| GET | `/api/v1/app/orders/:id` | 订单详情（`CustomerOrder`：脱敏就诊人快照、排班日期/时段标签、陪护员信息与统计/脱敏电话、签到时间与距离、时间线、评价等）；非本人或不存在统一 `40400` | 已实现（2026-12-26） |
-| POST | `/api/v1/app/orders/:id/confirm` | 家属确认完成：**必须带 `Idempotency-Key`**；仅 `PENDING_CONFIRM → COMPLETED`（其他状态 `42001`，HTTP 422，`body` 含 `{ currentStatus, allowedStatus }`）；写 `checkout_at`（为空则 now）、`CUSTOMER` 状态日志（reason「家属确认完成」）、乐观锁 version；返回 `{ order: CustomerOrder }`；24h 自动确认由 Worker 后续执行 | 已实现（2026-12-26） |
-| POST | `/api/v1/app/orders/:id/reviews` | 评价：仅 `COMPLETED` 订单（否则 `42001`）；body `{ stars, tags?, text? }`，`stars` 1–5、标签去空 trim 后单个 ≤16 字、`text` ≤500 字（非法 `42200`）；每单仅一次（重复 `40900`「该订单已评价」）；写 `orders.review_stars/review_text/review_tags` 并 bump version；返回 `{ order: CustomerOrder }`；敏感词审核后续接入 | 已实现（2026-12-26） |
-| POST | `/api/v1/app/orders/:id/cancel`（拟，客户端远程仓库暂未接） | 取消并试算退款（`reason`；`Idempotency-Key`） | 未实现 |
-| POST | `/api/v1/app/orders/:id/payments`（拟） | 委托人端 APP 支付参数（见 §2.5） | 未实现 |
+| POST | `/api/v1/app/orders` | 创建订单：**必须带 `Idempotency-Key`**（缺失/超 128 字符 `42200`）；body `{ skuCode, patientId, hospitalName, scheduledStartAt, scheduledEndAt, remark?, consentVersion, contractVersion, authorizationVersion }`；须已建客户档案（无档案 `40300`「请先完善患者档案后再下单」）；患者须为当前委托人 `ACTIVE` 关系成员（自己创建或共享加入；非成员统一 `40400`「就诊人不存在」）；`hospitalName` 必填 ≤128 字、`scheduledEndAt > scheduledStartAt`、`remark` ≤255 字、`consentVersion`/`contractVersion` 必须等于当前配置版本、`authorizationVersion` 必须等于当前生效《代办授权书》版本（不符/缺失 `422`+`48005`；**2026-12-27 B4 已落码**）；服务端按已发布价目重算 `totalCents`（数量 1），初始状态 `PENDING_PAY` / 支付 `UNPAID`；`orderNo = GC + yyMMdd(CST) + 4 位当日序号`；事务内写 `orders`、`order_items`、`order_patient_snapshots`（姓名脱敏如 `李**`；含当前下单人与被服务人关系称谓快照）、`order_price_snapshots`、`order_status_logs`（`DRAFT→PENDING_PAY`，`CUSTOMER`，渠道 `app`，reason「提交订单」）与 `authorizations`（每单一份：`scope` 按本单 SKU 服务项、`expires_at` = 服务日 00:00 CST 至 `scheduledEndAt + 24h`、`evidence` 记电子签名 + 短信存证，**2026-12-27 B4 已落码**）；返回 `{ order: CustomerOrder }` | 已实现（2026-12-26）；**随单授权已落码（2026-12-27 B4）**；**2026-12-27 县区口径（§3.9.8）**：`hospitalId` 可选（新客户端必填）——选择 `GET /app/catalog/hospitals?countyId=` 返回的医院，服务端据 `hospitals.county_id` 写 `orders.hospital_id` / `orders.hospital_county_id` / `hospital_name`（医院县区由委托人指定，接单者不可改）；`orders.county_id` 恒等于 `patients.county_id`（患者县区，订单归属）；`hospitalId` 未知/停用 `42200` |
+| GET | `/api/v1/app/orders?status=&cursor=&limit=&scope=` | 我的订单列表：`{ items, nextCursor, hasMore }`；`status` 非法 `42200`；`limit` 默认 20、最大 100；`scope ∈ all|mine|shared`（默认 `all` = 我下单的 + 共享可见；**2026-12-27 B4 已落码**）；未建客户档案返回空列表；`items` 为 `CustomerOrder`（与客户端 `Models.kt` 对齐） | 已实现（2026-12-26）；**共享可见已落码（2026-12-27 B4）** |
+| GET | `/api/v1/app/orders/:id` | 订单详情（`CustomerOrder`：脱敏就诊人快照、排班日期/时段标签、陪护员信息与统计/脱敏电话、签到时间与距离、时间线、评价等）；本人订单或同被服务人 `ACTIVE` 成员且 `order.created_at >= joined_at` 的共享订单可见，其余与不存在统一 `40400`；共享订单只读（见下） | 已实现（2026-12-26）；**共享可见已落码（2026-12-27 B4）** |
+| POST | `/api/v1/app/orders/:id/confirm` | 家属确认完成：**必须带 `Idempotency-Key`**；仅下单人（非下单人 `403`+`48006`）；仅 `PENDING_CONFIRM → COMPLETED`（其他状态 `42001`，HTTP 422，`body` 含 `{ currentStatus, allowedStatus }`）；写 `checkout_at`（为空则 now）、`CUSTOMER` 状态日志（reason「家属确认完成」）、乐观锁 version；返回 `{ order: CustomerOrder }`；24h 自动确认由 Worker 后续执行 | 已实现（2026-12-26）；共享只读门禁待实现（2026-12-27） |
+| POST | `/api/v1/app/orders/:id/reviews` | 评价：仅下单人（非下单人 `403`+`48006`）；仅 `COMPLETED` 订单（否则 `42001`）；body `{ stars, tags?, text? }`，`stars` 1–5、标签去空 trim 后单个 ≤16 字、`text` ≤500 字（非法 `42200`）；每单仅一次（重复 `40900`「该订单已评价」）；写 `orders.review_stars/review_text/review_tags` 并 bump version；返回 `{ order: CustomerOrder }`；敏感词审核后续接入 | 已实现（2026-12-26）；共享只读门禁待实现（2026-12-27） |
+| POST | `/api/v1/app/orders/:id/cancel` | 取消并试算退款（`reason`；`Idempotency-Key`）；仅下单人（非下单人 `403`+`48006`） | 已实现（2026-12-27 治理批；下单人可取消 DRAFT/PENDING_PAY→CANCELLED、PAID…ACCEPTED→REFUNDING，同事务作废授权书并取消邀约） |
+| POST | `/api/v1/app/orders/:id/reschedule` | 改期（`Idempotency-Key` 必需）：`{ scheduledStartAt, scheduledEndAt, reason? }`；仅下单人（非下单人 `403`+`48006`）；仅 `PAID/DISPATCHING/ASSIGNED/ACCEPTED` 且未签到；新开始时间须晚于当前时间、结束晚于开始；同事务更新排期、取消活动邀约、原授权书作废并按新窗口重签（expiresAt = 新结束 + 24h）、写同状态时间线；金额不变 | 已实现（2026-12-27 治理批） ；**可同时改医院**（可选 `hospitalId`）：未进入服务前（同上状态）下单人可改医院，同步 `hospital_id/hospital_county_id/hospital_name`（`orders.county_id` 不变），并取消活动邀约；`hospitalId` 未知/停用 `42200` |
+| POST | `/api/v1/app/orders/:id/payments` | 委托人端 APP 支付参数（见 §2.5）；本行的「仅下单人（非下单人 `403`+`48006`）」是 §3.9 共享订单新口径、**未实现** | **已实现（2026-12-26 支付切片，随 `96337ad` 入库）**：`internal/modules/payment/interfaces/handler.go:229` 的 `POST /orders/:id/payments` 经 `internal/bootstrap/app.go:317` 挂在 `app` 受保护组，同 §2.5 的同端点行与 §2.7.7 节首注。〔原句「（拟）……未实现」自 `96337ad` 起失真，2026-12-27 按 HEAD=`011af57` 现读更正；同一矛盾另见《后端对接问题与改进清单》ISS-18〕 |
 
 - `Idempotency-Key` 语义（创建/确认共用）：同用户 + 同路由 + 同 key 24 小时内重放首次成功响应的 JSON（**值**与首次全等）；`idempotency_keys.response_body` 是 JSONB，重放体不保证与首次响应逐字节一致（2026-12-26 兄弟库实测：同键同体重放值全等、键序不同），客户端须按 JSON 值比对、不得按字节缓存比对；请求体哈希不同 `40900`；首次请求仍在处理时重试 `40900`；业务失败释放预留记录允许重试；过期记录清理后重建。幂等记录落 `idempotency_keys` 表（见《数据库设计.md》）。
 - `CustomerOrder` 字段映射（对齐 `packages/android/data/.../Models.kt`）：`patientName` 为脱敏快照姓名（如 `李**`）、`patientGender` 中文化（女/男）、`patientAge` = CST 当前年 − 出生年、`patientRelation` 缺省「家属」；`scheduledDateLabel` 为 CST `MM-DD`，`scheduledSlotLabel` 为 `上午|下午 HH:mm–HH:mm`；`category` 缺省 `ESCORT`，`campus` 缺省「门诊楼」，`contractVersion` 缺省 `v2026-12`；有有效邀约/指派（`OFFERED`/`ACCEPTED`）时输出 `caregiverId/caregiverName/caregiverTitle`（`CARE`→护理员，否则陪诊员）、`caregiverStats`（`服务 N 单 · 评分 X.X`，评分为 `rating/10`）、`caregiverPhoneMasked`（解密后脱敏）；`checkinAt/checkinDistanceM` 仅实际签到后输出；`reviewStars/reviewText` 有值才输出；`timeline` 由 `order_status_logs` 映射（CST `HH:mm`、中文状态标题、`desc=reason`，最后一条未终态时 `current=true`）；`caregiverTags/timeline/photos/reviewTags` 保持数组（缺省空数组）；交接单/照片/任务明细暂不输出。
-- 委托人端其余能力缺口（家人档案、同意/合同、通知、异议、发票、售后、取消、支付等）见《接口覆盖与补全计划.md》§2.3；`/app/*` 下未登记端点一律以该台账为准补齐文档后再落码。
+- 共享订单可见性（2026-12-27 新口径，**B4 已落码**）：可见条件见《数据库设计》§3.9.7；`CustomerOrder` 增 `isOwnOrder`、`readOnly`、`orderedBy`（`{ nameMasked, relationLabel }`：下单人脱敏姓名 + 当前查看者与下单人关系称谓，本人单为「我」）、`patientMaskedName`。非下单人（`readOnly=true`）只读可见进度/时间线（金额与签约类条目按 `isOwnOrder` 过滤）/服务记录与照片/陪护员脱敏信息/医院与排班/被服务人脱敏信息；不可见支付金额与流水、发票、合同/同意书/授权书原件、评价；`confirm/reviews/cancel/reschedule/payments` 返回 `403`+`48006`。成员移除/退出后立即不可见他人订单（自己下的单仍可见）；仅可见 `order.created_at >= joined_at` 的订单。
+- 按单代办授权（2026-12-27 新口径，**B4 已落码**）：每单一份、由下单人本人签署，不再有档案级长期授权；`authorizationVersion` 须等于 `config.compliance.authorizationVersion`（`Config.ComplianceConfig.AuthorizationVersion` 默认 `auth-2026-12`）；缺授权或版本不符 `422`+`48005`；同事务写 `authorizations` 行，取消/全额退款/改期同事务作废旧授权。
+- 委托人端被服务人档案相关端点（`/app/patients*`）见 §2.3.1；新错误码 `48001–48006` 见《工程规范与约定》§3.3。
+- 委托人端其余能力缺口（被服务人档案共享与按单授权、同意/合同、通知、异议、发票、售后、取消、支付等）见《接口覆盖与补全计划.md》§2.3；`/app/*` 下未登记端点一律以该台账为准补齐文档后再落码。
 
 **创建订单请求**
 
@@ -225,6 +265,7 @@
   "scheduledEndAt": 1766647200000,
   "consentVersion": "consent-2026-12",
   "contractVersion": "contract-2026-12",
+  "authorizationVersion": "auth-2026-12",
   "remark": "老人耳背，请说方言"
 }
 ```
@@ -276,24 +317,24 @@
 - 人工指派 `POST /api/v1/admin/orders/:id/assign`：`{ caregiverId, reason? }`。仅 `PAID` / `DISPATCHING` 状态可指派（其他状态 `422` + `42001`，`body` 带 `{ currentStatus, allowedStatus }`）；`PAID` 单在同一事务内先记 `PAID → DISPATCHING`（「支付完成进入派单」）再记 `DISPATCHING → ASSIGNED`；指派前执行上岗资格校验（失败 `422` + `43001`，`body` 带 `{ caregiverId, reasons: [...] }`）；写入 `order_assignments`（`OFFERED`，邀约 90 秒过期，`expiresAt = now + 90000`）、`order_status_logs`（`operator_type=STAFF`、`operator_name` 为操作员工姓名）与 `audit_logs`（`ORDER_ASSIGN`）。成功返回最新订单详情。
 - 改派 `POST /api/v1/admin/orders/:id/reassign`：`{ caregiverId?, reason }`，`reason` 必填。仅 `ASSIGNED` / `ACCEPTED` 可改派；先把订单退回 `DISPATCHING` 并取消活跃邀约（`CANCELLED`）；若提供 `caregiverId`（不可与当前指派相同）则重新执行资格校验，并在同一事务内再次 `DISPATCHING → ASSIGNED` 创建新 `OFFERED` 邀约。写 `audit_logs`（`ORDER_REASSIGN`）。成功返回最新订单详情。
 - 强制完成 `POST /api/v1/admin/orders/:id/force-complete`：仅 `county_manager` / `platform_admin`（Casbin）；仅 `IN_SERVICE` / `PENDING_CONFIRM` 可强制完成（其他状态 `42001`）；body `{ reason, confirm: true }`，`confirm` 必须为 `true`（否则 `422` + `42200`）；`COMPLETED`、`actual_checkout_at` 为空时写当前毫秒，写 `order_status_logs`（`STAFF`）与 `audit_logs`（`ORDER_FORCE_COMPLETE`）。成功返回最新订单详情。
-- 事故建单 `POST /api/v1/admin/orders/:id/incidents`（本迭代最小实现）：body `{ type, level, description }`（Android 传中文标签，如 `type="身体不适"`、`level="较大 · 值班负责人牵头"`）；`type` 必填、trim 后最多 32 字，`level` 必填、trim 后最多 16 字，`description` trim 后至少 5 字、最多 1000 字（不合法 `422` + `42200`，`body.fields` 指出字段）；须对该订单有县区 DataScope（不存在 `404` + `40400`，越权 `403` + `40300`）。写 `incidents`（`reporter_id=当前员工`、`severity=level`、`status=OPEN`）与审计（action `ORDER_INCIDENT`、resource `order`）；返回 `{ id, orderId, orderNo, type, level, description, frozenCents, createdAt }`，其中 `frozenCents` 现取 `caregiver_earnings` 的未结算应得：`settlement/application/service.go:225-236` 的 `FreezeForIncident` 返回 `net_cents - deducted_cents`（负数归零），经 `internal/bootstrap/adapters.go:116-117` 注入（`app.go:161` 的 `orderIncidentSvc.SetFreezer`）。〔原句 `frozenCents = totalCents * 3 / 4` 是 P0 批次的暂估口径，自 `96337ad` 起只在 freezer 未注入时成立；装配后的服务端总走账本，且 `FreezeForIncident` 报错时只 `log.Printf` 并把 `frozenCents` 落 `0`（`incident_service.go:133-139`）、建单照常成功——该静默降级已登记《接口覆盖与补全计划》PRE-37〕本接口不改订单状态。工单列表/详情/处理/结案解冻四条已随 `96337ad` 入库，见 §2.7.4。
-- 上岗资格硬校验（本迭代已实现）：陪护员存在、未删除、`status=ACTIVE`、与订单同县区，且 `caregiver_credentials` 中 `verified=true` 且未过期的 `HEALTH_CERT`、`TRAINING_PASS`、`INSURANCE`（SKU `requires_care_aide=true` 时追加 `CARE_AIDE_LEVEL`）；暂停/拉黑按非 `ACTIVE` 处理。`24h 班后休息 ≥ 8h` 校验仍依赖排班/班次表：`caregiver_availability` 在 HEAD 无建表（2026-12-27 现读 `git grep -c caregiver_availability HEAD -- migrations internal` 无命中），见《接口覆盖与补全计划》PRE-3。医院准入协议校验的前提已变——`hospitals`（`000008_hospital_service_locations`）与 `hospital_access_agreements`（`000013_partner_access.up.sql:38`）**两张表都已建出**，〔原句「依赖排班/医院表，尚未建表」自 `96337ad` 起对后半句失真〕，但后者在 `internal/` 全仓无读写命中、无数据源（同面债登记 PRE-34）。两项校验因此均未实现；落地后在 `caregiver` 模块补齐（未通过同样返回 `43001`）。
+- 事故建单 `POST /api/v1/admin/orders/:id/incidents`（本迭代最小实现）：body `{ type, level, description }`（Android 传中文标签，如 `type="身体不适"`、`level="较大 · 值班负责人牵头"`）；`type` 必填、trim 后最多 32 字，`level` 必填、trim 后最多 16 字，`description` trim 后至少 5 字、最多 1000 字（不合法 `422` + `42200`，`body.fields` 指出字段）；须对该订单有县区 DataScope（不存在 `404` + `40400`，越权 `403` + `40300`）。写 `incidents`（`reporter_id=当前员工`、`severity=level`、`status=OPEN`）与审计（action `ORDER_INCIDENT`、resource `order`）；返回 `{ id, orderId, orderNo, type, level, description, frozenCents, createdAt }`，其中 `frozenCents` 现取 `caregiver_earnings` 的未结算应得：`settlement/application/service.go:234-244` 的 `FreezeForIncident` 返回 `net_cents - deducted_cents`（负数归零）〔本行原写 `:225-236`，2026-12-27 按 HEAD=`de5095d` 重取〕，经 `internal/bootstrap/adapters.go:116-117` 注入（`app.go:161` 的 `orderIncidentSvc.SetFreezer`）。〔原句 `frozenCents = totalCents * 3 / 4` 是 P0 批次的暂估口径，自 `96337ad` 起只在 freezer 未注入时成立；上一版续句（摘述，全文见本行改前工作树态）称「`FreezeForIncident` 报错时只 `log.Printf` 并把 `frozenCents` 落 `0`（`incident_service.go:133-139`）、建单照常成功……修复代码批在飞、尚未入库，故本句现态描述仍成立」〕**现态（`de5095d`，2026-12-27 用户裁决＝「建单即失败」）**：`IncidentService.report`（`incident_service.go:136-189`）先冻结后建单，冻结报错即整单失败并返回 `500`+`50000`「结算账本冻结失败，事故工单未提交，请稍后重试」（`incident_service.go:159`）——**复用既有 `50000`，未新增错误码**，故《工程规范与约定》§3.3 无需新行；不再可能出现「工单已建、`frozen_cents` 落 0」的孤儿工单。工单落库失败经 `compensateFreeze()`（`incident_service.go:205-224`）反向解冻：走 `ReleaseForIncident(orderID, "UNFREEZE", 0, incidentID)`，因 `insertLedgerTx` 对 `Amount <= 0` 的分录逐条跳过（`settlement/infrastructure/repo.go:202`）⇒ **不写 `ledger_entries`**；但同单仍有其他未结案工单（谓词 `HasOtherOpenIncident`＝`deleted_at = 0 AND status <> 'CLOSED' AND id <> ?`，`order/infrastructure/repo.go:115-124`，后台与接单端共用一处定义）或该判定自身报错时**保留冻结**（宁可留可见的 `FROZEN` 待人工解冻，不静默放钱）。**账本无行仍是合法态**：`FreezeEarning` 命中 0 行返回 `(nil, nil)`（`settlement/infrastructure/repo.go:142-144`）⇒ 金额 0、照常建单，故服务中报障与 SOS 报障不受本改动影响。`incidentFrozenCents`（`incident_service.go:98-103`，算式仍是 `totalCents * 3 / 4`）只在 freezer 未注入时落到工单上。本接口不改订单状态。工单列表/详情/处理/结案解冻四条已随 `96337ad` 入库，见 §2.7.4。**应得已 `SETTLED` 的订单报障同样合法建单**：`FreezeEarning` 的谓词 `status IN ('ACCRUED','FROZEN')`（`settlement/infrastructure/repo.go:138`）对已结算行命中 0 行并返回 `(nil, nil)`（`:142-144`）⇒ 仍以 `frozen_cents=0` 建单留痕。2026-12-27 用户裁决定档（PRE-49）＝该路径**建单放行、扣减改指退款／线下追偿**，结案侧的拒单形状与文案更正见 §2.7.4 已结算边界条（复用既有 `422`+`42200`，**不新增数字错误码**；口径定稿、代码未落）。
+- 上岗资格硬校验（本迭代已实现）：陪护员存在、未删除、`status=ACTIVE`，**（2026-12-27 起跨区接单：不再要求与订单同县区，`COUNTY_MISMATCH` 不再是拒绝理由；§3.9.8）**且 `caregiver_credentials` 中 `verified=true` 且未过期的 `HEALTH_CERT`、`TRAINING_PASS`、`INSURANCE`（SKU `requires_care_aide=true` 时追加 `CARE_AIDE_LEVEL`）；暂停/拉黑按非 `ACTIVE` 处理。`24h 班后休息 ≥ 8h` 校验仍依赖排班/班次表：`caregiver_availability` 在 HEAD 无建表（2026-12-27 现读 `git grep -c caregiver_availability HEAD -- migrations internal` 无命中），见《接口覆盖与补全计划》PRE-3。医院准入协议校验的前提已变——`hospitals`（`000008_hospital_service_locations`）与 `hospital_access_agreements`（`000013_partner_access.up.sql:38`）**两张表都已建出**，〔原句「依赖排班/医院表，尚未建表」自 `96337ad` 起对后半句失真〕，但后者在 `internal/` 全仓无读写命中、无数据源（同面债登记 PRE-34）。两项校验因此均未实现；落地后在 `caregiver` 模块补齐（未通过同样返回 `43001`）。
 
 ### 2.5 支付与退款（小程序 / 后台 / 回调）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/v1/mini/orders/:id/payments` | 发起支付（`Idempotency-Key`）→ 返回微信小程序支付参数；陪诊全额、陪护首日/定金 |
-| GET | `/api/v1/mini/orders/:id/payments` | 支付状态 |
+| POST | `/api/v1/mini/orders/:id/payments` | 已实现（2026-12-27 治理批：/app/orders/:id/payments 同实现别名） |
+| GET | `/api/v1/mini/orders/:id/payments` | 已实现（2026-12-27 治理批：/app/orders/:id/payments 同实现别名） |
 | POST | `/api/v1/mini/orders/:id/invoices` | 申请开票（P2） |
 | POST | `/api/v1/app/orders/:id/payments` | 委托人 Android 端发起 APP 支付：`Idempotency-Key` 必填，`{channel: WECHAT\|ALIPAY, tradeType: APP}` → 返回 `{paymentOrderId, outTradeNo, channel, tradeType, env, amountCents, paymentParams}`（`paymentParams.provider=sandbox-mock`，支付结果由渠道回调写入）；**已实现（2026-12-26 支付切片）**，Android `RemoteCustomerRepository.payOrder` 已接线（2026-12-26） |
-| GET | `/api/v1/app/orders/:id/payments` | 委托人端支付状态查询；**未实现**（2026-12-26 登记，客户端以 `GET /app/orders/:id` 回查订单状态） |
-| POST | `/api/v1/webhooks/wechat-pay` | 微信支付回调：验签 → 落库 → 幂等 → 返回成功；订单状态变更异步/事务内完成 |
-| POST | `/api/v1/webhooks/alipay`（2026-12-26 补登记） | 支付宝异步通知（`notify_url`）：form 参数 RSA2 验签 → 落库 → 幂等 → 返回 `success`/`failure`；支付与退款通知处理口径实施前定稿 |
+| GET | `/api/v1/app/orders/:id/payments` | 委托人端支付状态查询；**已实现（2026-12-27 治理批）**：返回订单最近一笔支付单（`paymentOrderId/outTradeNo/channel/tradeType/env/status/amountCents/transactionId/paidAt/createdAt`） |
+| POST | `/api/v1/webhooks/wechat-pay` | 微信支付回调：验签 → 落库 → 幂等 → 返回成功；订单状态变更异步/事务内完成 ；**2026-12-27 治理批**：验签后校验报文 `timestamp`（毫秒）与服务器时钟差 ≤ 5 分钟（`WebhookMaxSkewMs`），缺失或超窗 `45007`+`400`（时间戳在签名报文内不可伪造；`event_key` 幂等兜底重复投递） |
+| POST | `/api/v1/webhooks/alipay`（2026-12-26 补登记） | 支付宝异步通知（`notify_url`）：form 参数 RSA2 验签 → 落库 → 幂等 → 返回 `success`/`failure`；支付与退款通知处理口径实施前定稿 ；**2026-12-27 治理批**：验签后校验报文 `timestamp`（毫秒）与服务器时钟差 ≤ 5 分钟（`WebhookMaxSkewMs`），缺失或超窗 `45007`+`400`（时间戳在签名报文内不可伪造；`event_key` 幂等兜底重复投递） |
 | POST | `/api/v1/webhooks/refund` | 退款回调（如与支付回调分开） |
 | GET | `/api/v1/admin/payments/reconciliation?date=` | 日终对账结果（只读） |
-| GET | `/api/v1/admin/refunds?cursor=&limit=`（拟） | 退款单列表（后台退款记录/状态查询） |
-| GET | `/api/v1/admin/refunds/:id`（拟） | 退款单详情（关联订单、渠道退款单号、回调流水） |
+| GET | `/api/v1/admin/refunds?status=&orderId=&cursor=&limit=` | 退款单列表（后台退款记录/状态查询）：**已实现（随 `96337ad` 入库）**，`payment/interfaces/handler.go:29`（`handler.go:143-144` 实读 `status`/`orderId`/`cursor`/`limit`，`limit` 缺省 50），权限 `ops_read`、按会话县区范围过滤；完整口径见 §2.7.7。〔原句写作 `?cursor=&limit=` 且标「（拟）」：路径查询串已按代码补齐、状态自 `96337ad` 起失真，2026-12-27 现读更正〕 |
+| GET | `/api/v1/admin/refunds/:id` | 退款单详情（关联订单、渠道退款单号、回调流水）：**已实现（随 `96337ad` 入库）**，`payment/interfaces/handler.go:30`，权限 `ops_read`，跨县与不存在同为 `404`+`40400`；完整口径见 §2.7.7。〔原句标「（拟）」自 `96337ad` 起失真，2026-12-27 现读更正〕 |
 
 **运营端支付渠道可视化配置（2026-12-26 补登记；已实现：`internal/modules/payment` + 迁移 `000016_payment_core` + `apps/admin-web` `/payment-channels` 真实接口；设计稿 `design/console/index.html#payment`；详见《接口覆盖与补全计划.md》§4）**
 
@@ -322,11 +363,12 @@
 | POST | `/api/v1/caregiver/orders/:id/checkin` | 到达签到（`lat`, `lng`, `accuracyM`, `photoFileId?`）；服务端校验 500m 围栏 + 状态（**已实现**，2026-12-26 B 段，口径见下方「B 段已落码端点」） |
 | POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | 更新任务清单项（完成/备注/照片）（**已实现**，2026-12-26 B 段；服务备注并入本端点，照片待 C 段 `files`） |
 | POST | `/api/v1/caregiver/orders/:id/records` | 提交服务记录与交接单（**已实现**，2026-12-26 B 段；`Idempotency-Key` 必填，复用委托人端同一幂等实现） |
+| POST | `/api/v1/caregiver/orders/:id/records/note` | 整单服务备注独立写口（ISS-15）：`{ note }`（≤200 字）→ 任务详情 DTO；签到后可用，写 `service_records.note` | 已实现（2026-12-27 治理批） |
 | POST | `/api/v1/caregiver/orders/:id/incidents` | 异常上报/SOS（类型、描述、照片）（**已实现**，2026-12-26 B 段；复用后台 `ORDER_INCIDENT` 同一生产者，照片待 C 段） |
 | POST | `/api/v1/caregiver/orders/:id/locations` | 批量位置点（`points:[{lat,lng,atMs,accuracyM}]`）（**已实现**，2026-12-26 B 段；采集窗口与保留期由服务端硬校验） |
 | POST | `/api/v1/caregiver/files/presign` | 申请 RustFS 预签名上传（`purpose`, `contentType`, `sizeBytes`）→ `uploadUrl`, `fileId`, `objectKey`（**已实现**，2026-12-26 C 段；口径见下方「C 段已落码端点」） |
 | POST | `/api/v1/caregiver/files/complete` | 确认上传完成（`fileId`, `sizeBytes`）（**已实现**，2026-12-26 C 段） |
-| GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED）（**已实现 ACCRUED/FROZEN 两态**，2026-12-26 C 段；`SETTLED` 属结算切片，服务端不产出，见下方「C 段已落码端点」） |
+| GET | `/api/v1/caregiver/earnings?period=` | 收益与结算单（ACCRUED/FROZEN/SETTLED）（**已实现三态**：2026-12-26 C 段落码、2026-12-27 PRE-28 切源——接单端收益直读 `caregiver_earnings` 账本行，不再按当前费率试算，`SETTLED` 随打款确认自然出现；见下方「C 段已落码端点」）〔原句「已实现 ACCRUED/FROZEN 两态……`SETTLED` 属结算切片，服务端不产出」自 `011af57` 起失真〕 |
 | GET | `/api/v1/caregiver/credentials` | 我的资质与到期提醒（**已实现**，2026-12-26 C 段） |
 | POST | `/api/v1/caregiver/credentials` | 上传/更新资质（进入人工审核）（**已实现**，2026-12-26 C 段；照片走 presign→complete 得到的 `fileId`） |
 
@@ -402,7 +444,7 @@
 | POST | `/api/v1/caregiver/orders/:id/checkin` | `{lat, lng, accuracyM?, distanceM?, photoFileId?}`（`distanceM` 只登记不判定） | 签到后的 `CaregiverTask`（含服务端写入的 `tasks[]` 快照） | `42200`(422) 无坐标/坐标非法（`0/0` 视为无坐标）；`40400`(404) 订单不属于你；`42001`(422) 状态不允许签到或已签到；`43010`(422) 超出 500m 围栏 |
 | POST | `/api/v1/caregiver/orders/:id/tasks/:taskId` | `{done, note?, photoFileId?}` | 刷新后的 `CaregiverTask` | `42200`(422) `taskId` 不存在／备注超 500 字／带照片；`40400`(404)；`42001`(422) 未签到或已离开 `IN_SERVICE` |
 | POST | `/api/v1/caregiver/orders/:id/records` | `{note, notifyWay?}` + 必填 `Idempotency-Key` | 交接后的 `CaregiverTask`（`handoverSubmitted=true`） | `42200`(422) 缺幂等键／备注少于 5 字／汇报方式超 32 字；`40400`(404)；`40900`(409) 同键不同内容或请求处理中；`42001`(422) 未签到／订单不在 `IN_SERVICE`／交接单已提交 |
-| POST | `/api/v1/caregiver/orders/:id/incidents` | `{type, level, description, sos?}` | `IncidentTicket`（`{id, orderId, orderNo, type, level, description, frozenCents, createdAt}`） | `42200`(422) 类型/级别必填、描述 5–1000 字（同后台 `incidents` 校验）；`40400`(404) 订单不属于你 |
+| POST | `/api/v1/caregiver/orders/:id/incidents` | `{type, level, description, sos?}` | `IncidentTicket`（`{id, orderId, orderNo, type, level, description, frozenCents, createdAt}`） | `42200`(422) 类型/级别必填、描述 5–1000 字（同后台 `incidents` 校验）；`40400`(404) 订单不属于你；`500`+`50000`「结算账本冻结失败，事故工单未提交，请稍后重试」＝冻结失败即整单被拒（`de5095d`，同后台口径，详见 §2.4 事故建单条） |
 | POST | `/api/v1/caregiver/orders/:id/locations` | `{points:[{lat, lng, atMs, accuracyM?}]}`（1–200 点） | `{message:"已记录 N 个定位点"}` | `42200`(422) 空批次／超 200 点／坐标非法／点位不在采集窗口；`40400`(404)；`42001`(422) 尚未签到（无窗口） |
 
 **签到围栏（服务端计算，不信客户端上报值）**
@@ -429,7 +471,7 @@
 
 **异常上报与定位采集**
 
-- `incidents` 不新建实现：接单端只补归属校验，其余走后台 `POST /admin/orders/:id/incidents` 同一生产者（`IncidentService.report`），因此同一校验、同一 `incidents` 行、同一 `ORDER_INCIDENT` 审计、同一 `frozenCents` 取数口径（现走 `caregiver_earnings` 未结算应得，〔原写 `totalCents*3/4` 暂估，2026-12-27 按现盘更正〕，详见本文 §2.4 事故建单条）；`actor_type=CAREGIVER`、`channel=caregiver` 是唯一差异。`sos` 写 `incidents.sos` 列并进审计 detail（000007 新增列）。按 PRE-7 只落「记录 + 冻结标记」，不触碰结算表（结算未建）。上报不改变订单状态。
+- `incidents` 不新建实现：接单端只补归属校验，其余走后台 `POST /admin/orders/:id/incidents` 同一生产者（`IncidentService.report`），因此同一校验、同一 `incidents` 行、同一 `ORDER_INCIDENT` 审计、同一 `frozenCents` 取数口径（现走 `caregiver_earnings` 未结算应得，〔原写 `totalCents*3/4` 暂估，2026-12-27 按现盘更正〕，详见本文 §2.4 事故建单条）；`actor_type=CAREGIVER`、`channel=caregiver` 是唯一差异。`sos` 写 `incidents.sos` 列并进审计 detail（000007 新增列）。〔原句「按 PRE-7 只落『记录 + 冻结标记』，不触碰结算表（结算未建）」自 `de5095d` 起失真——被描述的那段代码注释也在该批改写，PRE-36 因此闭合〕现态＝先冻结该订单的 `caregiver_earnings` 应得再写工单：冻结失败整单被拒（`500`+`50000`），工单落库失败反向解冻且不写分录（见 §2.4 事故建单条）。上报不改变订单状态；账本尚无行（服务中报障）时金额为 0 且照常建单。
 - 定位窗口由服务端从履约记录推导：下界＝签到时刻（含 2 分钟设备时钟容差）与「现在 − 90 天」取较大者，上界＝交接单提交时刻，未提交则为「现在 + 2 分钟」。窗口外的点位整批拒绝（`42200`，字段名形如 `points[1].recordedAt`）且**不入库**；`recorded_at` 存客户端采样时刻，`received_at` 由服务端盖。
 - 90 天保留期与《数据库设计》§5 一致：入口即拒早于 `now-90d` 的采样点，避免清理任务再解释边界。单批上限 200 点（`domain.MaxLocationBatch`）。
 
@@ -437,7 +479,7 @@
 
 - `tasks[]`、`note`、`handoverNote`、`notifyWay`、`handoverSubmitted`、`checkinAt`、`checkinDistanceM`、`distanceM` 自签到起由 `service_records` 真实供给；未签到时保持 A 段空值口径（`tasks=[]`、`handoverSubmitted=false`）。
 - `tasks[].doneAtLabel` 是服务端东八区 `HH:mm` 文案（客户端无格式化器），与 `timeline` 同源。
-- `platformFeeCents` 不再是常量 `0`（2026-12-26「单一真相」裁决推翻原裁决①中的「维持 0」处置）：费率唯一真相是 `platform_fee_settings` 的生效行，接单端与后台计提经同一端口读同一行、共用 `internal/shared/kernel/fee` 的同一函数；同时新增 `netCents = amountCents − platformFeeCents`，客户端不再自行做分成。
+- `platformFeeCents` 不是常量 `0`（2026-12-26「单一真相」裁决推翻原裁决①中的「维持 0」处置），但**取数路径自 2026-12-27 PRE-28 起变了**：费率唯一真相仍是 `platform_fee_settings` 的生效行，可读它的只有 `settlement` 计提侧——`internal/shared/kernel/fee` 在 `internal/modules/order` 非测试代码的引用实测 0 处，接单端收益行的 `platformFeeCents`/`netCents` 直取账本行的计提时点快照列。同时给出 `netCents`，客户端不再自行做分成。〔原句「接单端与后台计提经同一端口读同一行、共用 `internal/shared/kernel/fee` 的同一函数」自 `011af57` 起失真，同批改写见 §2.7.5 的「同源」条目〕
 - 待接单/任务列表（`/caregiver/orders/offers`、`/caregiver/tasks`）仍返回 `platformFeeCents: 0`，语义是「**尚未计提**」而非「平台免抽成」：抽成在订单完成计提时才产生，接单前的报价只给基数（待接单 `payNote`＝「以结算单为准」，任务列表 `settlementStatus` 为空）。
 
 **签到失败示例（超围栏）**
@@ -454,7 +496,7 @@
 
 #### C 段已落码端点（2026-12-26 实施：文件域 + 资质 + 收益，共 5 个）
 
-装配点统一在 `internal/bootstrap/app.go:243-245`（`caregiver` 组内，链上已有 `Auth(aud=caregiver)` → `Casbin(role:caregiver)`；`config/casbin/policy.csv` 的 `p, role:caregiver, *, /api/v1/caregiver/*, *` 已覆盖本批全部路径，**无策略改动**）。
+装配点（2026-12-27 按 HEAD=`011af57` 现读更正行锚）：handler 构造在 `internal/bootstrap/app.go` 的 `fileHandler :=`（:186）、`credentialHandler :=`（:190）与 PRE-28 新增的 `orderEarningSvc :=`（:237-:238）；注册在 `caregiver := v1.Group("/caregiver")` 块内，实测 :326（`fileHandler.RegisterCaregiver`）、:327（`credentialHandler.RegisterCaregiverSelf`）、:328（`orderEarningHandler.RegisterProtected`）。〔原句锚定 `app.go:243-245`，那是 `4294eb2` 时的注册行号，已随后续批次下移；行号只作定位辅助，权威判据是上述符号名〕该组链上已有 `Auth(aud=caregiver)` → `Casbin(role:caregiver)`；`config/casbin/policy.csv` 的 `p, role:caregiver, *, /api/v1/caregiver/*, *` 已覆盖本批全部路径，**无策略改动**。
 
 | 方法 路径 | 路由注册 | 服务层 | 成功响应 / 失败码 |
 |---|---|---|---|
@@ -462,7 +504,7 @@
 | `POST /api/v1/caregiver/files/complete` | `handler.go:23` | `FileService.Complete`（`file_service.go:257`） | 见下方 `FileDTO`；`40400`（无此行或行属他人，两形制同文案）、`40900`（对象尚未上传完 / 行已终态）、`42200`（大小或类型与桶内实测不符 → 终态 `REJECTED`）、`40900`（超预签名时限 → 终态 `EXPIRED`）、`50000`（存储故障，行保持 `PENDING` 可重试） |
 | `GET /api/v1/caregiver/credentials` | `internal/modules/caregiver/interfaces/handler.go:77` | `CredentialService.List`（`caregiver/application/credentials.go:128`） | `[{id, type, title, detail, statusLabel, status, valid, expiresOn?, submittedAt, fileId?}]`，`status` ∈ `PENDING_REVIEW`/`VERIFIED`/`EXPIRED`；空集为 `[]` |
 | `POST /api/v1/caregiver/credentials` | `handler.go:78` | `CredentialService.Submit`（`credentials.go:179`） | `{message}`（必含「待…审核」字样）；`42200`（自带 `verified`/`verifiedAt`/`verifiedBy` 任一字段、`type` 不在词表、缺 `fileId`、`note` 超 500 字、照片未按提交时的资质类型绑定）、`40100`（无陪护员档案）、`40400`（`fileId` 未通过服务端核验）、`40900`（唯一索引兜底） |
-| `GET /api/v1/caregiver/earnings?period=YYYY-MM` | `internal/modules/order/interfaces/caregiver_earnings_handler.go:22` | `CaregiverEarningService.List`（`order/application/caregiver_earnings.go:134`） | `[{id, orderNo, title, dateLabel, status, amountCents, orderPaidCents, platformFeeCents, netCents, settleableOn?, paidOnLabel?, note?, timeline[]}]`（`amountCents`＝计提基数：服务行按实收/应付折算并扣已退款；`platformFeeCents`＝基数 × 库内当前费率；`netCents`＝两者之差），`status` ∈ `ACCRUED`/`FROZEN`；`period` 形制不符 → `42200`；缺省为全量近 100 条（`earningsLimit`） |
+| `GET /api/v1/caregiver/earnings?period=YYYY-MM` | `internal/modules/order/interfaces/caregiver_earnings_handler.go:22` | `CaregiverEarningService.List`（`order/application/caregiver_earnings.go:181`） | `[{id, orderId, orderNo, title, dateLabel, status, amountCents, orderPaidCents, platformFeeCents, netCents, deductedCents, payableCents, availableAt, settleableOn?, paidOnLabel?, note?, timeline[]}]`；`id`＝**账本行 ULID**（订单标识改由 `orderId`/`orderNo` 给出），`dateLabel`＝账本 `completed_at` 的日期文案；`amountCents`/`platformFeeCents`/`netCents` **直取 `caregiver_earnings` 的计提时点快照**（费率调整不回溯），`payableCents = net_cents - deducted_cents` 由服务端给出；`status` ∈ `ACCRUED`/`FROZEN`/`SETTLED`；`period` 形制不符 → `42200`，账本端口未注入 → `50000`（不回退自算）；缺省为全量近 100 条（`earningsLimit`，`caregiver_earnings.go:137`）。〔原形状无 `orderId`/`deductedCents`/`payableCents`/`availableAt`，且写「`platformFeeCents`＝基数 × 库内当前费率；`netCents`＝两者之差」「`status` ∈ `ACCRUED`/`FROZEN`」，自 `011af57` 起失真〕 |
 
 **文件域口径（PRE-5 闭合）**
 
@@ -484,12 +526,12 @@
 
 **收益（`earnings`）**
 
-- 行集＝「该陪护员已提交服务记录（`submitted_at>0`）且订单处于 `COMPLETED`/`AFTER_SALES`」，即履约完成后的计提；金额字段取 `order_items` 服务行合计（`sku_code NOT IN ('TRANSPORT','MEAL')`）与 `orders.total_cents/paid_cents/refunded_cents`，**不新建结算表依赖**（裁决①仍成立：接单端不读 `caregiver_earnings`）。
-- `platformFeeCents` 按库内当前费率现算（2026-12-26 裁决；此前为恒 `0`，其时 `grep` `migrations/*.sql` 与 `config/config.yaml` 的费率列确为 0 命中）。现源已存在：`migrations/000017_platform_fee_config.up.sql` 命中 `platform_fee_bps` 3 行（列定义 / `CHECK` / `COMMENT`），`config/config.yaml` 命中 `platformFeeBps` 3 行（2 行注释 + `platformFeeBps: 2000`）。费率改后历史行的试算值随之变动，这是「按当前费率试算」的固有语义，账本快照不受影响（差异见《接口覆盖与补全计划》PRE-28）。
-- `note` 文案改口为「计提基数按订单服务行（代收代付除外）折算；平台服务费按当前抽成 X% 试算，实际以结算批次为准」，费率为 0 时明说「免抽成」；仍不宣称到手金额已结算，`SETTLED` 与打款回单不由本端点产出。
-- 状态只有 `ACCRUED`（计提）与 `FROZEN`（该订单存在 `OPEN` 异常/投诉建单时冻结计提）；**没有 `SETTLED`**——结算切片未落码，出现该值即为虚构。`settleableOn`/`paidOnLabel` 因此恒空。
-- `timeline` 只输出服务端观测到的步骤（交接单提交 → 计提基数 …（`ACCRUED`）→ 异常建单 · 计提冻结（`FROZEN`）），退款存在时另给一行；无凭证、无打款节点。
-- `period` 为东八区自然月（`^\d{4}-(0[1-9]|1[0-2])$`），区间左闭右开，与 §3.6 的窗口约定一致。
+- 行集与来源（PRE-28 切源，2026-12-27 按 HEAD=`011af57` 现读更正）：本端点不再自行筛订单，而是读 `caregiver_earnings` 账本行——`order/application/caregiver_earnings.go:181` 的 `List` → `EarningLedger` 端口 → `bootstrap/adapters.go` 的 `caregiverEarningLedgerAdapter` → `settlementapp.Service.CaregiverEarnings` → `settlement/infrastructure/repo.go` 的 `earningColumns` + `earningFrom` 投影。行集因此等于「该陪护员已计提的账本行」：计提发生在订单首次进入 `COMPLETED` 时（《数据库设计》§3.8.5），未计提的订单在本列表读不出行。端口未注入时整表失败（`50000`「结算应得账本来源未接入」，`caregiver_earnings.go:191-194`），**刻意不回退到接单端自算**。〔原句作：行集＝「该陪护员已提交服务记录（`submitted_at>0`）且订单处于 `COMPLETED`/`AFTER_SALES`」，后半句「金额字段取 `order_items` 服务行合计（`sku_code NOT IN ('TRANSPORT','MEAL')`）与 `orders.total_cents/paid_cents/refunded_cents`，**不新建结算表依赖**（裁决①仍成立：接单端不读 `caregiver_earnings`）」自 `011af57` 起失真——裁决①已被 2026-12-26 的 PRE-28 裁决推翻〕
+- 响应字段改义（三处，2026-12-27 用户授权；这是 AGENTS.md §2.4「响应字段只增不改义」的显式例外登记）：① `id` 由订单 ULID 改为**账本行 ULID**（`caregiver_earnings.id`），订单标识改由 `orderId`/`orderNo` 给出——**客户端不得把 `id` 当订单号用**（详情跳转、幂等键、对账关联一律改用 `orderId`）；现盘 `uq_earnings_order`（`migrations/000014`）保证一个订单至多一条未软删账本行，故 `id` 在单次响应内仍逐行唯一，但它与订单已无相等关系，一旦将来放宽为按订单多行计提（如分期结算）`id` 就不再能定位订单。② `platformFeeCents`/`netCents` 由「按当前费率试算」改为**计提时点快照**（直取 `platform_fee_cents`/`net_cents`）：后台改费率不再让已计提的订单换数，历史行金额也不再随 `platform_fee_settings` 变化——这正是 PRE-28 要消除的分叉。③ `dateLabel` 的时间源由 `service_records.submitted_at`（交接单提交时刻）改为账本 `completed_at`（订单完成时刻），与后台应得列表的 `completedAt` 同日。
+- 本批新增的 additive 字段（不改既有字段）：`orderId`、`deductedCents`（事故扣减累计）、`payableCents`＝`net_cents - deducted_cents`、`availableAt`（可结算时刻，Unix 毫秒）。Android 侧 `GuardApiClient` 已开 `ignoreUnknownKeys = true`，旧客户端遇到新增键不会解析失败；但 Android 的收益 DTO 与汇总仍按「计提基数」口径，落差登记在《接口覆盖与补全计划》PRE-38。
+- 状态三态齐备：`ACCRUED`（已计提）/ `FROZEN`（冻结原因直出账本 `frozen_reason`）/ `SETTLED`（终态）。`settleableOn` 由账本 `available_at` 格式化为可结算日（`caregiver_earnings.go:220`，无条件给出），`paidOnLabel` 仅在 `status == SETTLED && paidAt > 0` 时给出（同文件 :223-:225；`paidAt` 取未软删的 `settlement_items.paid_at`，未入批的账本行为空串默认值 ⇒ 读作 0）。〔原句「状态只有 `ACCRUED` 与 `FROZEN`；**没有 `SETTLED`**——结算切片未落码，出现该值即为虚构。`settleableOn`/`paidOnLabel` 因此恒空」自 `011af57` 起失真〕
+- `note` 与 `timeline` 改由账本行叙述：`earningNote`（提交态 `dfd1e25` 起在 `caregiver_earnings.go:256`；行锚因 `940875c` 在其上方加 M-1/M-2 注释块而下移）按 `FROZEN` / `SETTLED` **三档**（`:263` 只有 `PaidAt > 0` 才说「结算批次已确认打款，打款日 …；打款按陪护员在批次内合并出账，本单无逐单实付额」，并追加「平台服务费按计提时点快照，不随后续费率调整回溯」；`:265` `DeductedCents >= NetCents` 说「事故结案已扣减 …，扣满应得 …，本单结清、无应付出账（未进入结算批次）」；`:267` 其余说「本单已标记结清（SETTLED），但结算账本里没有批次到账时刻，到账进度以后台结算批次为准」）/ 有扣减 / 有退款 / 默认「金额取自结算账本的计提快照（代收代付不计提）」分支出文案；`earningTimeline`（:295）覆盖 `ACCRUED ↔ FROZEN → SETTLED` 全链（计提 → 事故建单冻结与核实中 → 结案扣减 → 可结算日 T+N → 结算打款完成），其中 `holdDays` 由 `available_at - completed_at` 回读、不取配置缺省（函数定义在 `:282`）。〔原句保留（写于 `de5095d` 落码前）：「**注意叙述与账本的落差**：账本的 `SETTLED` 有两个生产者（打款确认 `settlement/infrastructure/repo.go:397`，以及事故扣减累计到 `net_cents` 时 `UnfreezeOrDeduct` 就地置位 `:179-183`），而这两处文案都把 `SETTLED` 讲成「已确认打款」并把「打款金额」取成读时的 `payable_cents`——足额扣减的行因此显示「已确认打款、到账 ¥0.00」，真实打款额是批次时点冻结的 `settlement_items.amount_cents`（每陪护员每批次一条，非逐单）。两条分别登记《接口覆盖与补全计划》PRE-44、PRE-45。」〕**账本不变式（2026-12-27 用户裁决＝文档定义两成因，PRE-51）**：`SETTLED` 的两个生产者＝打款确认（`settlement/infrastructure/repo.go:397-398`，同事务写 `settlement_items.paid_at`）与扣满应得时就地置位（`UnfreezeOrDeduct` `:179-181`，不建批次、不回写 `settlement_item_id`、无 `paid_at`）⇒ **`status='SETTLED'` 不蕴含「已打款」**，读端唯一判别子是 `settlement_items.paid_at`（投影经 `si.deleted_at = 0` 左连，`:104`）；接单端按该判别子分述三态、不承诺逐单到账额（`940875c` 起），权威口径见《数据库设计》§3.8.5。〔原句「无凭证、无打款节点」自 `011af57` 起失真；仍不输出支付凭证号与打款流水号〕〔原句保留：「本条按提交态 `de5095d` 写；2026-12-27 收尾复扫见该叙述面的修复已在工作树（`internal/modules/order/application/caregiver_earnings.go` 与其测试，未入库）⇒ 该批入库时本条与上面 `note`/`timeline` 的措辞须随 PRE-44 同批改写」——该批已随 `940875c`（提交时间 2026-12-27 08:30:39 +0800）入库，本棒现读 `git merge-base --is-ancestor 940875c HEAD` rc=0（HEAD＝`dfd1e25`）⇒ 本条上面两处措辞即按提交态改写后的现文，台账 PRE-44／PRE-45 行已同步翻成已入库〕
+- `period` 为东八区自然月，区间**左闭右开** `[fromMs, toMs)`：`periodWindow`（`caregiver_earnings.go:158`）给出月首/月尾毫秒并**原样**交给 `settlementapp.Service.CaregiverEarnings`（`settlement/application/service.go:506`），后者也不再换算——两端共用同一条仓储谓词 `e.completed_at >= ? AND e.completed_at < ?`（`settlement/infrastructure/repo.go:430` 与 `:439`）。〔本行本轮前的原句（逐字）：「`settlementapp.Service.CaregiverEarnings` 把上界映射成 `to-1` 后再调仓储（`repo.go` 的 `ListEarnings` 上界是闭区间 `completed_at <= ?`），因此接单端满足 AGENTS.md §6 的半开区间约定；**后台同名过滤仍是闭区间**，该不一致登记在《接口覆盖与补全计划》PRE-41。」，及其后附注「〔原句只写「区间左闭右开，与 §3.6 的窗口约定一致」，未述两侧上界形制差〕」——两句均自 `de5095d` 起失真：两侧各半、互相抵消的形制已统一为共享读单点半开（＝PRE-28 评审件 J-5 取方案 (a)），仓内同形制先例见 `internal/modules/analytics/infrastructure/repository.go:53` 与 `internal/modules/order/infrastructure/caregiver_earnings_repo.go:26`；区间约定的权威面是《工程规范与约定》§2.1 与 AGENTS.md §6〕
 
 **审计动作新增（C 段）**
 
@@ -504,7 +546,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/admin/caregivers?countyId=&cursor=&limit=` | 陪护员列表（本迭代实现）：按 `created_at DESC, id DESC` 游标分页，`limit` 默认 50、上限 100；响应 `{ items:[{ id, name, countyId, status, rating, completedOrders, credentials:[{ type, verified, expiresAt }] }], nextCursor, hasMore }`；非 `platform_admin` 仅返回本县区（`countyId=` 越权 `403` + `40300`）；`credentials` 含全部已登记证照及有效期，供派单前资格预判（最终以指派时服务端校验为准） |
+| GET | `/api/v1/admin/caregivers?countyId=&cursor=&limit=` | 陪护员列表（本迭代实现）：按 `created_at DESC, id DESC` 游标分页，`limit` 默认 50、上限 100；响应 `{ items:[{ id, name, countyId, status, rating, completedOrders, credentials:[{ type, verified, expiresAt }] }], nextCursor, hasMore }`；非 `platform_admin` 仅返回本县区（`countyId=` 越权 `403` + `40300`）；`credentials` 含全部已登记证照及有效期，供派单前资格预判（最终以指派时服务端校验为准） | 2026-12-27 治理批：支持 `status=`（ONBOARDING/ACTIVE/SUSPENDED/BLACKLISTED）与 `keyword=`（姓名包含）筛选。 |
 | GET | `/api/v1/admin/caregivers/:id` | 档案、资质、培训、排班、评分（**2026-12-26 后台批已落码**：档案＋资质＋关联账号；培训/排班/处罚仍为预留，见 §2.7.1） |
 | POST | `/api/v1/admin/caregivers` | 新建陪护员（入驻） |
 | POST | `/api/v1/admin/caregivers/:id/verify` | 审核资质（通过/驳回 + 原因；审计） |
@@ -526,6 +568,7 @@
 | GET | `/api/v1/admin/staff-users?cursor=&limit=` | 后台账号列表：`{ items:[{ id, username, email, name, roleCode, roleName, countyId, mfaEnabled, mfaBoundAt, lastLoginAt, status, isBuiltin }], nextCursor, hasMore }` |
 | POST | `/api/v1/admin/staff-users` | 新建员工账号：`{ username, email, name, phone, roleCode, countyId?, initialPassword }`；`email` 必填，trim 转小写、最长 128、按邮箱格式校验（不合法 `42200`）；校验角色白名单（`platform_admin`/`county_manager`/`dispatcher`/`finance`/`customer_service`；`ops_read` 不作为独立身份）、密码强度（`20010`）、用户名/邮箱/手机号唯一（`40900`）；写审计（`actor_type=STAFF`） |
 | PATCH | `/api/v1/admin/staff-users/:id/role` | 调整管理身份角色：`{ roleCode, reason }`；`isBuiltin=true` 的首个超管禁止改角色/停用（`403` + `40300`）；写审计 |
+| PATCH | `/api/v1/admin/staff-users/:id/status` | 停用/恢复/禁用员工账号（PRE-10）：`{ status: ACTIVE\|SUSPENDED\|DISABLED, reason }`；仅 `platform_admin`；`is_builtin=true` 内置超管不可停用（`403`+`40300`）；不能停用当前登录账号（`403`+`40300`）；离开 `ACTIVE` 即吊销该账号全部 refresh token；同状态为幂等空操作；写审计 `STAFF_STATUS_CHANGE`；会话每请求实时回查 `staff_users.status`，停用即刻生效 | 已实现（2026-12-27 治理批） |
 
 - 账号列表默认按 `created_at DESC, id DESC` 游标分页；`ops_read` 仅作为权限底座，不出现在可选身份列表。
 - 系统身份（`system_actors`）不提供 HTTP 管理端点，也不出现在账号列表中；只在 `cmd/bootstrap` 初始化 / 迁移中维护。
@@ -540,7 +583,7 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/v1/admin/caregivers?countyId=&cursor=&limit=` | `ops_read`（`policy.csv:5`） | **路由已实现**（P0 首批 `7d93a39` 起在库，`caregiver/interfaces/handler.go:21`），但本行此前声明的新增筛选与派生字段**未落码**：服务端只有 `EligibilityService.List(ctx, countyID, cursor, limit)`（`application/eligibility.go:117`），仓储按「县区 + `created_at DESC, id DESC` 游标」查询（`infrastructure/eligibility_repo.go:55-80`），`status`/`keyword` 传入即被忽略；`items[]` 实际字段为 `{ id, name, countyId, status, rating, completedOrders, credentials[] }`（`application/eligibility.go:32-40`），无 `accountStatus`/`credentialSummary`——缺口登记 PRE-24 |
+| GET | `/api/v1/admin/caregivers?countyId=&cursor=&limit=` | `ops_read`（`policy.csv:5`） | **路由已实现**（P0 首批 `7d93a39` 起在库，`caregiver/interfaces/handler.go:21`），但本行此前声明的新增筛选与派生字段**未落码**：服务端只有 `EligibilityService.List(ctx, countyID, cursor, limit)`（`application/eligibility.go:117`），仓储按「县区 + `created_at DESC, id DESC` 游标」查询（`infrastructure/eligibility_repo.go:55-80`），`status`/`keyword` 传入即被忽略；`items[]` 实际字段为 `{ id, name, countyId, status, rating, completedOrders, credentials[] }`（`application/eligibility.go:32-40`），无 `accountStatus`/`credentialSummary`——缺口登记 PRE-24 ；**2026-12-27 治理批**：`status`/`keyword` 筛选已落码（`ListCaregiversFiltered`），`accountStatus`/`credentialSummary` 派生字段仍未落码 |
 | GET | `/api/v1/admin/caregivers/:id` | `ops_read` | **已实现（2026-12-26 后台批）** 详情：`{ id, name, phoneMasked, countyId, status, rating, completedOrders, skills[], trainings[], credentials[{ id, type, numberMasked?, issuer?, level?, fileId?, note, verified, verifiedAt, verifiedBy, expiresAt, status }], penalties[], account:{ status, lastLoginAt }, createdAt }`；非本县区 `403`+`40300`；`skills[]`/`trainings[]`/`penalties[]` 本棒返回 `[]`（表已由并行批次的 `migrations/000011_caregiver_admin.up.sql:4,17,28` 建好，后台写入/读取归该切片、本棒未接入，登记为遗留 PRE-24 附带项）；`account.{status,lastLoginAt}` 取 `caregiver_accounts`（`LEFT JOIN`，无账号行时为空串/0 而非报错）；`phoneMasked` 由服务端解密后脱敏，密文与明文都不出接口 |
 | POST | `/api/v1/admin/caregivers` | `county_manager` | **已实现（`96337ad`，`caregiver_admin_handler.go:25`）** 新建入驻：`{ name, phone, countyId, note? }`（**偏差**：定稿里的 `skills?` 不在服务端入参结构体 `CaregiverCreateInput`（`application/caregiver_admin.go:39-44`），传入被忽略，登记为待落码项）；写 `caregivers`（`status=ONBOARDING`）+ `caregiver_accounts`（`status=PENDING_ACTIVATION`，手机号加密/哈希，不设密码）；**该行的 `phone_hash` 形制与登录侧不一致、且仓内无激活端点，新建账号登不进接单端——见《接口覆盖与补全计划》PRE-27**；手机号已存在 `40900`；审计 `CAREGIVER_CREATE` |
 | POST | `/api/v1/admin/caregivers/:id/credentials` | `county_manager` | **已实现（2026-12-26 后台批）** 后台登记/补录证照：`{ type, number?, issuer?, level?, fileId?, note?, expiresAt? }`；写 `caregiver_credentials`（`verified=false`、`verified_at=0`）；`type ∈ HEALTH_CERT/TRAINING_PASS/CARE_AIDE_LEVEL/INSURANCE`；审计 `CAREGIVER_CREDENTIAL_REGISTER`（`resource_id`＝证照行 id，护理员落 `detail.caregiverId`）；**入参无 `verified`/`verifiedBy` 字段**——判定只属于人审端点，服务端不存在「录入即生效」的后门；`number` 经 `iam` 加密落 `number_enc`，读回只给 `numberMasked`（后 4 位）；同一 `fileId` 重复登记命中 `uq_credentials_caregiver_file` → `409`+`40900`；`fileId` 归属校验（是否本人上传）未落，登记 PRE-26 |
@@ -550,7 +593,7 @@
 | GET | `/api/v1/admin/compliance/expiring?days=30&source=` | `ops_read` | **已实现（`96337ad`，`caregiver_admin_handler.go:28`）** 证照/保险到期清单：`days` 默认 30、服务端夹紧到 ≤180（`infrastructure/caregiver_admin_repo.go:204-210`）；`source` 可选 `CAREGIVER_CREDENTIAL`/`PARTNER_LICENSE`/`PARTNER_VEHICLE`，留空＝三类全取；`items[]`：`{ source, ownerType, ownerId, ownerName, countyId, type, expiresAt, daysLeft, expired }`（`expired = expiresAt <= now`，`daysLeft` 可为负）；**偏差（未落码）**：响应未按 `expiresAt ASC` 排序（仓储无 `ORDER BY`、服务层无排序），且 `source` 传未知值返回空集而非 `422` |
 
 - 状态机：`ONBOARDING → ACTIVE → SUSPENDED ↔ ACTIVE`；`ONBOARDING/ACTIVE/SUSPENDED → BLACKLISTED`（终态）。`BLACKLISTED` 不可恢复。
-- 资质门禁：**查询时实时判定已落码**（证照过期即不可派单，复用已落码的 `caregiver` 资格校验，人工不可绕过）；**`cmd/worker` 定时扫描与 `CAREGIVER_CREDENTIAL_EXPIRED` 审计未落码**——`cmd/worker/main.go:13-50` 现读是空转桩（只打 idle 日志，无消费者、无定时任务），`internal/` 全仓无该动作码写入点（《工程规范与约定》§7.4 同批改正）。故当前只有「读时发现」这一重保险，不是定稿写的双保险。登记 PRE-32。
+- 资质门禁：**查询时实时判定已落码**（证照过期即不可派单，复用已落码的 `caregiver` 资格校验，人工不可绕过）；**`cmd/worker` 定时扫描与 `CAREGIVER_CREDENTIAL_EXPIRED` 审计未落码**——2026-12-27 治理批后 `cmd/worker` 已具备邀约过期、24h 自动确认与 Outbox 中继（B7/B9），但证照到期扫描与 `CAREGIVER_CREDENTIAL_EXPIRED` 写入仍未落码（`internal/` 全仓无该动作码写入点，《工程规范与约定》§7.4 同批改正）。故当前只有「读时发现」这一重保险，不是定稿写的双保险。登记 PRE-32。
 - 排班（`caregiver_availability`）**不纳入本期**（PRE-3 另议）；详情接口不返回排班字段。
 - 页面口径（`/caregivers`）：顶部到期提醒条 + 表格（陪护员/类型/状态/健康证/培训/护理员证/保险/评分/本月单量/操作）+ 档案抽屉（含资质审核、暂停/恢复、拉黑），按 `design/console/index.html#caregivers` 实现。
 
@@ -583,14 +626,14 @@
 
 - 必填证照口径（`ACTIVE`/`RESUME` 前置）：医院 `HOSPITAL_ACCESS`（且存在有效 `hospital_access_agreements`）；车队 `ROAD_TRANSPORT_PERMIT` + 每辆车 `transportCertNo`/`insuranceExpiresAt` 有效 + 每名驾驶员 `qualifiedExpiresAt` 有效；餐饮 `FOOD_BUSINESS_LICENSE`；护理公司 `BUSINESS_LICENSE`。缺项/过期返回 `422`+`43004`。
 - 状态流转：新建为 `ONBOARDING`；首次全部必填证照核验通过后由证照核验接口自动置 `ACTIVE`（无需单独接口）；`SUSPEND`/`DISABLE` 由 `POST /partners/:id/suspend` 人工触发；因证照过期自动停用后，续证核验通过自动恢复 `ACTIVE`（若未处于人工 `DISABLED`）。
-- 到期自动停用：服务端在列表/详情查询与后续订单匹配时按证照有效期实时判定（过期即视为 `SUSPENDED` 语义、不可派单/不可选），原计划的 `cmd/worker` 每日扫描落审计 `PARTNER_LICENSE_EXPIRED`（`sys.expire`）**未落码**（同上，`cmd/worker` 是空转桩、`internal/` 无该动作码写入点，登记 PRE-32）；「人工不可绕过」与「续证核验通过后自动恢复 `ACTIVE`」两条已落码（`partner_service.go:376`）。
+- 到期自动停用：服务端在列表/详情查询与后续订单匹配时按证照有效期实时判定（过期即视为 `SUSPENDED` 语义、不可派单/不可选），原计划的 `cmd/worker` 每日扫描落审计 `PARTNER_LICENSE_EXPIRED`（`sys.expire`）**未落码**（2026-12-27 治理批后 `cmd/worker` 已具备邀约过期/24h 自动确认/Outbox 中继，但该到期扫描仍未落码、`internal/` 无该动作码写入点，登记 PRE-32）；「人工不可绕过」与「续证核验通过后自动恢复 `ACTIVE`」两条已落码（`partner_service.go:376`）。
 - 页面口径（`/partners`）：到期提醒条 + 类型筛选（全部/医院准入/合规车队/餐饮/需处理）+ 列表 + 档案抽屉 + 证照登记/续期弹层，按 `design/console/index.html#partners` 实现。
 
 #### 2.7.4 事故工单（`order` 模块；2026-12-26 方案定稿；**四条后台工单路由已随 `96337ad` 入库**：注册点 `internal/modules/order/interfaces/handler.go:37-40`（list/detail/investigate/close）；它们在 `if h.adminIncident != nil` 分支内，需 `internal/bootstrap/app.go:165` 的 `orderHandler.SetAdminIncident(adminIncidentSvc)` 注入后才挂载——HEAD 已注入，故四条真实在册；建单路由 `handler.go:35` 更早已在册。〔原句：本注此前写「待落码」〕
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/v1/admin/orders/:id/incidents` | 已实现（`dispatcher`/`customer_service`） | 建单（保持原契约）；2026-12-26 起冻结口径改为写真实应得：若 `caregiver_earnings` 已存在且未结算则置 `FROZEN` 并记 `incidents.frozen_cents = net_cents - deducted_cents`；否则 `frozen_cents=0`，由订单完成计提时按未结案事故自动置 `FROZEN`（替换原 `totalCents*3/4` 暂估） |
+| POST | `/api/v1/admin/orders/:id/incidents` | 已实现（`dispatcher`/`customer_service`） | 建单（保持原契约）；2026-12-26 起冻结口径改为写真实应得：若 `caregiver_earnings` 已存在且未结算则置 `FROZEN` 并记 `incidents.frozen_cents = net_cents - deducted_cents`；否则 `frozen_cents=0`，由订单完成计提时按未结案事故自动置 `FROZEN`（替换原 `totalCents*3/4` 暂估）；**`de5095d` 起冻结写失败即拒**——返回 `500`+`50000`「结算账本冻结失败，事故工单未提交，请稍后重试」，工单落库失败则反向解冻且不写分录（详见 §2.4 事故建单条） |
 | GET | `/api/v1/admin/incidents?status=&severity=&countyId=&orderId=&cursor=&limit=` | `ops_read` | **已实现（`96337ad`，`handler.go:37`；`created_at DESC, id DESC` 游标分页已落，见 `incident_admin_repo.go:61`；县区范围由会话解析，`countyId` 入参只对 `platform_admin` 起作用）** 工单列表：`items[]`：`{ id, orderId, orderNo, patientName, skuName, caregiverName, type, severity, description, status, sos, frozenCents, createdAt, closedAt, closeResult }`；按 `created_at DESC, id DESC` 游标分页；DataScope 按订单县区过滤 |
 | GET | `/api/v1/admin/incidents/:id` | `ops_read` | **已实现（`96337ad`，`handler.go:38`）** 详情：工单全字段 + 关联订单摘要 + 应得冻结信息（`earningStatus/netCents/deductedCents`）+ 处理记录（来自 `audit_logs` 的 `INCIDENT_INVESTIGATE`/`INCIDENT_CLOSE`） |
 | POST | `/api/v1/admin/incidents/:id/investigate` | `dispatcher`/`customer_service` | **已实现（`96337ad`，`handler.go:39`；`47001` 由 `errs.CodeIncidentStateInvalid` 落码（`errs.go:62`），抛出点 `application/incident_admin.go:156,163`）** 受理/调查：`{ note? }`；`OPEN → INVESTIGATING`；其他状态 `409`+`47001`；审计 `INCIDENT_INVESTIGATE` |
@@ -598,7 +641,7 @@
 
 - 状态机：`OPEN → INVESTIGATING → CLOSED`；无回退、无跳过。
 - 冻结与结算顺序（2026-12-26 用户裁决）：**先落结算账本（`000014`）再落事故结案解冻**；建单接口可先落库，结案解冻依赖 `caregiver_earnings`。
-- 已结算订单的边界：若应得已 `SETTLED`（已打款），事故仍可建单/结案留痕，但不再冻结/扣减资金（`frozen_cents=0`，`DEDUCT` 返回 `42200`；追偿走线下/后续售后切片），避免篡改已归档账本。
+- 已结算订单的边界：若应得已 `SETTLED`（＝已结清；按 PRE-51，`SETTLED` 不必然已打款），事故仍可建单/结案留痕，但不再冻结/扣减资金（`frozen_cents=0`，`DEDUCT` 返回 `42200`；追偿走线下/后续售后切片），避免篡改已归档账本。〔2026-12-27 用户裁决定档（PRE-49）：该路径的结案扣减**改指退款／线下追偿**。实测拒单点在 `internal/modules/order/application/incident_admin.go:204-205`，谓词为 `deduct <= 0` 或 `deduct > cur.FrozenCents`，抛 `errs.Validation` ⇒ `422`+`42200`「扣减金额必须大于 0 且不超过冻结金额」——闸门确实触发，但文案把成因说成「不超过冻结金额」，而该路径的真实成因是应得已结算、`frozen_cents` 恒 0；定稿要求把这条文案在此路径改指退款／售后，并区分「账本无行」与「已 SETTLED」两种 0 值来源。口径定稿、代码未落（本棒现读 `git status --porcelain internal/` 0 行）〕
 - 页面口径（`/incidents`）：左列表（工单号/状态/标题/订单/冻结金额）+ 右详情（经过、订单与陪护员、冻结与处理、受理/结案操作），按 `design/console/index.html#incidents` 实现；`ops-android` 事故上报沿用建单接口，值班消息可后续切本列表数据源。
 
 #### 2.7.5 结算对账（`settlement` 模块；2026-12-26 定稿，五个端点与 `000014_settlement_ledger` 的五张表已随 `96337ad` 入库；平台抽成「单一真相 + 工作台可视化调整」为同日裁决新增，**`fee-config` 两条已随 `6781d85` 入库**（HEAD 实测 `internal/modules/settlement/interfaces/handler.go:28-29`））
@@ -609,17 +652,17 @@
 | GET | `/api/v1/admin/settlements/batches/:id` | `ops_read` | 批次详情：批次信息 + `items[]`：`{ id, caregiverId, caregiverName, amountCents, itemCount, status, payoutRef, paidAt }` |
 | POST | `/api/v1/admin/settlements/batches` | `finance` | 生成批次：`{ countyId?, periodStart?, periodEnd? }`（默认本县区、`periodEnd=now`、`periodStart=上次批次 periodEnd` 或 7 天前）；**`periodEnd` 由服务端夹紧为 `min(入参, 服务端 now)`**，缺省或未来值都取 `now`，`periodStart` 缺省按夹紧后的 `periodEnd` 回推 7 天，`periodStart > periodEnd` 拒 `422`+`42200`（2026-12-27 评审 M4：入参定窗口会把 `availableAt` 未到 T+holdDays 的应得提前纳入应付批次）；仅纳入 `ACCRUED` 且 `availableAt<=now` 且未入批且 `net-deducted>0` 的应得（`availableAt ∈ [periodStart, periodEnd]`）；无符合记录 `422`+`47003`；按陪护员汇总生成明细与批次号 `SET-YYMMDD-NN`；写审计 `SETTLEMENT_BATCH_CREATE`；`Idempotency-Key` 必填 |
 | POST | `/api/v1/admin/settlements/batches/:id/confirm-paid` | `finance` | 登记打款回单：`{ payoutRef, paidAtMs }`；仅 `PENDING` 批次可确认（否则 `409`+`47002`）；`paidAtMs > 0`；批次/明细 `PAID`、应得 `SETTLED`、写 `ledger_entries`（`PAYOUT`）与审计 `SETTLEMENT_PAYOUT_CONFIRM` |
-| GET | `/api/v1/admin/settlements/earnings?status=&caregiverId=&countyId=&from=&to=&cursor=&limit=` | `ops_read` | 陪护员应得列表：`items[]`：`{ id, orderId, orderNo, skuName, caregiverId, caregiverName, countyId, completedAt, grossCents, platformFeeCents, netCents, deductedCents, payableCents, status, availableAt, settlementItemId, frozenReason }` |
+| GET | `/api/v1/admin/settlements/earnings?status=&caregiverId=&countyId=&from=&to=&cursor=&limit=` | `ops_read` | 陪护员应得列表：`items[]`：`{ id, orderId, orderNo, skuName, caregiverId, caregiverName, countyId, completedAt, grossCents, platformFeeCents, netCents, deductedCents, payableCents, status, availableAt, settlementItemId, frozenReason, category, itemName, patientName, orderPaidCents, refundedCents, paidAt }`——后六个是 2026-12-27 PRE-28 与接单端共用同一投影后**新增**的字段（既有字段的名称与含义未变）：`itemName`＝首条非软删 `order_items.name`，`patientName`＝下单时患者快照姓名，`paidAt`＝关联 `settlement_items.paid_at`（仅未软删行）；`from`/`to` 过滤 `completed_at` 且**上界半开**（`settlement/infrastructure/repo.go:430`/`:439` 的 `e.completed_at >= ? AND e.completed_at < ?`），与区间约定的权威面《工程规范与约定》§2.1 与 AGENTS.md §6 一致 |
 | GET | `/api/v1/admin/settlements/fee-config` | `ops_read`/`finance` 显式放行（`platform_admin` 走通配；`dispatcher`/`customer_service`/`county_manager` 经 `g` 链继承 `ops_read`，故亦可读） | 当前生效费率视图：`{ platformFeeBps, platformFeePercent, source(DB/CONFIG), note?, updatedBy?, updatedByName?, updatedAt, configDefaultBps, minBps, maxBps }`；`source=DB`＝库内活行生效，`source=CONFIG`＝表内尚无活行、回落 `config.yaml` 缺省（`updatedAt=0`）；非 `STAFF` 身份一律 `403`+`40300` |
 | PUT | `/api/v1/admin/settlements/fee-config` | `platform_admin` | 调整平台抽成：`{ platformFeeBps, note }`；`platformFeeBps` ∈ 0–9999 基点（越界/非整数 `422`+`42200`），`note` ≤255 字（超长 `422`+`42200`）；`Idempotency-Key` 必填（缺失/超长 `422`+`42200`，同键不同体 `409`+`40900`）；单活行追加式替换，并发第二写者撞 `uq_platform_fee_active` → `409`+`40900`；同值同原因不新增版本行也不写审计；写审计 `PLATFORM_FEE_UPDATE`（`resource=platform_fee`、`resource_id`＝新行 id、`detail` 含 `beforeBps/afterBps/sourceBefore/beforePercent/afterPercent/note`）；只影响此后完成计提的订单，不回溯。写权限当前只由 `role:platform_admin` 的 `/api/v1/admin/*` 通配行覆盖：`ops_read` 是 `finance`/`dispatcher`/`customer_service`/`county_manager` 的共同继承底座，一旦给它放行本路由的 PUT，上述角色会同时获得改值权（2026-12-26 注入 `policy.csv` 实测：`finance` 随之返回 200/0 并新增版本行） |
 
-- 计提口径（与《数据库设计》§3.8.5 同字面）：订单首次进入 `COMPLETED` 时事务内幂等创建 `caregiver_earnings`；`gross_cents` = 服务行（`BASE`+`HOLIDAY`+`NIGHT_EMERGENCY`）按实收/应付折算并扣除已退款，代收代付（`TRANSPORT`/`MEAL`）不计提；`platform_fee_cents = (gross_cents * platform_fee_bps + 5000) / 10000`，`platform_fee_bps` 取 `platform_fee_settings` 生效行（无活行时回落 `config/config.yaml` 的 `settlement.platformFeeBps=2000`，`holdDays=7`）；`net_cents = gross_cents - platform_fee_cents`；`available_at = completed_at + holdDays*86400000`；存在未结案事故置 `FROZEN`。
+- 计提口径（与《数据库设计》§3.8.5 同字面）：订单首次进入 `COMPLETED` 时事务内幂等创建 `caregiver_earnings`；`gross_cents` = 服务行（`BASE`+`HOLIDAY`+`NIGHT_EMERGENCY`）按实收/应付折算并扣除已退款，代收代付（`TRANSPORT`/`MEAL`）不计提；`platform_fee_cents = (gross_cents * platform_fee_bps + 5000) / 10000`，`platform_fee_bps` 取 `platform_fee_settings` 生效行（无活行时回落 `config/config.yaml` 的 `settlement.platformFeeBps=2000`，`holdDays=7`）；`net_cents = gross_cents - platform_fee_cents`；`available_at = completed_at + holdDays*86400000`；存在未结案事故置 `FROZEN`。自 2026-12-27 PRE-28 起，接单端 `GET /api/v1/caregiver/earnings` 与后台 `GET /api/v1/admin/settlements/earnings` 共用 `settlement/infrastructure/repo.go` 的同一条投影（`earningColumns` + `earningFrom`）读这些快照列，接单侧不再出现任何费率或金额算式。
 - **平台抽成费率的单一真相（PRE-29 以文档口径闭合，不改 `config.yaml` 语义）**：生效费率只有一处——`platform_fee_settings` 的当前活行（`uq_platform_fee_active` 保证「单活」）。后台 `GET /api/v1/admin/settlements/fee-config` 与计提/试算共用的 `internal/shared/kernel/fee` 都读这一行；有活行时响应 `source=DB`，配置文件里的数字不再参与计算。`config/config.yaml` 的 `settlement.platformFeeBps` 降级为「缺省值 + `cmd/bootstrap` 首次 seed 值」，只在表内无活行时兜底（`source=CONFIG`，此时 `updatedAt=0`）。**`config.yaml` 无法表达 0% 抽成，这是有意裁决而非缺陷**：`internal/bootstrap/config.go:315-316` 的归一化把 `<= 0` 或 `>= 10000` 一律改写为 `2000`（20%），故 yaml 写 `0` 等价于写 `2000`；要免抽成只能由 `platform_admin` 经运营工作台 `PUT /api/v1/admin/settlements/fee-config` 落库（库侧 `chk_platform_fee_bps` 允许 `>= 0`，0 即免抽成，且只影响此后计提、不回溯已计提订单）。允许 0 写进 yaml 属 `config.yaml` 语义变更（AGENTS.md §2.4 要先取得用户确认），本批不做，口径已定稿于《数据库设计》§3.8.8 与《守伴-项目架构文档》§8。
-- 状态机：`ACCRUED ↔ FROZEN → SETTLED`（`FROZEN` 仅由事故立案/结案触发；`SETTLED` 终态，由打款确认或全额事故扣减触发）。
+- 状态机：`ACCRUED ↔ FROZEN → SETTLED`（`FROZEN` 仅由事故立案/结案触发；`SETTLED` 终态，由打款确认或全额事故扣减触发）。三态在后台与接单端均可见且同源：`FROZEN` 行的 `frozen_reason` 直出接单端提示语，`SETTLED` 行**只在 `paid_at > 0` 时**才带 `paidOnLabel`（`caregiver_earnings.go:223-224`），无到账时刻的 `SETTLED` 行不编日期、只给「无出账」／「无到账时刻」字样（`earningTimeline` 的 `:351`／`:360`）——`SETTLED` 的两个成因与「`paid_at` 是唯一判别子」见《数据库设计》§3.8.5 与本文 §2.6 收益条（PRE-51）；DB 侧值域由 `chk_earnings_status IN ('ACCRUED','FROZEN','SETTLED')`（`migrations/000014`）钉住，接单端三枚常量与之镜像（`order/application/caregiver_earnings.go:17-23`）。
 - 账本口径（`ledger_entries`，只追加、借贷平衡）：支付成功 `PAYMENT_RECEIVED`（DR `CUSTOMER_DEPOSIT`；CR `CAREGIVER_PAYABLE` = net、CR `PLATFORM_REVENUE` = platformFee、CR `PASS_THROUGH_PAYABLE` = 代收代付）；退款成功 `REFUND`（反向冲正）；事故扣减 `INCIDENT_DEDUCT`；打款回单 `PAYOUT`（DR `CAREGIVER_PAYABLE` / CR `BANK_SETTLEMENT`）。
 - 页面口径（`/settlements`）：4 个 KPI（本周应付/待结算/已冻结/本月已打款，均由接口统计，无数据为 0）+ 四 tab：结算批次（列表 + 登记打款回单弹层 + 查看回单）、陪护员应得（列表）、日终对账（列表 + 明细，数据源见 §2.7.7）、平台抽成（当前生效值 + 来源标记 + 调整人/时间/原因 + 基点输入即时换算 + 保存；仅 `platform_admin` 可写，其余角色只读并给出只读说明），按 `design/console/index.html#settlements` 实现。
-- 接单端与后台「同源」的确切含义（2026-12-26 落地）：两侧共用 `internal/shared/kernel/fee`（`AccrualBaseCents` + `Cents`）与同一行 `platform_fee_settings`（`orderapp.FeeSource` 端口由 `settlementapp.Service` 实现，在 `internal/bootstrap/app.go` 注入同一个实例），因此基数与费率逐分一致；**但接单端刻意不读 `caregiver_earnings` 账本**（裁决①未被推翻），所以它是按当前费率的试算值，与账本中计提时点的 `platform_fee_cents` 快照在费率调整后可能不同。
-- 尚未落地项（不在本节口径内）：`SETTLED` 态与 `settledOn/paidOnLabel` 仍不由 `/caregiver/earnings` 产出；Android `EarningItem` 未新增 `netCents`（`packages/android/**` 本批禁改）。两项连同上一条的差异处置登记在《接口覆盖与补全计划》PRE-28。
+- 接单端与后台「同源」的确切含义（2026-12-27 PRE-28 后的口径）：两侧读**同一张表的同一条 SQL 投影**——`settlement/infrastructure/repo.go` 的 `earningColumns` + `earningFrom`，由 `internal/bootstrap/app.go:237` 把同一个 `settlementapp.Service` 包进 `caregiverEarningLedgerAdapter`（`bootstrap/adapters.go`）注入接单端；「展示＝计提」因此由构造保证，而不是两边各算一遍再对齐。〔原句「两侧共用 `internal/shared/kernel/fee`（`AccrualBaseCents` + `Cents`）与同一行 `platform_fee_settings`（`orderapp.FeeSource` 端口由 `settlementapp.Service` 实现，在 `internal/bootstrap/app.go` 注入同一个实例）……但接单端刻意不读 `caregiver_earnings` 账本（裁决①未被推翻），所以它是按当前费率的试算值」自 `011af57` 起失真：`orderapp.FeeSource` 端口已随本批删除（命令 `git grep -n FeeSource 011af57 -- internal/` 的命中里只剩 settlement 的 `FeeSourceDB`/`FeeSourceConfig` 两枚常量与 `internal/shared/kernel/fee/fee.go:7` 的过期包注释（后者另立 PRE-40），`internal/modules/order` 非测试代码对 `kernel/fee`、`platform_fee_settings`、`PlatformFeeBps` 的引用实测 0 处，`kernel/fee` 的消费方只剩 `settlement` 的 `Accrue`（计提）、`RecordPayment`（支付分账）、`RecordRefund`（退款冲正）〕
+- 本节剩余落差（2026-12-27 按 HEAD=`011af57` 现读更正）：服务端侧「`SETTLED` 态与 `settleableOn`/`paidOnLabel` 不由 `/caregiver/earnings` 产出」已随 PRE-28 闭合（见 §2.6 收益条目）；**仍存的是消费端**——Android `EarningItem` 无 `netCents`/`payableCents`/`orderId` 且收益汇总按 `amountCents`（＝计提基数）相加，后台 `SettlementsPage.tsx` 用页面本地类型消费收益、`@guard-care/contracts` 无收益类型，两条分别登记在《接口覆盖与补全计划》PRE-38、PRE-39。〔原句「尚未落地项（不在本节口径内）：`SETTLED` 态与 `settledOn/paidOnLabel` 仍不由 `/caregiver/earnings` 产出……」自 `011af57` 起失真；顺带更正该句的字段名：服务端 JSON 字段是 `settleableOn`，仓内从未有过 `settledOn`〕
 
 #### 2.7.6 合同模板（`compliance` 模块；仅后台模板管理，2026-12-26 方案定稿；**五条路由已随 `96337ad` 入库**：注册点 `internal/modules/compliance/interfaces/handler.go:20-24`，三张表由 `000015_contract_templates.up.sql:4/24/41` 建出，`46002`/`46003` 由 `errs.CodeContractTemplateState` 与 `errs.CodeContractTemplateContent` 落码（`errs.go:59-60`），禁用词清单在 `application/template_service.go:91` 与本节同字面。〔原句：本注此前写「待落码」〕
 
@@ -653,7 +696,7 @@
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | POST | `/api/v1/app/orders/:id/payments` | `role:customer`（订单归属校验） | 委托人端发起支付：`{ channel: WECHAT\|ALIPAY, tradeType: APP }`；校验订单可支付（`UNPAID`/`PENDING_PAY`，否则 `42002`）、渠道启用（`45001`）、无进行中成功支付（`45003`）；创建 `payment_orders`（`out_trade_no` 唯一）→ 调渠道统一下单 → 返回 `{ paymentOrderId, outTradeNo, channel, tradeType, env, amountCents, paymentParams }`；`Idempotency-Key` 必填 |
-| POST | `/api/v1/webhooks/wechat-pay` | 公开（强制验签） | 微信支付 APIv3 结果通知：验签 + AES-GCM 解密 → `webhook_events`（`event_key` 幂等）→ `payment_txns`（`transaction_id` 唯一）→ 金额一致且订单可支付时事务更新支付单 `SUCCESS`、订单 `PAID`、`order_status_logs`（`SYSTEM`/`sys.pay`）、账本 `PAYMENT_RECEIVED`、审计（`audit_logs`，`actor_type=SYSTEM`/`actor_id=sys.pay`）；**Outbox 一步未落码**（见 §4 表前注与 PRE-32）；金额不一致/重复/非法状态只留痕不改单；验签失败 `400`+`45007` |
+| POST | `/api/v1/webhooks/wechat-pay` | 公开（强制验签） | 微信支付 APIv3 结果通知：验签 + AES-GCM 解密 → `webhook_events`（`event_key` 幂等）→ `payment_txns`（`transaction_id` 唯一）→ 金额一致且订单可支付时事务更新支付单 `SUCCESS`、订单 `PAID`、`order_status_logs`（`SYSTEM`/`sys.pay`）、账本 `PAYMENT_RECEIVED`、审计（`audit_logs`，`actor_type=SYSTEM`/`actor_id=sys.pay`）；**Outbox 表/中继已落码（B9），但回调事务内尚未写 `outbox_events`**（见 §4 表前注与 PRE-32）；验签后校验报文 `timestamp`（±5 分钟，缺失/超窗 `400`+`45007`）；金额不一致/重复/非法状态只留痕不改单；验签失败 `400`+`45007` |
 | POST | `/api/v1/webhooks/alipay` | 公开（强制验签） | 支付宝异步通知（form 参数 RSA2 验签）：同上口径，返回 `success`/`failure`；退款通知同入口按 `notify_type`/`refund_fee` 处理 |
 
 **退款与对账**
@@ -708,7 +751,7 @@
 
 ## 4. 回调（Webhook）
 
-> **下表「→ Outbox」一步是定稿口径、HEAD 未落码**（2026-12-27 现读：18 份迁移无 `outbox_events` / `processed_events` 建表，`internal/shared/integration/outbox/` 目录不存在，`cmd/worker/main.go:13-50` 是空转桩）；实际一致性由「同事务写业务表 + 状态日志」与 `shared/kernel/idem` 幂等保证，登记 PRE-32。
+> **下表「→ Outbox」一步：表与中继已落码（2026-12-27 B9**——`outbox_events` 随 `000001_init.up.sql` 建出、`internal/shared/integration/outbox/` 提供 `EnqueueTx`/`GormStore.Relay`/`RelayService`，`cmd/worker` 30s 轮询中继并清理 30 天 PUBLISHED；`processed_events` 未建表、无下游消费者，handler 为 no-op 以「标记已发布」落地）；当前支付回调事务内**尚未写 `outbox_events`**，实际一致性仍由「同事务写业务表 + 状态日志」与 `shared/kernel/idem` 幂等保证，登记 PRE-32。
 
 | 回调 | 验签 | 处理顺序 |
 |---|---|---|

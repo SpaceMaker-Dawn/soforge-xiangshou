@@ -196,6 +196,32 @@
   .thumb em{font-style:normal;font-family:var(--font-num);font-size:8.5px;color:#fff;background:rgb(18 33 29 / .62);border-radius:3px;padding:0 3px}
   .stars-inline{display:inline-flex;gap:2px;color:var(--amber)}
   .stars-inline svg{width:15px;height:15px;fill:currentColor;stroke:none}
+
+  /* 被服务人 / 共享 / 按单授权 */
+  .patient-card{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px;margin-top:10px;transition:border-color .15s}
+  .patient-card:hover{border-color:var(--line-strong)}
+  .patient-card .grow{min-width:0}
+  .patient-card b{font-size:14.5px;font-weight:800}
+  .patient-card .rel{font-weight:600;color:var(--muted);font-size:12px;margin-left:4px}
+  .patient-card .sub{display:block;margin-top:3px;font-size:11.5px;color:var(--muted);line-height:1.5}
+  .patient-card .chev{width:15px;height:15px;color:var(--faint);flex:none}
+  .mask-field{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:12.5px;line-height:1.55}
+  .mask-field:last-of-type{border-bottom:0}
+  .mask-field .k{color:var(--muted);flex:none}
+  .mask-field .v{font-weight:600;color:var(--ink);text-align:right;word-break:break-word}
+  .mask-field .v.locked{color:var(--faint);font-weight:500}
+  .member-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line)}
+  .member-row:last-child{border-bottom:0}
+  .member-row .grow{min-width:0}
+  .member-row b{font-size:13.5px;font-weight:700}
+  .member-row .sub{display:block;font-size:11.5px;color:var(--muted);margin-top:1px;line-height:1.5}
+  .input[disabled],.textarea[disabled],select.input[disabled]{background:var(--surface-2);color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:1}
+  .readonly-strip{display:flex;align-items:flex-start;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12px;color:var(--muted);line-height:1.6}
+  .readonly-strip svg{width:15px;height:15px;color:var(--teal);flex:none;margin-top:2px}
+  .invite-code{font-family:var(--font-num);font-size:22px;letter-spacing:.06em;color:var(--ink);font-weight:600;text-align:center;padding:12px 0 6px}
+  .order-card .shared-bar{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:6px}
+  .order-card .shared-bar svg{width:12px;height:12px;flex:none}
+  .reveal-stamp{margin-top:8px}
 </style>
 </head>
 <body>
@@ -241,7 +267,7 @@
         <span class="meta-plate"><b>customer-android</b></span>
         <span class="meta-plate">Kotlin + Jetpack Compose</span>
         <span class="meta-plate">390 × 824</span>
-        <span class="meta-plate">19 个页面 · 可点击</span>
+        <span class="meta-plate">24 个页面 · 可点击</span>
       </div>
     </div>
   </header>
@@ -260,11 +286,16 @@
           <button class="screen-btn" data-goto="consent"><span>告知与签署</span><span class="n">A5</span></button>
           <button class="screen-btn" data-goto="pay"><span>确认支付</span><span class="n">A6</span></button>
           <button class="screen-btn" data-goto="order"><span>订单详情 · 现场</span><span class="n">A7</span></button>
+          <button class="screen-btn" data-goto="order-shared"><span>共享订单 · 只读</span><span class="n">A7b</span></button>
           <button class="screen-btn" data-goto="handover"><span>服务交接单</span><span class="n">A8</span></button>
           <button class="screen-btn" data-goto="review"><span>评价</span><span class="n">A9</span></button>
           <button class="screen-btn" data-goto="done"><span>完成</span><span class="n">A10</span></button>
           <button class="screen-btn" data-goto="profile"><span>我的</span><span class="n">A11</span></button>
-          <button class="screen-btn" data-goto="patient"><span>家人档案</span><span class="n">A12</span></button>
+          <button class="screen-btn" data-goto="patient"><span>被服务人（家人）</span><span class="n">A12</span></button>
+          <button class="screen-btn" data-goto="patient-edit"><span>档案编辑 · 创建者</span><span class="n">A12a</span></button>
+          <button class="screen-btn" data-goto="patient-share"><span>共享成员 · 邀请</span><span class="n">A12b</span></button>
+          <button class="screen-btn" data-goto="patient-view"><span>档案只读 · 共享成员</span><span class="n">A12c</span></button>
+          <button class="screen-btn" data-goto="patient-new"><span>添加被服务人</span><span class="n">A12d</span></button>
           <button class="screen-btn" data-goto="notifications"><span>消息中心</span><span class="n">A13</span></button>
           <button class="screen-btn" data-goto="contracts"><span>合同与同意书</span><span class="n">A14</span></button>
           <button class="screen-btn" data-goto="invoice"><span>发票申请</span><span class="n">A15</span></button>
@@ -486,7 +517,7 @@
                     <span class="duty-time num">09:42</span>
                   </div>
                   <div class="duty-meta">
-                    <span>李桂兰 <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
+                    <span>李** <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
                   </div>
                   <div class="duty-foot">
                     <span class="only-serving">09:12 已到院签到 · 距离 42m</span>
@@ -530,16 +561,26 @@
                   <li><svg class="ico"><use href="#i-doc"/></svg><div><b>只做流程协助与生活照护</b>不判读检查结果、不建议用药、不替家属签字。</div></li>
                 </ul>
 
-                <div class="sec-head"><h3>家人档案</h3><button type="button" class="link-btn" data-goto="patient">管理 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button></div>
-                <div class="card card-tight">
-                  <div class="patient-row">
-                    <span class="avatar">兰</span>
-                    <div class="grow">
-                      <div style="font-size:14px;font-weight:800">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></div>
-                      <div class="sub">默认医院：青禾县人民医院 · 备注：耳背，请说方言</div>
-                    </div>
-                    <span class="tag teal">已授权</span>
-                  </div>
+                <div class="sec-head"><h3>被服务人</h3><button type="button" class="link-btn" data-goto="patient">管理全部（2） <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button></div>
+                <div class="card card-tight" style="padding:0;overflow:hidden">
+                  <button type="button" class="patient-card" style="border:0;border-radius:0;margin:0" data-goto="patient-edit">
+                    <span class="avatar">李</span>
+                    <span class="grow">
+                      <b>李**</b><span class="rel">母亲 · 68 岁</span>
+                      <span class="sub">默认被服务人 · 与 2 位亲属共享</span>
+                    </span>
+                    <span class="tag teal">默认</span>
+                    <svg class="ico chev"><use href="#i-chev-r"/></svg>
+                  </button>
+                  <button type="button" class="patient-card" style="border:0;border-radius:0;margin:0;border-top:1px solid var(--line)" data-goto="patient-view">
+                    <span class="avatar amber">陈</span>
+                    <span class="grow">
+                      <b>陈**</b><span class="rel">父亲 · 71 岁</span>
+                      <span class="sub">哥哥 陈志强 创建 · 我是共享成员</span>
+                    </span>
+                    <span class="tag outline no-dot">只读</span>
+                    <svg class="ico chev"><use href="#i-chev-r"/></svg>
+                  </button>
                 </div>
                 <div style="height:8px"></div>
               </div>
@@ -561,21 +602,28 @@
                 </div>
                 <button type="button" class="order-card" data-kind="active" data-goto="order">
                   <div class="row-between"><span class="no">GC2612250142</span><span class="tag amber live">陪诊进行中</span></div>
-                  <h4>半天陪诊 · 李桂兰</h4>
+                  <h4>半天陪诊 · 李**</h4>
                   <p class="meta">今天 08:30–12:00 · 青禾县人民医院 · 陪护员 周春梅</p>
                   <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥128.00</span></span><span class="link-btn">查看进度 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></span></div>
                 </button>
                 <button type="button" class="order-card" data-kind="done" data-goto="order-history">
                   <div class="row-between"><span class="no">GC2612170038</span><span class="tag teal">已完成</span></div>
-                  <h4>住院陪护（白班）· 李桂兰</h4>
+                  <h4>住院陪护（白班）· 李**</h4>
                   <p class="meta">12-17 08:00–18:00 · 青禾县中医院 · 陪护员 王建国</p>
                   <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥180.00</span></span><span class="link-btn">查看</span></div>
                 </button>
                 <button type="button" class="order-card" data-kind="done" data-goto="order-history">
                   <div class="row-between"><span class="no">GC2612030015</span><span class="tag teal">已完成</span></div>
-                  <h4>半天陪诊 · 李桂兰</h4>
+                  <h4>半天陪诊 · 李**</h4>
                   <p class="meta">12-03 08:30–12:00 · 青禾县人民医院 · 陪护员 周春梅</p>
                   <div class="foot"><span class="sub">实付 <span class="amt num" style="font-size:14px;color:var(--ink)">¥128.00</span></span><span class="link-btn">已评价 · 5 星</span></div>
+                </button>
+                <button type="button" class="order-card" data-kind="done" data-goto="order-shared">
+                  <div class="row-between"><span class="no">GC2612240096</span><span class="tag outline no-dot">共享可见 · 只读</span></div>
+                  <h4>半天陪诊 · 李**</h4>
+                  <p class="meta">12-24 08:30–12:00 · 青禾县人民医院 · 陪护员 王建国</p>
+                  <div class="shared-bar"><svg class="ico"><use href="#i-user"/></svg>哥哥 陈志强 下单 · 支付与操作仅下单人可用</div>
+                  <div class="foot"><span class="sub">状态 <span style="color:var(--ink);font-weight:700">已完成</span></span><span class="link-btn">查看记录 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></span></div>
                 </button>
               </div>
               <nav class="tabbar" aria-label="底部导航">
@@ -619,20 +667,27 @@
                 </div>
 
                 <div class="field-block">
-                  <div class="field-label"><span>给谁下单</span><button type="button" class="link-btn" data-goto="patient">家人档案</button></div>
-                  <button type="button" class="option selected" aria-pressed="true" id="patientOpt">
-                    <span class="avatar sm">兰</span>
-                    <span class="grow"><span class="opt-title">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></span><span class="opt-desc" style="display:block">耳背，请说方言 · 已签署代办授权</span></span>
-                    <span class="radio-dot" style="margin-top:9px" aria-hidden="true"></span>
+                  <div class="field-label"><span>给谁下单</span><span style="color:var(--faint);font-weight:500">我的被服务人 · 2 位</span></div>
+                  <button type="button" class="option selected" aria-pressed="true" id="patientOpt" data-sheet="patientPicker">
+                    <span class="avatar sm" id="patientOptAvatar">李</span>
+                    <span class="grow"><span class="opt-title" id="patientOptName">李** <span style="font-weight:600;color:var(--muted);font-size:12px" id="patientOptMeta">母亲 · 68 岁</span></span><span class="opt-desc" style="display:block" id="patientOptDesc">默认被服务人 · 与 2 位亲属共享</span></span>
+                    <svg class="ico" style="margin-top:9px;color:var(--faint);width:16px;height:16px"><use href="#i-chev-r"/></svg>
                   </button>
+                  <div class="row-between mt-6" style="padding:0 2px">
+                    <button type="button" class="link-btn" data-sheet="patientPicker">切换被服务人</button>
+                    <button type="button" class="link-btn" data-goto="patient">管理全部（2） <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                  <p class="sub-sm mt-6">每单由下单人本人签署《代办授权书（本单）》，仅限本次服务。</p>
                 </div>
 
                 <div class="field-block">
                   <div class="field-label"><span>去哪家医院</span><span style="color:var(--faint);font-weight:500">仅展示已签准入协议的医院</span></div>
                   <div class="chips-wrap" data-chipgroup="hospital">
-                    <button type="button" class="chip" aria-pressed="true">青禾县人民医院</button>
-                    <button type="button" class="chip" aria-pressed="false">青禾县中医院</button>
+                    <button type="button" class="chip" aria-pressed="true" data-hospital-id="h-qinghe-1">青禾县人民医院</button>
+                    <button type="button" class="chip" aria-pressed="false" data-hospital-id="h-qinghe-2">青禾县中医院</button>
+                    <button type="button" class="chip" aria-pressed="false" data-hospital-id="h-linxian-1">邻县中心医院</button>
                   </div>
+                  <p class="sub-sm mt-6">由下单人选定就诊医院（可跨县区）；医院县区仅用于围栏与医院目录，订单归属仍按被服务人所在县区。服务开始前可在订单详情里改医院。</p>
                 </div>
 
                 <div class="field-block">
@@ -687,7 +742,7 @@
               </div>
               <div class="app-scroll">
                 <h3 class="h-page" style="font-size:20px">签之前，<br>把边界说清楚。</h3>
-                <p class="sub mt-6">版本 <span class="num">v2026-12</span> · 每次签署留存版本与时间，订单里随时可查。</p>
+                <p class="sub mt-6">版本 <span class="num">v2026-12</span> · 每次签署留存版本与时间；<b style="color:var(--ink)">《代办授权书》每单单独签</b>，只对本次服务生效。</p>
 
                 <div class="card mt-14">
                   <button type="button" class="check" data-consent aria-pressed="false">
@@ -712,7 +767,7 @@
                 <div class="card mt-10">
                   <button type="button" class="check" data-consent aria-pressed="false">
                     <span class="check-box" aria-hidden="true"></span>
-                    <span><b>服务合同</b>（v2026-12）<br>半天陪诊 · 李桂兰 · 12-25 上午 · ¥128.00，含取消与退款规则。</span>
+                    <span><b>服务合同</b>（v2026-12）<br><span id="contractDesc">半天陪诊 · 李** · 12-25 上午 · ¥128.00，含取消与退款规则。</span></span>
                   </button>
                   <div class="doc-item" style="padding-top:10px;border-top:1px dashed var(--line);margin-top:10px;border-bottom:0;padding-bottom:0">
                     <button type="button" class="link-btn" data-doc="contract">查看合同要点 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
@@ -720,9 +775,16 @@
                 </div>
 
                 <div class="card mt-10">
-                  <div class="row-between"><span class="card-title">代办授权与签名</span><span class="tag plain">陈晓燕 · 女儿</span></div>
+                  <button type="button" class="check" data-consent aria-pressed="false">
+                    <span class="check-box" aria-hidden="true"></span>
+                    <span><b>代办授权书（本单）</b>（v2026-12）<br>仅限本单服务：下单、取号、陪同检查、取药、取报告；有效期至本单服务结束 +24 小时，不可用于其他订单。</span>
+                  </button>
+                  <div class="doc-item" style="padding-top:10px;border-top:1px dashed var(--line);margin-top:10px;border-bottom:0;padding-bottom:0">
+                    <button type="button" class="link-btn" data-doc="auth">查看《代办授权书》摘录 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                  </div>
+                  <div class="row-between mt-10"><span class="card-title">签署人与存证</span><span class="tag plain" id="authRelTag">陈晓燕 · 李** 的女儿</span></div>
                   <div class="sign-box">
-                    <div><div class="sub-sm">签署人</div><div class="sign-name">陈晓燕</div></div>
+                    <div><div class="sub-sm">签署人（下单人本人）</div><div class="sign-name">陈晓燕</div></div>
                     <span class="sub-sm" style="text-align:right">2026-12-25 08:56<br>已短信存证</span>
                   </div>
                 </div>
@@ -730,7 +792,7 @@
               </div>
               <div class="actionbar">
                 <div class="grow">
-                  <div class="price-label" id="consentHint">还需勾选 3 项</div>
+                  <div class="price-label" id="consentHint">还需勾选 4 项</div>
                   <div class="price" style="font-size:19px"><small>¥</small>128.00</div>
                 </div>
                 <button type="button" class="btn btn-primary" id="consentNext" style="min-width:168px" disabled data-goto="pay">同意并去支付</button>
@@ -745,7 +807,7 @@
               </div>
               <div class="app-scroll">
                 <div class="pay-amt">
-                  <div class="sub">半天陪诊 · 李桂兰 · 12-25 上午</div>
+                  <div class="sub" id="paySub">半天陪诊 · 李** · 12-25 上午</div>
                   <div class="big"><small>¥</small>128.00</div>
                   <div class="sub">订单将在支付后进入派单</div>
                 </div>
@@ -756,6 +818,7 @@
                   </li>
                   <li><span class="k">服务明细</span><span class="v num">¥128.00</span></li>
                   <li><span class="k">平台服务费</span><span class="v">已包含</span></li>
+                  <li><span class="k">本单代办授权</span><span class="v">已签署 · 仅限本单</span></li>
                   <li><span class="k">收款方</span><span class="v">青禾县守伴陪护服务有限公司</span></li>
                 </div>
                 <div class="alert teal mt-14">
@@ -793,7 +856,7 @@
                     <span class="duty-time num" id="dutyClock">09:42</span>
                   </div>
                   <div class="duty-meta">
-                    <span>李桂兰 <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
+                    <span>李** <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>周春梅</b></span>
                   </div>
                   <div class="duty-foot">
                     <span id="dutyFoot">09:12 已到院签到 · 距离 42m（围栏 500m）</span>
@@ -851,9 +914,9 @@
                   <div class="card-title">订单信息</div>
                   <dl class="mt-6">
                     <div class="kv"><dt>服务</dt><dd>半天陪诊（08:30–12:00）</dd></div>
-                    <div class="kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
-                    <div class="kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼</dd></div>
-                    <div class="kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
+                    <div class="kv"><dt>被服务人</dt><dd>李**（母亲 · 68 岁）</dd></div>
+                    <div class="kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼 <button type="button" class="link-btn" data-toast="改医院：进入服务前可改（仅下单人）">改医院</button></dd></div>
+                    <div class="kv"><dt>合同 / 同意书 / 授权</dt><dd>v2026-12 已签署（含本单代办授权书）</dd></div>
                     <div class="kv"><dt>实付</dt><dd class="num">¥128.00 · 微信支付</dd></div>
                   </dl>
                 </div>
@@ -867,6 +930,99 @@
               <div class="actionbar">
                 <button type="button" class="btn btn-ghost" style="flex:none" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-chat"/></svg>客服</button>
                 <button type="button" class="btn btn-primary grow" data-goto="handover">查看交接单</button>
+              </div>
+            </section>
+
+            <!-- A7b 共享订单 · 只读 -->
+            <section class="view" data-view="order-shared" aria-label="共享订单详情">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="orders"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>订单详情</h2>
+                <span class="spacer"></span>
+                <span class="no num" style="font-size:11.5px;color:var(--muted)">GC2612240096</span>
+              </div>
+              <div class="app-scroll">
+                <div class="readonly-strip">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <span>由 <b style="color:var(--ink)">哥哥 陈志强</b> 下单，你以共享成员身份查看。支付、合同/授权书原件与任何操作均仅下单人可用。</span>
+                </div>
+
+                <div class="duty mt-12">
+                  <div class="duty-top">
+                    <span class="duty-live" style="color:#8FD9C7">已完成 · 下单人已确认</span>
+                    <span class="num" style="margin-left:auto;letter-spacing:.06em;color:#8FAAA1">12-24 上午</span>
+                  </div>
+                  <div class="duty-main">
+                    <h3>半天陪诊 · 已完成</h3>
+                    <span class="duty-time num">4h</span>
+                  </div>
+                  <div class="duty-meta">
+                    <span>李** <b>半天陪诊</b></span><span>·</span><span>陪护员 <b>王建国</b></span>
+                  </div>
+                  <div class="duty-foot">
+                    <span>08:26 签到 · 11:58 提交交接单 · 12:10 下单人确认</span>
+                    <button type="button" data-sheet="photos">记录照片</button>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="steps" aria-label="订单进度">
+                    <div class="step done"><i></i><span>已支付</span></div>
+                    <div class="step done"><i></i><span>已派单</span></div>
+                    <div class="step done"><i></i><span>已接单</span></div>
+                    <div class="step done"><i></i><span>已签到</span></div>
+                    <div class="step done"><i></i><span>已完成</span></div>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="patient-row">
+                    <span class="avatar">王</span>
+                    <div class="grow">
+                      <div style="font-size:14.5px;font-weight:800">王建国 <span style="font-weight:600;color:var(--muted);font-size:12px">陪诊员 · 护理员</span></div>
+                      <div class="sub">服务 96 单 · 评分 4.7 · 青禾县本地</div>
+                    </div>
+                    <button type="button" class="iconbtn" aria-label="联系陪护员" data-toast="演示：正在拨打 王建国 138****3108"><svg class="ico"><use href="#i-phone"/></svg></button>
+                  </div>
+                  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>健康证已核验</span>
+                    <span class="tag teal no-dot"><svg class="ico" style="width:11px;height:11px"><use href="#i-check"/></svg>培训通过</span>
+                    <span class="tag outline no-dot">本单已投保</span>
+                  </div>
+                </div>
+
+                <div class="card mt-12" style="padding-bottom:8px">
+                  <div class="card-title">服务记录</div>
+                  <div class="tl mt-12">
+                    <div class="tl-item done"><span class="tl-time">08:26</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">到院签到 · 距离 38m</div><div class="tl-desc">青禾县人民医院 门诊楼 · 定位仅在本单服务窗口开启。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">08:44</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">取号完成</div><div class="tl-desc">内科门诊 A012 · 前面 4 位候诊。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">10:06</span><span class="tl-rail"><i class="tl-dot"></i><i class="tl-line"></i></span><div><div class="tl-title">陪同检查</div><div class="tl-desc">检验科采血陪同；2 张记录照片已上传。</div></div></div>
+                    <div class="tl-item done"><span class="tl-time">11:58</span><span class="tl-rail"><i class="tl-dot"></i></span><div><div class="tl-title">提交交接单</div><div class="tl-desc">取药 2 盒、报告 1 份已交家属；医嘱记录已拍照上传。</div></div></div>
+                  </div>
+                  <button type="button" class="link-btn mt-10" data-sheet="photos">查看服务记录照片 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">订单信息</div>
+                  <dl class="mt-6">
+                    <div class="kv"><dt>服务</dt><dd>半天陪诊（08:30–12:00）</dd></div>
+                    <div class="kv"><dt>被服务人</dt><dd>李**（母亲 · 68 岁）</dd></div>
+                    <div class="kv"><dt>下单人</dt><dd>哥哥 陈志强</dd></div>
+                    <div class="kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼</dd></div>
+                    <div class="kv"><dt>本单代办授权</dt><dd>已签署 · 仅下单人可查看</dd></div>
+                    <div class="kv"><dt>支付 / 发票 / 合同</dt><dd>仅下单人可见</dd></div>
+                  </dl>
+                </div>
+
+                <div class="alert teal mt-12">
+                  <svg class="ico"><use href="#i-shield"/></svg>
+                  <div>共享边界：你只能看到加入之后、同一被服务人下的订单进度与服务记录；支付金额、发票、合同与授权书原件、评价都不展示。被移除或退出后，他人订单不再可见。</div>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="演示：正在接通守伴客服 400-000-0000"><svg class="ico"><use href="#i-chat"/></svg>客服</button>
+                <button type="button" class="btn btn-primary grow" disabled>仅下单人可操作</button>
               </div>
             </section>
 
@@ -888,7 +1044,7 @@
                   </div>
                   <div class="paper-sec">
                     <h4>服务信息</h4>
-                    <div class="kv" style="padding:4px 0;border:0"><dt>患者</dt><dd>李桂兰（68 岁）</dd></div>
+                    <div class="kv" style="padding:4px 0;border:0"><dt>被服务人</dt><dd>李**（68 岁）</dd></div>
                     <div class="kv" style="padding:4px 0"><dt>陪护员</dt><dd>周春梅 · 陪诊员 / 护理员</dd></div>
                     <div class="kv" style="padding:4px 0"><dt>到院 / 结束</dt><dd class="num">09:12 — 12:10（2 小时 58 分）</dd></div>
                   </div>
@@ -997,18 +1153,26 @@
                   <svg class="ico" style="color:#9FB8AF"><use href="#i-chev-r"/></svg>
                 </div>
 
-                <div class="sec-head"><h3>家人档案</h3><button type="button" class="link-btn" data-goto="patient">管理</button></div>
-                <div class="card card-tight">
-                  <div class="patient-row">
-                    <span class="avatar">兰</span>
-                    <div class="grow">
-                      <div style="font-size:14px;font-weight:800">李桂兰 <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></div>
-                      <div class="sub">证件号 <span class="num">330825********2418</span></div>
-                    </div>
+                <div class="sec-head"><h3>被服务人</h3><button type="button" class="link-btn" data-goto="patient">管理全部（2）</button></div>
+                <div class="card card-tight" style="padding:0;overflow:hidden">
+                  <button type="button" class="patient-card" style="border:0;border-radius:0;margin:0" data-goto="patient-edit">
+                    <span class="avatar">李</span>
+                    <span class="grow">
+                      <b>李**</b><span class="rel">母亲 · 68 岁</span>
+                      <span class="sub">默认被服务人 · 与 2 位亲属共享 · 证件号 330825********2418</span>
+                    </span>
                     <span class="tag teal">默认</span>
-                  </div>
+                  </button>
+                  <button type="button" class="patient-card" style="border:0;border-radius:0;margin:0;border-top:1px solid var(--line)" data-goto="patient-view">
+                    <span class="avatar amber">陈</span>
+                    <span class="grow">
+                      <b>陈**</b><span class="rel">父亲 · 71 岁</span>
+                      <span class="sub">哥哥 陈志强 创建 · 我是共享成员</span>
+                    </span>
+                    <span class="tag outline no-dot">只读</span>
+                  </button>
                 </div>
-                <button type="button" class="btn btn-ghost btn-block mt-10" data-toast="演示：新增家人档案需填写关系、授权书与紧急联系人"><svg class="ico"><use href="#i-plus"/></svg>添加家人</button>
+                <button type="button" class="btn btn-ghost btn-block mt-10" data-goto="patient-new"><svg class="ico"><use href="#i-plus"/></svg>添加被服务人</button>
 
                 <div class="menu">
                   <button type="button" data-goto="orders"><svg class="ico"><use href="#i-orders"/></svg>我的订单<span class="val">3 单</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
@@ -1027,53 +1191,328 @@
               </nav>
             </section>
 
-            <!-- A12 家人档案 -->
-            <section class="view" data-view="patient" aria-label="家人档案">
+            <!-- A12 被服务人 -->
+            <section class="view" data-view="patient" aria-label="被服务人">
               <div class="appbar">
                 <button type="button" class="iconbtn" aria-label="返回" data-goto="profile"><svg class="ico"><use href="#i-chev-l"/></svg></button>
-                <h2>家人档案</h2>
+                <h2>被服务人</h2>
+                <span class="spacer"></span>
+                <button type="button" class="link-btn" data-goto="patient-new">＋ 添加</button>
               </div>
               <div class="app-scroll">
-                <div class="card">
-                  <div class="row-between">
-                    <div class="patient-row" style="gap:10px">
-                      <span class="avatar">兰</span>
-                      <div><div style="font-size:15px;font-weight:800">李桂兰</div><div class="sub">母亲 · 默认就诊人</div></div>
-                    </div>
-                    <span class="tag teal">已授权</span>
-                  </div>
+                <p class="sub" style="padding:0 2px">像通讯录一样管理多位家人；列表只展示脱敏信息，可邀请其他亲属一起照护。</p>
+
+                <div class="sec-head"><h3>我创建的</h3><span>1 位 · 最多 10 位</span></div>
+                <button type="button" class="patient-card" data-goto="patient-edit">
+                  <span class="avatar">李</span>
+                  <span class="grow">
+                    <b>李**</b><span class="rel">母亲 · 68 岁</span>
+                    <span class="sub">默认被服务人 · 与 2 位亲属共享 · 证件号 330825********2418</span>
+                  </span>
+                  <span class="tag teal">默认</span>
+                  <svg class="ico chev"><use href="#i-chev-r"/></svg>
+                </button>
+                <div class="row-between mt-10" style="padding:0 2px">
+                  <span class="sub-sm">最近下单：12-25 半天陪诊</span>
+                  <button type="button" class="link-btn" data-goto="patient-share">管理共享成员（3）<svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
                 </div>
-                <div class="field-block">
-                  <label class="field-label" for="pName">姓名</label>
-                  <input class="input" id="pName" value="李桂兰">
+
+                <div class="sec-head"><h3>亲属共享给我的</h3><span>1 位</span></div>
+                <button type="button" class="patient-card" data-goto="patient-view">
+                  <span class="avatar amber">陈</span>
+                  <span class="grow">
+                    <b>陈**</b><span class="rel">父亲 · 71 岁</span>
+                    <span class="sub">哥哥 陈志强 创建 · 12-20 加入</span>
+                  </span>
+                  <span class="tag outline no-dot">只读</span>
+                  <svg class="ico chev"><use href="#i-chev-r"/></svg>
+                </button>
+
+                <div class="alert teal mt-14">
+                  <svg class="ico"><use href="#i-shield"/></svg>
+                  <div>隐私保管：列表与下单全程脱敏；证件号、病历摘要、过敏史与风险项加密保存，查看完整内容需短信验证码，并记入访问日志。</div>
                 </div>
-                <div class="chips-wrap mt-12">
-                  <span class="tag plain no-dot">女</span>
-                  <span class="tag plain no-dot">1958 年出生 · 68 岁</span>
-                  <span class="tag plain no-dot">青禾县</span>
-                </div>
-                <div class="field-block">
-                  <label class="field-label" for="pRel">与你的关系</label>
-                  <input class="input" id="pRel" value="母亲">
-                </div>
-                <div class="field-block">
-                  <label class="field-label" for="pNote">给陪护员的备注</label>
-                  <textarea class="textarea" id="pNote">耳背，请说方言。</textarea>
-                </div>
-                <div class="field-block">
-                  <div class="bound-card">
-                    <b>敏感信息已加密保存</b><br>病历摘要、过敏史、身份证号单独加密，仅本次服务授权范围内的陪护员与值班调度在服务期间可查看，查看会留痕。
-                  </div>
-                </div>
-                <div class="field-block">
-                  <div class="bound-card">
-                    <b>当前授权范围：</b>下单、取号、陪同检查、取药、取报告（有效期至 2027-06-30）。<br>
-                    <button type="button" class="link-btn mt-6" data-goto="consent">查看授权与同意书 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
-                  </div>
-                </div>
+                <p class="sub-sm mt-10">每位被服务人下单前，均需由下单人本人单独签署《代办授权书（本单）》，授权只对当次服务生效。</p>
+                <div style="height:6px"></div>
               </div>
               <div class="actionbar">
-                <button type="button" class="btn btn-primary btn-block btn-lg" data-toast="已保存 · 修改敏感字段需重新授权">保存档案</button>
+                <button type="button" class="btn btn-primary btn-block btn-lg" data-goto="patient-new"><svg class="ico"><use href="#i-plus"/></svg>添加被服务人</button>
+              </div>
+            </section>
+
+            <!-- A12d 添加被服务人 -->
+            <section class="view" data-view="patient-new" aria-label="添加被服务人">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="patient"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>添加被服务人</h2>
+              </div>
+              <div class="app-scroll">
+                <h3 class="h-page" style="font-size:20px">要照顾的是谁？</h3>
+                <p class="sub mt-6">先填最小必要的基础信息；保存后你就是创建者，可以邀请其他亲属一起照护。</p>
+
+                <div class="card mt-14">
+                  <div class="field-block" style="margin-top:0">
+                    <label class="field-label" for="pnName">姓名</label>
+                    <input class="input" id="pnName" placeholder="请输入真实姓名（仅创建者可见）" autocomplete="off">
+                    <p class="sub-sm mt-6">列表和下单会脱敏显示为「李**」，真实姓名只在你的编辑页可见。</p>
+                  </div>
+                  <div class="row" style="gap:8px">
+                    <div class="field-block grow" style="min-width:0">
+                      <label class="field-label" for="pnRel">与你的关系</label>
+                      <select class="input" id="pnRel">
+                        <option value="" selected>请选择关系</option>
+                        <option>父亲</option>
+                        <option>母亲</option>
+                        <option>岳父</option>
+                        <option>岳母</option>
+                        <option>公公</option>
+                        <option>婆婆</option>
+                        <option>配偶</option>
+                        <option>子女</option>
+                        <option>其他亲属</option>
+                      </select>
+                    </div>
+                    <div class="field-block" style="width:106px;flex:none">
+                      <label class="field-label" for="pnBirth">出生年</label>
+                      <input class="input num" id="pnBirth" inputmode="numeric" placeholder="如 1958">
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="pnRelLabel">自定义称谓（选填）</label>
+                    <input class="input" id="pnRelLabel" placeholder="例如：岳父、公公、大姨">
+                  </div>
+                  <div class="chips-wrap mt-10">
+                    <span class="tag plain no-dot">青禾县</span>
+                    <span class="tag plain no-dot">默认医院：青禾县人民医院</span>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="pnNote">给陪护员的备注（选填）</label>
+                    <textarea class="textarea" id="pnNote" placeholder="例如：耳背，请说方言；采血后要按压 5 分钟"></textarea>
+                  </div>
+                </div>
+
+                <div class="bound-card mt-12">
+                  <b>敏感信息可以稍后补充：</b>证件号、病历摘要、过敏史与风险项单独加密保存；仅创建者可填写，查看完整内容需短信复核并记入访问日志。
+                </div>
+                <div class="bound-card mt-10">
+                  <b>每单单独授权：</b>添加档案不需要签长期授权；每次下单时由下单人本人签署《代办授权书（本单）》，只对当次服务生效。
+                </div>
+                <p class="sub-sm mt-10">每人最多创建 10 位被服务人；保存后可按需邀请亲属共享（每位被服务人最多 6 位生效成员，含创建者）。</p>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="patientNewSave">保存并添加</button>
+              </div>
+            </section>
+
+            <!-- A12a 档案编辑 · 创建者 -->
+            <section class="view" data-view="patient-edit" aria-label="编辑被服务人">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="patient"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>编辑被服务人</h2>
+                <span class="spacer"></span>
+                <span class="tag teal no-dot">我创建的</span>
+              </div>
+              <div class="app-scroll">
+                <div class="readonly-strip">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <span>仅创建者 陈晓燕 可编辑；基础信息改动会同步给共享亲属。共享成员：<button type="button" class="link-btn" data-goto="patient-share">邀请 / 移除 <svg class="ico" style="width:11px;height:11px"><use href="#i-chev-r"/></svg></button></span>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">基础信息</div>
+                  <div class="field-block" style="margin-top:10px">
+                    <label class="field-label" for="peName">姓名</label>
+                    <input class="input" id="peName" value="李桂兰" autocomplete="name">
+                  </div>
+                  <div class="row" style="gap:8px">
+                    <div class="field-block grow" style="min-width:0">
+                      <label class="field-label" for="peRel">与你的关系</label>
+                      <select class="input" id="peRel">
+                        <option selected>母亲</option>
+                        <option>父亲</option>
+                        <option>岳父</option>
+                        <option>岳母</option>
+                        <option>公公</option>
+                        <option>婆婆</option>
+                        <option>配偶</option>
+                        <option>子女</option>
+                        <option>其他亲属</option>
+                      </select>
+                    </div>
+                    <div class="field-block" style="width:106px;flex:none">
+                      <label class="field-label" for="peBirth">出生年</label>
+                      <input class="input num" id="peBirth" inputmode="numeric" value="1958">
+                    </div>
+                  </div>
+                  <div class="chips-wrap mt-10">
+                    <span class="tag plain no-dot">女</span>
+                    <span class="tag plain no-dot">青禾县</span>
+                    <span class="tag plain no-dot">默认医院：青禾县人民医院</span>
+                  </div>
+                  <p class="sub-sm mt-8">关系可选：父亲 / 母亲 / 岳父 / 岳母 / 公公 / 婆婆 / 配偶 / 子女 / 其他亲属；也可以直接填写自定义称谓。</p>
+                  <div class="field-block">
+                    <label class="field-label" for="peNote">给陪护员的备注</label>
+                    <textarea class="textarea" id="peNote">耳背，请说方言。</textarea>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="row-between"><span class="card-title">敏感信息</span><span class="tag amber">已加密</span></div>
+                  <p class="sub-sm mt-4">单独加密保存，默认只显示掩码；查看完整内容需短信复核，每次查看都会留痕。</p>
+                  <div class="mask-field"><span class="k">身份证号</span><span class="v num" data-sensitive="idCard" data-locked="0" data-masked="330825********2418" data-plain="330825195803124218">330825********2418</span></div>
+                  <div class="mask-field"><span class="k">病历摘要</span><span class="v locked" data-sensitive="medical" data-locked="1" data-masked="•••••• 已加密，查看需短信复核" data-plain="高血压 2 级，规律服药（2026-11 县医院复查）">•••••• 已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">过敏史</span><span class="v locked" data-sensitive="allergy" data-locked="1" data-masked="•••••• 已加密，查看需短信复核" data-plain="青霉素过敏">•••••• 已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">风险项</span><span class="v locked" data-sensitive="risk" data-locked="1" data-masked="•••••• 2 项风险已加密，查看需短信复核" data-plain="跌倒风险（中）、认知障碍风险（低）">•••••• 2 项风险已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">紧急联系人</span><span class="v" data-sensitive="contact" data-locked="0" data-masked="陈志强（哥哥）138****5521" data-plain="陈志强（哥哥）138 0013 5521">陈志强（哥哥）138****5521</span></div>
+                  <div class="alert teal reveal-stamp mt-10" hidden><svg class="ico"><use href="#i-shield"/></svg><div>本次查看已记入访问日志；离开页面后恢复掩码。</div></div>
+                  <button type="button" class="btn btn-ghost btn-block mt-12" data-sheet="reveal"><svg class="ico"><use href="#i-shield"/></svg>查看完整信息（短信复核）</button>
+                  <p class="sub-sm mt-8">修改敏感信息需重新短信复核；仅创建者可以修改。</p>
+                </div>
+
+                <div class="bound-card mt-12">
+                  <b>共享 3 人：</b>你（创建者）、陈志强（哥哥）、陈晓丽（妹妹）。<br>
+                  <button type="button" class="link-btn mt-6" data-goto="patient-share">管理共享成员 <svg class="ico" style="width:12px;height:12px"><use href="#i-chev-r"/></svg></button>
+                </div>
+
+                <div class="menu mt-12">
+                  <button type="button" class="danger" data-toast="演示：有进行中订单时不能删除档案（48004）"><svg class="ico"><use href="#i-x"/></svg>删除档案</button>
+                </div>
+                <p class="sub-sm mt-8">仅创建者可删除；任意共享成员名下有进行中订单时不能删除。删除后成员关系一并失效，历史订单快照仍保留。</p>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-primary btn-block btn-lg" data-toast="已保存 · 修改敏感信息需重新短信复核">保存档案</button>
+              </div>
+            </section>
+
+            <!-- A12b 共享成员 · 创建者 -->
+            <section class="view" data-view="patient-share" aria-label="共享成员">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="patient"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>共享成员</h2>
+              </div>
+              <div class="app-scroll">
+                <div class="card card-tight">
+                  <div class="patient-row">
+                    <span class="avatar">李</span>
+                    <div class="grow">
+                      <div style="font-size:14px;font-weight:800">李** <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></div>
+                      <div class="sub">由你创建 · 与 2 位亲属共享</div>
+                    </div>
+                    <span class="tag teal">创建者</span>
+                  </div>
+                </div>
+
+                <div class="sec-head"><h3>当前成员</h3><span>最多 6 人（含创建者）</span></div>
+                <div class="card">
+                  <div class="member-row">
+                    <span class="avatar sm">燕</span>
+                    <div class="grow"><b>陈晓燕（你）</b><span class="sub">女儿 · 创建者 · 2026-12-10 创建</span></div>
+                    <span class="tag teal no-dot">创建者</span>
+                  </div>
+                  <div class="member-row">
+                    <span class="avatar sm amber">强</span>
+                    <div class="grow"><b>陈志强</b><span class="sub">哥哥 · 2026-12-20 通过邀请加入</span></div>
+                    <button type="button" class="link-btn" data-toast="已移除共享成员 陈志强（演示）">移除</button>
+                  </div>
+                  <div class="member-row">
+                    <span class="avatar sm amber">丽</span>
+                    <div class="grow"><b>陈晓丽</b><span class="sub">妹妹 · 2026-12-21 通过邀请加入</span></div>
+                    <button type="button" class="link-btn" data-toast="已移除共享成员 陈晓丽（演示）">移除</button>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="card-title">邀请亲属共享</div>
+                  <p class="sub mt-4">邀请码 24 小时内有效、仅可使用一次；发给兄弟姐妹或配偶，对方登录后确认关系即可加入。</p>
+                  <div class="invite-code" id="inviteCode">GC-7K2P-9M</div>
+                  <div class="row" style="gap:8px">
+                    <button type="button" class="btn btn-primary btn-sm grow" data-toast="已生成新邀请码：GC-7K2P-9M · 24 小时内有效（演示）">生成邀请码</button>
+                    <button type="button" class="btn btn-ghost btn-sm grow" data-toast="邀请链接已复制（演示）">复制邀请链接</button>
+                  </div>
+                  <p class="sub-sm mt-8">链接形如 guardcare://patient-invite?code=…；服务端只保存哈希，过期或使用后自动失效。</p>
+                </div>
+
+                <div class="bound-card mt-12">
+                  <b>共享成员能做什么：</b>查看脱敏档案；短信复核后查看敏感信息；每单自行签署授权并下单；查看加入之后该被服务人的订单进度与服务记录（只读）。<br>
+                  <b class="no-line">不能做什么：</b>编辑档案、邀请或移除成员、删除档案；操作他人订单的支付、退款、取消、确认与评价。
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost btn-block" data-toast="已复制邀请消息，可粘贴给亲属（演示）">发送邀请给家人</button>
+              </div>
+            </section>
+
+            <!-- A12c 档案只读 · 共享成员视角 -->
+            <section class="view" data-view="patient-view" aria-label="共享成员视角">
+              <div class="appbar">
+                <button type="button" class="iconbtn" aria-label="返回" data-goto="patient"><svg class="ico"><use href="#i-chev-l"/></svg></button>
+                <h2>被服务人</h2>
+                <span class="spacer"></span>
+                <span class="tag outline no-dot">只读</span>
+              </div>
+              <div class="app-scroll">
+                <div class="readonly-strip">
+                  <svg class="ico"><use href="#i-info"/></svg>
+                  <span>由 <b style="color:var(--ink)">哥哥 陈志强</b> 创建并管理。你作为共享成员可以查看脱敏档案、短信复核后查看敏感信息，并每单自行签授权下单；基础信息只有创建者可改。</span>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="patient-row">
+                    <span class="avatar amber">陈</span>
+                    <div class="grow">
+                      <div style="font-size:15px;font-weight:800">陈** <span style="font-weight:600;color:var(--muted);font-size:12px">父亲 · 71 岁</span></div>
+                      <div class="sub">哥哥 陈志强 创建 · 你于 2026-12-20 加入共享</div>
+                    </div>
+                    <span class="tag outline no-dot">只读</span>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="pvName">姓名</label>
+                    <input class="input" id="pvName" value="陈**" disabled>
+                  </div>
+                  <div class="row" style="gap:8px">
+                    <div class="field-block grow" style="min-width:0">
+                      <label class="field-label" for="pvRel">与你的关系</label>
+                      <input class="input" id="pvRel" value="父亲" disabled>
+                    </div>
+                    <div class="field-block" style="width:106px;flex:none">
+                      <label class="field-label" for="pvBirth">出生年</label>
+                      <input class="input num" id="pvBirth" value="1955" disabled>
+                    </div>
+                  </div>
+                  <div class="field-block">
+                    <label class="field-label" for="pvNote">给陪护员的备注</label>
+                    <textarea class="textarea" id="pvNote" disabled>腿脚不便，出门需轮椅；听力和表达正常。</textarea>
+                  </div>
+                </div>
+
+                <div class="card mt-12">
+                  <div class="row-between"><span class="card-title">敏感信息</span><span class="tag amber">已加密</span></div>
+                  <p class="sub-sm mt-4">默认只显示掩码；查看完整内容需短信复核，每次查看都会留痕。</p>
+                  <div class="mask-field"><span class="k">身份证号</span><span class="v num" data-sensitive="idCard" data-locked="0" data-masked="330825********1552" data-plain="330825195502081552">330825********1552</span></div>
+                  <div class="mask-field"><span class="k">病历摘要</span><span class="v locked" data-sensitive="medical" data-locked="1" data-masked="•••••• 已加密，查看需短信复核" data-plain="冠心病稳定期，长期服药；2026-10 复查">•••••• 已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">过敏史</span><span class="v locked" data-sensitive="allergy" data-locked="1" data-masked="•••••• 已加密，查看需短信复核" data-plain="无已知过敏史">•••••• 已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">风险项</span><span class="v locked" data-sensitive="risk" data-locked="1" data-masked="•••••• 2 项风险已加密，查看需短信复核" data-plain="跌倒风险（高）、行动不便需轮椅">•••••• 2 项风险已加密，查看需短信复核</span></div>
+                  <div class="mask-field"><span class="k">紧急联系人</span><span class="v" data-sensitive="contact" data-locked="0" data-masked="陈晓燕（女儿）138****6021" data-plain="陈晓燕（女儿）138 0013 6021">陈晓燕（女儿）138****6021</span></div>
+                  <div class="alert teal reveal-stamp mt-10" hidden><svg class="ico"><use href="#i-shield"/></svg><div>本次查看已记入访问日志；离开页面后恢复掩码。</div></div>
+                  <button type="button" class="btn btn-ghost btn-block mt-12" data-sheet="reveal"><svg class="ico"><use href="#i-shield"/></svg>查看完整信息（短信复核）</button>
+                  <p class="sub-sm mt-8">修改敏感信息仅创建者 陈志强 可操作。</p>
+                </div>
+
+                <div class="bound-card mt-12">
+                  <b>共享信息：</b>创建者 陈志强（哥哥）· 共享成员 3 人 · 你的加入时间 2026-12-20。<br>
+                  你可见 2026-12-20 之后、该被服务人下的订单；支付金额、合同与授权书原件仅下单人可见。
+                </div>
+                <div class="menu mt-12">
+                  <button type="button" class="danger" data-toast="已退出共享（演示）：自己下的订单仍可查看"><svg class="ico"><use href="#i-x"/></svg>退出共享</button>
+                </div>
+                <div style="height:6px"></div>
+              </div>
+              <div class="actionbar">
+                <button type="button" class="btn btn-ghost" style="flex:none" data-toast="已退出共享（演示）">退出</button>
+                <button type="button" class="btn btn-primary grow" data-goto="order-create">为 TA 下单（每单签授权）</button>
               </div>
             </section>
 
@@ -1130,7 +1569,7 @@
                   <button type="button" data-doc="contract"><svg class="ico"><use href="#i-doc"/></svg>服务合同<span class="val">v2026-12 · 已签署</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
                   <button type="button" data-doc="risk"><svg class="ico"><use href="#i-shield"/></svg>风险告知与应急预案<span class="val">v2026-12 · 已签署</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
                   <button type="button" data-doc="privacy"><svg class="ico"><use href="#i-shield"/></svg>隐私政策与敏感信息单独同意<span class="val">v2026-12 · 单独同意</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
-                  <button type="button" data-doc="auth"><svg class="ico"><use href="#i-doc"/></svg>代办授权与取药取报告授权书<span class="val">至 2027-06-30</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
+                  <button type="button" data-doc="auth"><svg class="ico"><use href="#i-doc"/></svg>代办授权书（本单）<span class="val">GC2612250142 · 仅限本单</span><svg class="ico chev"><use href="#i-chev-r"/></svg></button>
                 </div>
 
                 <div class="card mt-12">
@@ -1164,8 +1603,8 @@
                   <div class="sec-head"><h3>可开票订单</h3><span>已完成</span></div>
                   <div class="card card-tight">
                     <div class="row">
-                      <span class="avatar sm">兰</span>
-                      <div class="grow"><b style="font-size:13px">住院陪护（白班）· 李桂兰</b><div class="sub-sm">GC2612170038 · 12-17 · 实付 ¥180.00</div></div>
+                      <span class="avatar sm">李</span>
+                      <div class="grow"><b style="font-size:13px">住院陪护（白班）· 李**</b><div class="sub-sm">GC2612170038 · 12-17 · 实付 ¥180.00</div></div>
                       <span class="tag teal">可开票</span>
                     </div>
                   </div>
@@ -1226,8 +1665,8 @@
                     <div class="field-label"><span>关联订单</span></div>
                     <div class="card card-tight">
                       <div class="row">
-                        <span class="avatar sm">兰</span>
-                        <div class="grow"><b style="font-size:13px">GC2612250142 · 半天陪诊</b><div class="sub-sm">李桂兰 · 青禾县人民医院 · 服务中</div></div>
+                        <span class="avatar sm">李</span>
+                        <div class="grow"><b style="font-size:13px">GC2612250142 · 半天陪诊</b><div class="sub-sm">李** · 青禾县人民医院 · 服务中</div></div>
                         <span class="tag amber no-dot">进行中</span>
                       </div>
                     </div>
@@ -1296,7 +1735,7 @@
                     <span class="duty-time num">8h</span>
                   </div>
                   <div class="duty-meta">
-                    <span>李桂兰 <b>住院陪护</b></span><span>·</span><span>陪护员 <b>王建国</b></span>
+                    <span>李** <b>住院陪护</b></span><span>·</span><span>陪护员 <b>王建国</b></span>
                   </div>
                   <div class="duty-foot">
                     <span>08:02 签到 · 18:05 提交交接单 · 18:20 家属确认</span>
@@ -1353,9 +1792,9 @@
                   <div class="card-title">订单信息</div>
                   <dl class="mt-6">
                     <div class="kv"><dt>服务</dt><dd>住院陪护（白班）08:00–18:00</dd></div>
-                    <div class="kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
+                    <div class="kv"><dt>被服务人</dt><dd>李**（母亲 · 68 岁）</dd></div>
                     <div class="kv"><dt>医院</dt><dd>青禾县中医院 · 住院部 5F</dd></div>
-                    <div class="kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
+                    <div class="kv"><dt>合同 / 同意书 / 授权</dt><dd>v2026-12 已签署（含本单代办授权书）</dd></div>
                     <div class="kv"><dt>实付</dt><dd class="num">¥180.00 · 微信支付</dd></div>
                   </dl>
                 </div>
@@ -1367,6 +1806,47 @@
               </div>
             </section>
           </div><!-- /app -->
+
+          <!-- 弹层：选择被服务人 -->
+          <div class="sheet-mask" id="sheetPatient" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="选择被服务人">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3>给谁下单</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <p class="sub-sm mt-6">列表全程脱敏；下单前会为本次服务单独签署《代办授权书（本单）》。</p>
+              <div class="stack gap-8 mt-12">
+                <button type="button" class="option selected" data-pick-patient="li" aria-pressed="true">
+                  <span class="avatar sm">李</span>
+                  <span class="grow"><span class="opt-title">李** <span style="font-weight:600;color:var(--muted);font-size:12px">母亲 · 68 岁</span></span><span class="opt-desc" style="display:block">默认被服务人 · 与 2 位亲属共享</span></span>
+                  <span class="radio-dot" style="margin-top:9px" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="option" data-pick-patient="chen" aria-pressed="false">
+                  <span class="avatar sm amber">陈</span>
+                  <span class="grow"><span class="opt-title">陈** <span style="font-weight:600;color:var(--muted);font-size:12px">父亲 · 71 岁</span></span><span class="opt-desc" style="display:block">哥哥 陈志强 创建 · 我是共享成员</span></span>
+                  <span class="radio-dot" style="margin-top:9px" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="row mt-12" style="gap:8px">
+                <button type="button" class="btn btn-ghost btn-sm grow" data-goto="patient">管理全部（2）</button>
+                <button type="button" class="btn btn-ghost btn-sm grow" data-goto="patient-new"><svg class="ico"><use href="#i-plus"/></svg>添加被服务人</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 弹层：敏感信息短信复核 -->
+          <div class="sheet-mask" id="sheetReveal" aria-hidden="true">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="查看敏感信息">
+              <div class="sheet-grip"></div>
+              <div class="row-between"><h3>查看敏感信息</h3><button type="button" class="iconbtn" data-close aria-label="关闭"><svg class="ico"><use href="#i-x"/></svg></button></div>
+              <p class="sub-sm mt-6">为保护被服务人隐私，查看完整内容需短信验证码；本次查看会记入访问日志（谁、何时、看了哪些字段）。</p>
+              <div class="field-block">
+                <label class="field-label" for="revealCode">短信验证码</label>
+                <label class="input-affix"><input id="revealCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="短信验证码" autocomplete="one-time-code"><button type="button" class="code-btn" id="revealSend">获取验证码</button></label>
+                <p class="sub-sm mt-6">验证码发送至账号绑定手机 <span class="num">138****6021</span>，5 分钟内有效；连续 5 次错误将作废。</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-block mt-14" id="revealConfirm">确认查看</button>
+              <button type="button" class="btn btn-ghost btn-block mt-8" data-close>取消</button>
+            </div>
+          </div>
 
           <!-- 弹层：合同摘录 -->
           <div class="sheet-mask" id="sheetContract" aria-hidden="true">
@@ -1421,20 +1901,25 @@
     register: '<p><strong>注册账号</strong>：手机号 + 验证码 + 设置密码 + 确认密码 + 协议勾选；逐项校验后「注册并登录」。页面说明注册只建账号，下单前仍需单独签署告知与合同。</p>',
     forgot: '<p><strong>找回密码</strong>：三步进度条——验证手机号（短信验证码）→ 设置新密码（强度条与规则校验）→ 完成并返回登录；手机号停用给出客服兜底路径。</p>',
     home: '<p><strong>首页</strong>：最显眼的位置给「值守条」——正在进行的订单、到院时间、当前节点，一眼知道母亲现在在哪。</p><ul class="note-list"><li>四项服务按业务线平铺，价格带「起」字，最终以报价为准。</li><li>信任区只讲可验证的事：资质、500m 签到、合同边界。</li></ul>',
-    orders: '<p><strong>我的订单</strong>：进行中的订单用琥珀色 live 标签优先露出，历史单沉到底部；按状态分段筛选。</p>',
-    'order-create': '<p><strong>预约与报价</strong>：选服务 → 选患者 → 选医院 → 选时段，全程不离开一屏；右侧报价随选项即时变化。</p><ul class="note-list"><li>价格用整数分计算、展示两位小数。</li><li>「包含 / 不包含」写进下单前，而不是藏在合同里。</li><li>可切换半天 / 全天 / 住院陪护 / 接送进行体验。</li></ul>',
-    consent: '<p><strong>告知与签署</strong>：三份文件逐项勾选，未勾满不能去支付；每份都能当场看摘录（可点开查看）。</p><ul class="note-list"><li>敏感个人信息单独同意，不和服务合同打包。</li><li>签名区写明签署时间与短信存证。</li></ul>',
+    orders: '<p><strong>我的订单</strong>：进行中的订单用琥珀色 live 标签优先露出，历史单沉到底部；按状态分段筛选。共享成员下单的同被服务人订单以「共享可见 · 只读」标出，只展示进度与记录（点开体验 A7b）。</p>',
+    'order-create': '<p><strong>预约与报价</strong>：选服务 → 选被服务人（底部弹层，默认/最近使用优先）→ 选医院 → 选时段，全程不离开一屏；右侧报价随选项即时变化。</p><ul class="note-list"><li>点「给谁下单」可切换到其他被服务人，或去「管理全部」添加；没有档案时引导先添加。</li><li>价格用整数分计算、展示两位小数；「包含 / 不包含」写进下单前。</li><li>可切换半天 / 全天 / 住院陪护 / 接送进行体验。</li></ul>',
+    consent: '<p><strong>告知与签署</strong>：四份文件逐项勾选，未勾满不能去支付；每份都能当场看摘录。</p><ul class="note-list"><li>敏感个人信息单独同意，不和服务合同打包。</li><li>《代办授权书》按单单独签：仅限本单服务项，有效期至服务结束 +24 小时，不设档案级长期授权。</li><li>签署人固定为下单人本人（陈晓燕），并写明短信存证。</li></ul>',
     pay: '<p><strong>确认支付</strong>：金额放大，底部说明收款主体与取消退款规则，避免「二清」与预付误解。</p>',
     order: '<p><strong>订单详情</strong>：顶部仍是值守条，下面是六段进度、陪护员资质、按时间排列的交接记录与记录照片。</p><ul class="note-list"><li>右上角「订单：待确认」可切换状态，查看交接单提交后的页面变化。</li><li>敏感字段脱敏；定位只在服务窗口开启的说明写在记录里。</li></ul>',
     handover: '<p><strong>服务交接单</strong>：复刻纸质交接单的阅读感——抬头、事项、签字、时间。家属核对的是可追溯事实，不是聊天截图。</p><ul class="note-list"><li>「有异议」会触发客服介入并暂缓结算。</li><li>确认后进入评价，24h 未确认由后台自动确认。</li></ul>',
     review: '<p><strong>评价</strong>：星级默认可点选、标签可多选，文案只问体验，不诱导好评。</p>',
     done: '<p><strong>完成</strong>：用一句「这一单，妥了。」收尾，同时告诉家属下一步去哪看记录、钱怎么结算。</p>',
-    profile: '<p><strong>我的</strong>：身份、家人档案、订单与合同入口。脱敏展示手机号与证件号。</p>',
-    patient: '<p><strong>家人档案</strong>：只收最小必要信息；敏感字段加密保存，授权范围与有效期明示。</p>',
+    profile: '<p><strong>我的</strong>：身份、被服务人、订单与合同入口。被服务人与手机号脱敏展示；「添加被服务人」进入创建表单。</p>',
+    patient: '<p><strong>被服务人</strong>：像通讯录一样管理多位父母/亲属，列表只展示脱敏姓名、关系、年龄与共享状态；分为「我创建的」与「亲属共享给我的」，默认与只读标签一眼可辨。</p><ul class="note-list"><li>列表与下单全程脱敏，证件号只露前 6 后 4；不展示任何敏感明文。</li><li>最多创建 10 位；点卡片进入编辑（创建者）或只读详情（共享成员）。</li></ul>',
+    'patient-edit': '<p><strong>编辑被服务人（创建者）</strong>：基础信息 + 给陪护员的备注 + 敏感信息。敏感字段默认掩码，点「查看完整信息」需短信验证码并记入访问日志；离开页面恢复掩码。</p><ul class="note-list"><li>只有创建者可编辑；基础信息改动同步给共享成员。</li><li>修改敏感信息需重新短信复核；删除档案前会检查进行中订单（有则拒 48004）。</li></ul>',
+    'patient-share': '<p><strong>共享成员（创建者）</strong>：展示成员、关系称谓与加入时间；仅创建者可生成 24 小时一次性邀请码、移除成员。</p><ul class="note-list"><li>生效成员上限 6 人（含创建者）；重新生成邀请码会使旧码失效。</li><li>成员不能编辑档案、邀请/移除成员或删除档案。</li></ul>',
+    'patient-view': '<p><strong>共享成员视角（只读）</strong>：他人创建的档案基础信息只读、敏感信息默认掩码（短信复核可查看并留痕）；可「为 TA 下单」并每单自行签授权，也可退出共享。</p><ul class="note-list"><li>共享成员可见加入之后该被服务人的订单（只读）。</li><li>退出或移除后立即失去该档案及他人订单的可见性；自己下的单仍可见。</li></ul>',
+    'patient-new': '<p><strong>添加被服务人</strong>：只收最小必要基础信息（真实姓名、关系、出生年、县区、给陪护员的备注）；保存后成为创建者。</p><ul class="note-list"><li>真实姓名只在创建者编辑页出现；列表与下单统一脱敏。</li><li>敏感信息可稍后补充；不签长期授权，每单下单时由下单人签署《代办授权书（本单）》。</li><li>保存成功后回到被服务人列表（演示直接返回）。</li></ul>',
     notifications: '<p><strong>消息中心</strong>：只推订单进度、服务记录与合规提醒，营销默认关闭；点任意一条会标为已读并跳到对应页面。</p>',
-    contracts: '<p><strong>合同与同意书</strong>：把「签了什么」摆出来——服务合同、风险告知、敏感信息单独同意、代办授权书按版本留存，点任一文件看摘录，另列归档版本。</p>',
+    contracts: '<p><strong>合同与同意书</strong>：把「签了什么」摆出来——服务合同、风险告知、敏感信息单独同意、按单《代办授权书》按版本留存，点任一文件看摘录，另列归档版本。</p>',
     invoice: '<p><strong>发票申请</strong>：只列已完成且 7 日内可开票的订单；发票类型、抬头、邮箱可改，提交后给出明确的下一步。点「提交开票申请」试试校验与成功态。</p>',
     'after-sales': '<p><strong>售后与客服</strong>：不把问题藏进「联系客服」电话里——关联订单、问题类型、经过、凭证一步填完；页面明示提交即建工单并暂缓结算。</p>',
+    'order-shared': '<p><strong>共享订单 · 只读</strong>：同被服务人的生效成员可见对方加入后创建的订单——只看进度、时间线、服务记录与陪护员；金额、发票、合同/授权书与任何操作按钮都不出现。</p>',
     'order-history': '<p><strong>历史订单详情</strong>：同样是完整的一单——全部完成态进度、陪护员、服务记录、我的评价与开票入口；底部可直接「再次预约」。</p>'
   };
 
@@ -1458,6 +1943,8 @@
     if(id === 'login') resetLoginForm();
     if(id === 'register') resetRegForm();
     if(id === 'forgot') resetForgot();
+    if(id === 'patient-edit' || id === 'patient-view') resetReveal();
+    if(id === 'patient-new') resetPatientNew();
     try { history.replaceState(null, '', '#' + id); } catch(err) {}
   }
   function resetInvoice(){
@@ -1472,12 +1959,16 @@
     let mask;
     if(name === 'photos'){
       mask = $('#sheetPhotos');
+    } else if(name === 'reveal'){
+      mask = $('#sheetReveal');
+    } else if(name === 'patientPicker'){
+      mask = $('#sheetPatient');
     } else {
       const docs = {
         risk: { title:'风险告知与应急预案（摘录）', body:'<h4>我们会怎么做</h4><p>老人出现头晕、跌倒、胸闷等情况时，陪护员第一时间呼叫现场医护人员，不擅自搬动或给药；随后同步家属与县站值班调度，并在 10 分钟内提交异常记录。</p><h4>需要你知道的边界</h4><p>陪诊员不是医护人员，不做检查结果判读、不建议或调整用药、不替代家属签署任何医疗文书。</p><h4>应急联系</h4><p>县站值班：400-000-0000 转 2；紧急情况请同时拨打 120。</p>' },
         privacy: { title:'敏感个人信息处理规则（摘录）', body:'<h4>收集哪些</h4><p>健康信息（病历摘要、过敏史、行动能力）、行踪轨迹（服务窗口内的定位）与证件信息，均为提供本次陪护所必需。</p><h4>怎么用</h4><p>字段加密存储；仅本单陪护员与值班调度在服务期间可查看；查看、导出均记录访问日志。</p><h4>你的权利</h4><p>可随时撤回同意、申请更正或删除；撤回不影响撤回前已进行的处理。单独同意不与其他条款捆绑。</p>' },
         contract: { title:'服务合同要点（摘录）', body:'<h4>服务内容</h4><p>半天陪诊（4 小时内）：取号引导、陪同候诊与检查、取药取报告、记录医嘱、向家属汇报。不含判读结果、医疗建议、调整用药、替代签字。</p><h4>费用</h4><p>服务费 ¥128.00，全额预付至平台对公账户，平台开具发票；不设可提现余额。</p><h4>取消与退款</h4><p>服务开始前取消，按距离服务开始的时间阶梯试算退款；服务开始后不中断已开始的照护，争议走售后与事故工单流程。</p>' },
-        auth: { title:'代办授权与取药取报告授权书（摘录）', body:'<h4>授权范围</h4><p>仅限：下单、取号、陪同检查、代取药、代取检查报告；不包含签署医疗文书、代为决定诊疗方案。</p><h4>有效期</h4><p>2026-12-25 至 2027-06-30，可随时在家人档案中撤回。</p><h4>证据留存</h4><p>授权书编号、签署时间、签署设备与短信存证一并留存，查看与使用均记入访问日志。</p>' }
+        auth: { title:'代办授权书（本单）（摘录）', body:'<h4>授权范围</h4><p>仅限本单：下单、取号、陪同检查、代取药、代取检查报告；不包含签署医疗文书、代为决定诊疗方案，也不可用于其他订单。</p><h4>有效期</h4><p>自本单服务日 00:00 起，至本单服务结束时间后 24 小时止；订单取消或全额退款后自动失效。</p><h4>签署人与存证</h4><p>由下单人本人签署（本单：陈晓燕，李** 的女儿）；电子签名、签署时间与短信存证随本单留存，查看与使用均记入访问日志。</p>' }
       };
       const d = docs[name] || docs.contract;
       $('#docTitle').textContent = d.title;
@@ -1555,6 +2046,54 @@
     refreshConsent();
   }));
 
+  /* ---------- 被服务人选择 / 敏感信息短信复核 ---------- */
+  const patients = {
+    li: { avatar:'李', avatarClass:'', name:'李**', meta:'母亲 · 68 岁', desc:'默认被服务人 · 与 2 位亲属共享', relation:'李** 的女儿' },
+    chen: { avatar:'陈', avatarClass:'amber', name:'陈**', meta:'父亲 · 71 岁', desc:'哥哥 陈志强 创建 · 我是共享成员', relation:'陈** 的女儿' }
+  };
+  function selectPatient(key, silent){
+    const p = patients[key]; if(!p) return;
+    $('#patientOptAvatar').textContent = p.avatar;
+    $('#patientOptAvatar').className = 'avatar sm' + (p.avatarClass ? ' ' + p.avatarClass : '');
+    $('#patientOptName').innerHTML = p.name + ' <span style="font-weight:600;color:var(--muted);font-size:12px">' + p.meta + '</span>';
+    $('#patientOptDesc').textContent = p.desc;
+    const contractDesc = $('#contractDesc');
+    if(contractDesc) contractDesc.textContent = '半天陪诊 · ' + p.name + ' · 12-25 上午 · ¥128.00，含取消与退款规则。';
+    const paySub = $('#paySub'); if(paySub) paySub.textContent = '半天陪诊 · ' + p.name + ' · 12-25 上午';
+    const authRel = $('#authRelTag'); if(authRel) authRel.textContent = '陈晓燕 · ' + p.relation;
+    $$('[data-pick-patient]').forEach(b => { const on = b.dataset.pickPatient === key; b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    if(!silent) toast('已选择 ' + p.name + '（' + p.meta + '）');
+  }
+  function setSensitive(scope, on){
+    if(!scope) return;
+    $$('[data-sensitive]', scope).forEach(el => {
+      el.textContent = on ? el.dataset.plain : el.dataset.masked;
+      el.classList.toggle('locked', !on && el.dataset.locked === '1');
+    });
+    $$('.reveal-stamp', scope).forEach(s => s.hidden = !on);
+  }
+  function resetReveal(){
+    $$('[data-view="patient-edit"], [data-view="patient-view"]').forEach(v => setSensitive(v, false));
+    const c = $('#revealCode'); if(c) c.value = '';
+  }
+  function resetPatientNew(){
+    ['pnName','pnRelLabel','pnBirth','pnNote'].forEach(id => { const el = $('#' + id); if(el) el.value = ''; });
+    const r = $('#pnRel'); if(r) r.value = '';
+  }
+  $('#patientNewSave').addEventListener('click', () => {
+    if(!$('#pnName').value.trim()){ toast('请填写被服务人姓名'); $('#pnName').focus(); return; }
+    if(!$('#pnRel').value){ toast('请选择与你的关系'); $('#pnRel').focus(); return; }
+    toast('已添加被服务人（演示）');
+    go('patient');
+  });
+  $('#revealConfirm').addEventListener('click', () => {
+    if(digits($('#revealCode').value).length !== 6){ toast('请填写 6 位短信验证码（演示可输任意 6 位）'); $('#revealCode').focus(); return; }
+    const v = $(`[data-view="${current}"]`);
+    setSensitive(v, true);
+    closeSheets();
+    toast('已显示完整信息 · 本次查看已记入访问日志');
+  });
+
   /* ---------- 登录 / 注册 / 找回密码 ---------- */
   let loginTab = 'code';
   function setLoginTab(tab){
@@ -1598,6 +2137,7 @@
   $('#codeBtn').addEventListener('click', function(){ startSms(this); });
   $('#regSend').addEventListener('click', function(){ startSms(this); });
   $('#cfpSend').addEventListener('click', function(){ startSms(this); });
+  $('#revealSend').addEventListener('click', function(){ startSms(this); });
   $$('[data-eye]').forEach(b => b.addEventListener('click', function(){
     const i = $('#' + this.dataset.eye); const show = i.type === 'password';
     i.type = show ? 'text' : 'password'; this.textContent = show ? '隐藏' : '显示';
@@ -1680,6 +2220,8 @@
     if(notif) notif.classList.add('read');
     const goto = e.target.closest('[data-goto]');
     if(goto){ e.preventDefault(); go(goto.dataset.goto); return; }
+    const pick = e.target.closest('[data-pick-patient]');
+    if(pick){ selectPatient(pick.dataset.pickPatient); closeSheets(); return; }
     const sheet = e.target.closest('[data-sheet]');
     if(sheet){ openSheet(sheet.dataset.sheet); return; }
     const close = e.target.closest('[data-close]');

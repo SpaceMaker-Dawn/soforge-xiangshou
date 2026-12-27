@@ -247,6 +247,14 @@ func (f *fakeSMS) VerifyCaregiverCode(_ context.Context, phoneHash, code string)
 	}
 	return false
 }
+func (f *fakeSMS) SendPatientCode(_ context.Context, phoneHash, _ , scene string) (string, error) {
+	code := "654321"
+	f.codes[phoneHash] = code
+	return code, nil
+}
+func (f *fakeSMS) VerifyPatientCode(_ context.Context, phoneHash, scene, code string) bool {
+	return f.codes[phoneHash] == code && code != ""
+}
 func (f *fakeSMS) DevEcho() bool { return f.devEcho }
 
 func (f *fakeRoles) GetRole(string) (string, error) { return "", nil }
@@ -255,6 +263,7 @@ func (f *fakeRoles) EnsureRole(userID, roleCode string) error {
 	f.ensured = append(f.ensured, userID+":"+roleCode)
 	return nil
 }
+func (f *fakeRoles) ReloadPolicy() error { return nil }
 
 type customerFixture struct {
 	svc     *CustomerAuthService

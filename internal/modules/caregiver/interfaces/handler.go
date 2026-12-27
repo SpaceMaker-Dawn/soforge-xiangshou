@@ -12,10 +12,19 @@ import (
 )
 
 type Handler struct {
-	svc *caregiverapp.EligibilityService
+	svc         *caregiverapp.EligibilityService
+	profileRepo caregiverapp.SelfProfileRepo
+	profileMask caregiverapp.PhoneMasker
 }
 
 func NewHandler(svc *caregiverapp.EligibilityService) *Handler { return &Handler{svc: svc} }
+
+// SetSelfProfile wires the /caregiver/me repository + phone masker (bootstrap calls it; kept optional
+// so existing NewHandler call sites stay unchanged).
+func (h *Handler) SetSelfProfile(repo caregiverapp.SelfProfileRepo, mask caregiverapp.PhoneMasker) {
+	h.profileRepo = repo
+	h.profileMask = mask
+}
 
 func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 	g.GET("/caregivers", h.list)
@@ -23,7 +32,22 @@ func (h *Handler) RegisterProtected(g *gin.RouterGroup) {
 
 // RegisterCaregiverSelf mounts the caregiver's own eligibility read under /api/v1/caregiver.
 func (h *Handler) RegisterCaregiverSelf(g *gin.RouterGroup) {
+	g.GET("/me", h.myProfile)
 	g.GET("/me/eligibility", h.myEligibility)
+}
+
+func (h *Handler) myProfile(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	res, err := h.svc.SelfProfile(c.Request.Context(), p, h.profileRepo, h.profileMask)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
 }
 
 func (h *Handler) myEligibility(c *gin.Context) {
@@ -52,7 +76,9 @@ func (h *Handler) list(c *gin.Context) {
 		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	res, err := h.svc.List(c.Request.Context(), scope, c.Query("cursor"), limit)
+	res, err := h.svc.ListFiltered(c.Request.Context(), caregiverapp.CaregiverListFilter{
+		CountyID: scope, Status: c.Query("status"), Keyword: c.Query("keyword"), Cursor: c.Query("cursor"), Limit: limit,
+	})
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

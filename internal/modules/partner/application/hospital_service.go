@@ -16,7 +16,7 @@ import (
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/geo"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // hospitalAuditAction is registered in docs/工程规范与约定.md §7.4 (HOSPITAL_UPSERT, actor STAFF,
@@ -32,7 +32,7 @@ var ErrHospitalGone = errors.New("hospital row is no longer live")
 // needs to know the live (county, name) pair was taken by another request that won the race.
 var ErrHospitalDuplicate = errors.New("hospital county name already exists")
 
-// HospitalRow is one hospitals row (migrations/000008_hospital_service_locations.up.sql).
+// HospitalRow is one hospitals row (migrations/000001_init.up.sql).
 type HospitalRow struct {
 	ID          string  `json:"id"`
 	CountyID    string  `json:"countyId"`
@@ -217,8 +217,8 @@ func parseLocation(in *HospitalInput, required bool) (float64, float64, error) {
 	return lat, lng, nil
 }
 
-func (s *HospitalService) resolveCounty(ctx context.Context, p httptransport.Principal, requested string) (string, error) {
-	countyID, err := httptransport.ResolveCountyScope(p, requested)
+func (s *HospitalService) resolveCounty(ctx context.Context, p appctx.Principal, requested string) (string, error) {
+	countyID, err := appctx.ResolveCountyScope(p, requested)
 	if err != nil {
 		return "", err
 	}
@@ -261,7 +261,7 @@ func validateFreeText(in *HospitalInput, name string) error {
 
 // Create implements POST /api/v1/admin/hospitals (county_manager, or platform_admin through it).
 func (s *HospitalService) Create(
-	ctx context.Context, p httptransport.Principal, in HospitalInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, in HospitalInput, meta RequestMeta,
 ) (*HospitalRow, error) {
 	countyID, err := s.resolveCounty(ctx, p, in.CountyID)
 	if err != nil {
@@ -305,9 +305,9 @@ func (s *HospitalService) Create(
 // Update implements PUT /api/v1/admin/hospitals/:id. It is a full replace of the editable fields
 // (name/level/address/status) plus an optional coordinate pair, which is what the console form sends.
 func (s *HospitalService) Update(
-	ctx context.Context, p httptransport.Principal, hospitalID string, in HospitalInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, hospitalID string, in HospitalInput, meta RequestMeta,
 ) (*HospitalRow, error) {
-	countyScope, err := httptransport.ResolveCountyScope(p, "")
+	countyScope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +364,7 @@ func (s *HospitalService) Update(
 }
 
 func (s *HospitalService) auditUpsert(
-	ctx context.Context, p httptransport.Principal, row *HospitalRow, mode string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, row *HospitalRow, mode string, meta RequestMeta,
 ) {
 	if s.audit == nil {
 		return

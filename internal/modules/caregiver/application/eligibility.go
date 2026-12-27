@@ -52,6 +52,8 @@ type EligibilityRepo interface {
 	// (verified DESC, then latest expiry) so the self-view can label each type.
 	Credentials(ctx context.Context, caregiverID string) ([]CredentialItem, error)
 	ListCaregivers(ctx context.Context, countyID, cursor string, limit int) ([]CaregiverListItem, string, bool, error)
+	// ListCaregiversFiltered applies the optional status/keyword filters of GET /admin/caregivers.
+	ListCaregiversFiltered(ctx context.Context, countyID, status, keyword, cursor string, limit int) ([]CaregiverListItem, string, bool, error)
 }
 
 type EligibilityResult struct {
@@ -69,9 +71,14 @@ func NewEligibilityService(repo EligibilityRepo) *EligibilityService {
 	return &EligibilityService{repo: repo}
 }
 
-// CheckAssignable enforces the dispatch hard gate: caregiver exists, ACTIVE, same county and
-// holds verified, unexpired credentials (health cert, training, insurance; care-aide level when SKU requires it).
+// CheckAssignable enforces the dispatch hard gate: caregiver exists, ACTIVE and holds verified,
+// unexpired credentials (health cert, training, insurance; care-aide level when SKU requires it).
 // It returns 422 + 43001 with a reasons list when any check fails.
+//
+// Cross-county service (2026-12-27, 数据库设计 §3.9.8): a caregiver's county_id is the county station
+// they registered under and is NO LONGER a refusal reason — a caregiver may serve orders whose
+// patient county differs from theirs. The countyID argument is kept for call-site compatibility and
+// logging only.
 func (s *EligibilityService) CheckAssignable(ctx context.Context, caregiverID, countyID string, requiresCareAide bool, nowMs int64) (*EligibilityResult, error) {
 	reasons := make([]string, 0, 4)
 	c, err := s.repo.FindCaregiver(ctx, caregiverID)
@@ -83,9 +90,6 @@ func (s *EligibilityService) CheckAssignable(ctx context.Context, caregiverID, c
 	}
 	if c.Status != "ACTIVE" {
 		reasons = append(reasons, "CAREGIVER_NOT_ACTIVE")
-	}
-	if c.CountyID != countyID {
-		reasons = append(reasons, "COUNTY_MISMATCH")
 	}
 	valid, err := s.repo.ValidCredentialTypes(ctx, caregiverID, nowMs)
 	if err != nil {

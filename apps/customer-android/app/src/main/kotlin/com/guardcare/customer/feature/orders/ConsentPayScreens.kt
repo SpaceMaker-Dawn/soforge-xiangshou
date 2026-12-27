@@ -260,7 +260,13 @@ fun PayScreen(
                                 val result = repo.payOrder(order.id)
                                 paying = false
                                 when (result) {
-                                    is ApiResult.Success -> onPaid(result.data.id)
+                                    is ApiResult.Success -> {
+                                        // 远程模式下支付结果以渠道回调为准，订单此时可能仍是待支付状态。
+                                        if (result.data.paymentStatus != "PAID") {
+                                            showToast(context, "支付单已创建，请在支付渠道完成付款；支付结果以渠道回调为准")
+                                        }
+                                        onPaid(result.data.id)
+                                    }
                                     is ApiResult.Failure -> showToast(context, ErrorMessages.describe(result.error))
                                 }
                             }

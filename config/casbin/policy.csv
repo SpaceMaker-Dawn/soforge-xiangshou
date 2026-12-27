@@ -1,4 +1,5 @@
 p, role:platform_admin, *, /api/v1/admin/*, *
+p, role:platform_admin, *, /api/v1/admin/county-scope, GET
 p, role:ops_read, *, /api/v1/admin/orders, GET
 p, role:ops_read, *, /api/v1/admin/orders/:id, GET
 p, role:ops_read, *, /api/v1/admin/orders/:id/status-logs, GET

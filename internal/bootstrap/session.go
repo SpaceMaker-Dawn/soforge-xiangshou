@@ -67,7 +67,21 @@ func (r *sessionResolver) resolveCustomer(ctx context.Context, p httptransport.P
 		Name:      p.Name,
 		RoleCode:  iamdomain.RoleCustomer,
 		Channel:   "app",
+		// CountyID carries the bound customers.county_id for CUSTOMER sessions so the shared-order
+		// visibility check (订单 county_id = 会话县区) can filter in SQL. Empty until the customer has
+		// an archive with a county; visibility code treats empty as "no county filter".
+		CountyID: r.customerCounty(ctx, u.ID),
 	}, true, nil
+}
+
+// customerCounty returns the customer's bound county (customers.county_id) for order visibility.
+// Empty when the customer has no archive yet; the visibility rule then applies no county filter.
+func (r *sessionResolver) customerCounty(ctx context.Context, userID string) string {
+	profile, err := r.customers.FindProfile(ctx, userID)
+	if err != nil || profile == nil {
+		return ""
+	}
+	return profile.CountyID
 }
 
 // resolveCaregiver reloads the CAREGIVER login account and its linked archive. A session dies when

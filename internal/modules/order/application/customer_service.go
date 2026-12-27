@@ -15,7 +15,7 @@ import (
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
 	"guard-care/internal/shared/kernel/idem"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 const (
@@ -35,7 +35,10 @@ type CustomerService struct {
 	phones          PhoneDecryptor
 	consentVersion  string
 	contractVersion string
-	completionHook  CompletionHook
+	// authorizationVersion is the current per-order proxy authorization letter version
+	// (config compliance.authorizationVersion). Empty disables the check for legacy callers.
+	authorizationVersion string
+	completionHook       CompletionHook
 }
 
 func NewCustomerService(
@@ -49,6 +52,21 @@ func NewCustomerService(
 		store: store, tx: tx, prices: prices, phones: phones,
 		consentVersion: consentVersion, contractVersion: contractVersion,
 	}
+}
+
+// NewCustomerServiceWithAuthorization is NewCustomerService plus the per-order authorization letter
+// version check (config compliance.authorizationVersion). Orders created through this constructor
+// must carry a matching authorizationVersion or fail with 48005 (数据库设计 §3.9.6).
+func NewCustomerServiceWithAuthorization(
+	store CustomerStore,
+	tx TxRunner,
+	prices PriceProvider,
+	phones PhoneDecryptor,
+	consentVersion, contractVersion, authorizationVersion string,
+) *CustomerService {
+	svc := NewCustomerService(store, tx, prices, phones, consentVersion, contractVersion)
+	svc.authorizationVersion = authorizationVersion
+	return svc
 }
 
 func maskDisplayName(name string) string {
@@ -125,12 +143,14 @@ func normalizeCreateOrderInput(in CreateCustomerOrderInput, consentVersion, cont
 	out := CreateCustomerOrderInput{
 		SkuCode:          strings.ToUpper(strings.TrimSpace(in.SkuCode)),
 		PatientID:        strings.TrimSpace(in.PatientID),
+		HospitalID:       strings.TrimSpace(in.HospitalID),
 		HospitalName:     strings.TrimSpace(in.HospitalName),
 		ScheduledStartAt: in.ScheduledStartAt,
 		ScheduledEndAt:   in.ScheduledEndAt,
 		Remark:           strings.TrimSpace(in.Remark),
-		ConsentVersion:   strings.TrimSpace(in.ConsentVersion),
-		ContractVersion:  strings.TrimSpace(in.ContractVersion),
+		ConsentVersion:       strings.TrimSpace(in.ConsentVersion),
+		ContractVersion:      strings.TrimSpace(in.ContractVersion),
+		AuthorizationVersion: strings.TrimSpace(in.AuthorizationVersion),
 	}
 	if out.SkuCode == "" {
 		return out, validationField("请选择服务项目", "skuCode", "required")
@@ -198,6 +218,9 @@ func (s *CustomerService) findCustomer(ctx context.Context, userID string) (*Cus
 	return s.store.FindCustomerByUser(ctx, strings.TrimSpace(userID))
 }
 
+// customerOrderPayload builds the wrapper payload returned by write endpoints (create/confirm/review/cancel).
+// The view is always the ordering customer's own view (isOwnOrder=true): a shared member cannot reach
+// these endpoints (48006), so a viewer-aware mapping is not needed here.
 func (s *CustomerService) customerOrderPayload(ctx context.Context, orderID string) (*CustomerOrder, error) {
 	row, err := s.store.GetCustomerOrder(ctx, orderID)
 	if err != nil {
@@ -211,12 +234,16 @@ func (s *CustomerService) customerOrderPayload(ctx context.Context, orderID stri
 		return nil, err
 	}
 	co := s.mapOrder(*row, logs, clock.NowMillis())
+	co.IsOwnOrder = true
+	co.ReadOnly = false
+	co.PatientMaskedName = co.PatientName
+	co.OrderedBy = &OrderedByInfo{NameMasked: co.PatientName, RelationLabel: "我"}
 	return &co, nil
 }
 
 // CreateOrder implements POST /api/v1/app/orders (Idempotency-Key required; server re-prices from catalog).
 func (s *CustomerService) CreateOrder(
-	ctx context.Context, p httptransport.Principal, idemKey, reqHash string,
+	ctx context.Context, p appctx.Principal, idemKey, reqHash string,
 	in CreateCustomerOrderInput, meta RequestMeta,
 ) (json.RawMessage, error) {
 	route := "POST /api/v1/app/orders"
@@ -224,6 +251,9 @@ func (s *CustomerService) CreateOrder(
 		norm, err := normalizeCreateOrderInput(in, s.consentVersion, s.contractVersion)
 		if err != nil {
 			return nil, err
+		}
+		if s.authorizationVersion != "" && norm.AuthorizationVersion != s.authorizationVersion {
+			return nil, errs.New(errs.CodePatientAuthorizationRequired, http.StatusUnprocessableEntity, "缺少本单《代办授权书》或版本不符", nil)
 		}
 		customer, err := s.findCustomer(ctx, p.UserID)
 		if err != nil {
@@ -236,8 +266,31 @@ func (s *CustomerService) CreateOrder(
 		if err != nil {
 			return nil, err
 		}
-		// Do not reveal whether a patient belongs to another customer: always 404.
-		if patient == nil || patient.CustomerID != customer.ID {
+		if patient == nil {
+			return nil, errs.NotFound("就诊人不存在")
+		}
+		// Hospital (optional for legacy clients): hospitalId resolves the hospital master row and
+		// pins hospital_id / hospital_county_id (hospital's county, chosen by the ordering customer)
+		// while orders.county_id stays the patient's county (order ownership, §3.9.8).
+		hospitalID, hospitalCountyID, hospitalName := "", "", norm.HospitalName
+		if norm.HospitalID != "" {
+			hosp, herr := s.store.HospitalByID(ctx, norm.HospitalID)
+			if herr != nil {
+				return nil, herr
+			}
+			if hosp == nil {
+				return nil, validationField("所选医院不存在或已停用", "hospitalId", "not found")
+			}
+			hospitalID, hospitalCountyID, hospitalName = hosp.ID, hosp.CountyID, hosp.Name
+		}
+		// Any ACTIVE relation member (OWNER or MEMBER) may place an order for the patient; the
+		// ordering member signs their own per-order authorization letter (§3.9.6). Non-members get
+		// the same 404 so membership cannot be probed.
+		relation, err := s.store.PatientRelation(ctx, patient.ID, customer.ID)
+		if err != nil {
+			return nil, err
+		}
+		if relation == nil || relation.Role != "OWNER" && relation.Role != "MEMBER" {
 			return nil, errs.NotFound("就诊人不存在")
 		}
 		countyID := customer.CountyID
@@ -275,9 +328,16 @@ func (s *CustomerService) CreateOrder(
 		if riskLevel == "" {
 			riskLevel = "NORMAL"
 		}
+		relationText := relation.RelationLabel
+		if strings.TrimSpace(relationText) == "" {
+			relationText = relationCodeLabel(relation.RelationCode)
+		}
+		if relationText == "" {
+			relationText = "家属"
+		}
 		patientSnap, err := json.Marshal(map[string]any{
 			"patientId": patient.ID, "name": maskDisplayName(patient.Name), "gender": normalizeGender(patient.Gender),
-			"birthYear": patient.BirthYear, "riskLevel": riskLevel, "relation": "家属",
+			"birthYear": patient.BirthYear, "riskLevel": riskLevel, "relation": relationText,
 			"note": "患者信息为脱敏快照，敏感字段不随订单明文展示",
 		})
 		if err != nil {
@@ -303,7 +363,8 @@ func (s *CustomerService) CreateOrder(
 				SkuCode: norm.SkuCode, SkuName: skuName, Category: category,
 				Status: string(domain.StatusPendingPay), PaymentStatus: "UNPAID", TotalCents: total,
 				ScheduledStartAt: norm.ScheduledStartAt, ScheduledEndAt: norm.ScheduledEndAt,
-				PatientID: patient.ID, HospitalName: norm.HospitalName, Campus: "门诊楼", Remark: norm.Remark,
+				PatientID: patient.ID, HospitalID: hospitalID, HospitalCountyID: hospitalCountyID,
+				HospitalName: hospitalName, Campus: "门诊楼", Remark: norm.Remark,
 				ConsentVersion: norm.ConsentVersion, ContractVersion: norm.ContractVersion,
 				PriceBookID: price.PriceBookID, PriceBookVersion: price.PriceBookVersion,
 				PriceSnapshotJSON: priceSnap, PatientSnapshotJSON: patientSnap,
@@ -313,7 +374,8 @@ func (s *CustomerService) CreateOrder(
 					OperatorID: p.UserID, OperatorName: maskDisplayName(customer.Name), Channel: "app",
 					Reason: "提交订单", RequestID: meta.RequestID, CreatedAt: now,
 				},
-				CreatedAt: now, UpdatedAt: now,
+				Authorizer: buildAuthorizationRow(orderID, patient.ID, customer.ID, relation, norm.SkuCode, norm.AuthorizationVersion, "APP", maskDisplayName(customer.Name), now, norm.ScheduledEndAt),
+				CreatedAt:  now, UpdatedAt: now,
 			}
 			return tx.InsertCustomerOrder(ctx, row)
 		})
@@ -328,8 +390,10 @@ func (s *CustomerService) CreateOrder(
 	})
 }
 
-// ListOrders implements GET /api/v1/app/orders.
-func (s *CustomerService) ListOrders(ctx context.Context, p httptransport.Principal, status, cursor string, limit int) (*CustomerOrderList, error) {
+// ListOrders implements GET /api/v1/app/orders. It returns the caller's own orders plus orders of
+// other members shared through an ACTIVE patient relation (数据库设计 §3.9.7): the caller must have
+// joined the patient before the order was created. Shared (non-own) orders are read-only.
+func (s *CustomerService) ListOrders(ctx context.Context, p appctx.Principal, status, cursor string, limit int) (*CustomerOrderList, error) {
 	status = strings.TrimSpace(status)
 	if status != "" {
 		if _, ok := domain.ParseStatus(status); !ok {
@@ -350,26 +414,55 @@ func (s *CustomerService) ListOrders(ctx context.Context, p httptransport.Princi
 	if customer == nil {
 		return out, nil
 	}
-	rows, next, more, err := s.store.ListCustomerOrders(ctx, customer.ID, status, strings.TrimSpace(cursor), limit)
+	own, next, more, err := s.store.ListCustomerOrders(ctx, customer.ID, status, strings.TrimSpace(cursor), limit)
 	if err != nil {
 		return nil, err
 	}
 	now := clock.NowMillis()
-	out.Items = make([]CustomerOrder, 0, len(rows))
-	for _, row := range rows {
+	out.Items = make([]CustomerOrder, 0, len(own))
+	seen := make(map[string]bool, len(own))
+	for _, row := range own {
+		if seen[row.ID] {
+			continue
+		}
+		seen[row.ID] = true
 		logs, err := s.store.StatusLogs(ctx, row.ID)
 		if err != nil {
 			return nil, err
 		}
-		out.Items = append(out.Items, s.mapOrder(row, logs, now))
+		out.Items = append(out.Items, s.mapOrderForViewer(row, logs, now, customer))
+	}
+	// Shared orders (other members' orders on patients the caller joined). Only fetched on the first
+	// page so cursor pagination over own orders stays deterministic.
+	if strings.TrimSpace(cursor) == "" && len(out.Items) < limit {
+		shared, _, _, serr := s.store.ListSharedOrders(ctx, customer.ID, status, "", limit*2)
+		if serr != nil {
+			return nil, serr
+		}
+		for _, row := range shared {
+			if seen[row.ID] {
+				continue
+			}
+			// County scope on shared orders: the caller's county (empty = no filter).
+			if p.CountyID != "" && row.CountyID != p.CountyID {
+				continue
+			}
+			seen[row.ID] = true
+			logs, err := s.store.StatusLogs(ctx, row.ID)
+			if err != nil {
+				return nil, err
+			}
+			out.Items = append(out.Items, s.mapOrderForViewer(row, logs, now, customer))
+		}
 	}
 	out.NextCursor = next
 	out.HasMore = more
 	return out, nil
 }
 
-// OrderDetail implements GET /api/v1/app/orders/:id (non-owner returns 404).
-func (s *CustomerService) OrderDetail(ctx context.Context, p httptransport.Principal, orderID string) (*CustomerOrder, error) {
+// OrderDetail implements GET /api/v1/app/orders/:id: own orders and shared orders (ACTIVE member
+// joined before the order was created) are visible; anything else is 404.
+func (s *CustomerService) OrderDetail(ctx context.Context, p appctx.Principal, orderID string) (*CustomerOrder, error) {
 	orderID = strings.TrimSpace(orderID)
 	customer, err := s.findCustomer(ctx, p.UserID)
 	if err != nil {
@@ -382,20 +475,287 @@ func (s *CustomerService) OrderDetail(ctx context.Context, p httptransport.Princ
 	if err != nil {
 		return nil, err
 	}
-	if row == nil || row.CustomerID != customer.ID {
+	if row == nil {
 		return nil, errs.NotFound("订单不存在")
+	}
+	if row.CustomerID != customer.ID {
+		visible, err := s.store.SharedOrderVisible(ctx, customer.ID, orderID)
+		if err != nil {
+			return nil, err
+		}
+		if !visible {
+			return nil, errs.NotFound("订单不存在")
+		}
+		if p.CountyID != "" && row.CountyID != p.CountyID {
+			return nil, errs.NotFound("订单不存在")
+		}
 	}
 	logs, err := s.store.StatusLogs(ctx, row.ID)
 	if err != nil {
 		return nil, err
 	}
-	co := s.mapOrder(*row, logs, clock.NowMillis())
+	co := s.mapOrderForViewer(*row, logs, clock.NowMillis(), customer)
 	return &co, nil
+}
+
+// CancelOrder implements POST /api/v1/app/orders/:id/cancel. Only the ordering customer may cancel
+// (shared members get 403 + 48006). Cancellable before service starts: DRAFT / PENDING_PAY / PAID /
+// DISPATCHING / ASSIGNED / ACCEPTED. The per-order authorization letter is voided in the same
+// transaction; paid orders move to REFUNDING (kept for the refund flow; no gateway call here).
+func (s *CustomerService) CancelOrder(ctx context.Context, p appctx.Principal, orderID, idemKey, reqHash string, in CancelOrderInput) (json.RawMessage, error) {
+	orderID = strings.TrimSpace(orderID)
+	route := "POST /api/v1/app/orders/" + orderID + "/cancel"
+	return withIdempotency(ctx, s.store, string(actor.TypeCustomer), p.UserID, route, idemKey, reqHash, func() (any, error) {
+		customer, err := s.findCustomer(ctx, p.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if customer == nil {
+			return nil, errs.NotFound("订单不存在")
+		}
+		reason := strings.TrimSpace(in.Reason)
+		if utf8.RuneCountInString(reason) > 200 {
+			return nil, validationField("取消原因过长（最多 200 字）", "reason", "too long")
+		}
+		err = s.tx.WithinTx(ctx, func(tx TxStore) error {
+			order, err := tx.LockOrder(ctx, orderID)
+			if err != nil {
+				return err
+			}
+			if order == nil {
+				return errs.NotFound("订单不存在")
+			}
+			if order.CustomerID != customer.ID {
+				return orderReadOnlyError()
+			}
+			switch order.Status {
+			case string(domain.StatusDraft), string(domain.StatusPendingPay):
+				now := clock.NowMillis()
+				ok, err := tx.UpdateOrderState(ctx, order.ID, order.Version, domain.StatusCancelled, 0, now)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return concurrentOrderConflict()
+				}
+				if err := tx.VoidAuthorization(ctx, order.ID, now); err != nil {
+					return err
+				}
+				return tx.InsertStatusLog(ctx, &StatusLogRow{
+					ID: id.New(), OrderID: order.ID, FromStatus: order.Status, ToStatus: string(domain.StatusCancelled),
+					OperatorType: string(actor.TypeCustomer), OperatorID: p.UserID, OperatorName: maskDisplayName(customer.Name),
+					Channel: "app", Reason: cancelReason(reason), RequestID: "", CreatedAt: now,
+				})
+			case "PAID", "DISPATCHING", "ASSIGNED", "ACCEPTED":
+				// Service has not started: cancel and hand over to the refund path (REFUNDING).
+				now := clock.NowMillis()
+				ok, err := tx.UpdateOrderState(ctx, order.ID, order.Version, "REFUNDING", 0, now)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return concurrentOrderConflict()
+				}
+				if err := tx.CancelActiveAssignments(ctx, order.ID, now); err != nil {
+					return err
+				}
+				if err := tx.VoidAuthorization(ctx, order.ID, now); err != nil {
+					return err
+				}
+				return tx.InsertStatusLog(ctx, &StatusLogRow{
+					ID: id.New(), OrderID: order.ID, FromStatus: order.Status, ToStatus: "REFUNDING",
+					OperatorType: string(actor.TypeCustomer), OperatorID: p.UserID, OperatorName: maskDisplayName(customer.Name),
+					Channel: "app", Reason: cancelReason(reason), RequestID: "", CreatedAt: now,
+				})
+			default:
+				return orderStateError(order.Status, domain.StatusCancelled)
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		co, err := s.customerOrderPayload(ctx, orderID)
+		if err != nil {
+			return nil, err
+		}
+		return &CustomerOrderWrapper{Order: *co}, nil
+	})
+}
+
+// rescheduleAllowed reports whether the order may still be rescheduled: only before service starts
+// (no check-in yet) and before a refund has begun.
+func rescheduleAllowed(status string) bool {
+	switch status {
+	case string(domain.StatusPaid), string(domain.StatusDispatching), string(domain.StatusAssigned), string(domain.StatusAccepted):
+		return true
+	}
+	return false
+}
+
+// RescheduleOrder implements POST /api/v1/app/orders/:id/reschedule: the ordering customer moves
+// the appointment window before service starts. The per-order authorization letter is re-issued
+// (updated expiresAt = new end + 24h) in the same transaction and active invitations are cancelled
+// so dispatch re-assigns for the new slot. Price is not recomputed here: an unchanged sku keeps the
+// original price snapshot (a price difference would be a new quote flow, out of scope).
+func (s *CustomerService) RescheduleOrder(
+	ctx context.Context, p appctx.Principal, orderID, idemKey, reqHash string, in RescheduleInput,
+) (json.RawMessage, error) {
+	orderID = strings.TrimSpace(orderID)
+	if in.ScheduledStartAt <= 0 {
+		return nil, validationField("请选择新的预约开始时间", "scheduledStartAt", "required")
+	}
+	if in.ScheduledEndAt <= 0 {
+		return nil, validationField("请选择新的预约结束时间", "scheduledEndAt", "required")
+	}
+	if in.ScheduledEndAt <= in.ScheduledStartAt {
+		return nil, validationField("结束时间必须晚于开始时间", "scheduledEndAt", "must be after scheduledStartAt")
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if utf8.RuneCountInString(reason) > 200 {
+		return nil, validationField("改期原因过长（最多 200 字）", "reason", "too long")
+	}
+	hospitalID := strings.TrimSpace(in.HospitalID)
+	route := "POST /api/v1/app/orders/" + orderID + "/reschedule"
+	return withIdempotency(ctx, s.store, string(actor.TypeCustomer), p.UserID, route, idemKey, reqHash, func() (any, error) {
+		customer, err := s.findCustomer(ctx, p.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if customer == nil {
+			return nil, errs.NotFound("订单不存在")
+		}
+		now := clock.NowMillis()
+		if in.ScheduledStartAt <= now {
+			return nil, validationField("新的预约开始时间必须晚于当前时间", "scheduledStartAt", "must be in the future")
+		}
+		err = s.tx.WithinTx(ctx, func(tx TxStore) error {
+			order, err := tx.LockOrder(ctx, orderID)
+			if err != nil {
+				return err
+			}
+			if order == nil {
+				return errs.NotFound("订单不存在")
+			}
+			if order.CustomerID != customer.ID {
+				return orderReadOnlyError()
+			}
+			if !rescheduleAllowed(order.Status) {
+				return orderStateError(order.Status, domain.StatusPaid)
+			}
+			if order.ActualCheckinAt > 0 {
+				return orderStateError(order.Status, domain.StatusPaid)
+			}
+			// Optional hospital change (委托人改医院，§3.9.8): resolve the new hospital master row and
+			// update hospital_id / hospital_county_id / hospital_name. orders.county_id (patient
+			// county, ownership) is NOT touched.
+			version := order.Version
+			if hospitalID != "" {
+				hosp, herr := s.store.HospitalByID(ctx, hospitalID)
+				if herr != nil {
+					return herr
+				}
+				if hosp == nil {
+					return validationField("所选医院不存在或已停用", "hospitalId", "not found")
+				}
+				// Update first (before RescheduleOrder bumps the version); the update itself moves version+1
+				// so the subsequent RescheduleOrder must use the new version.
+				if hosp.ID != order.HospitalID || hosp.CountyID != order.HospitalCountyID || hosp.Name != order.HospitalName {
+					okh, herr := tx.UpdateOrderHospital(ctx, order.ID, version, hosp.ID, hosp.CountyID, hosp.Name, now)
+					if herr != nil {
+						return herr
+					}
+					if !okh {
+						return concurrentOrderConflict()
+					}
+					version++
+				}
+			}
+			ok, err := tx.RescheduleOrder(ctx, order.ID, version, in.ScheduledStartAt, in.ScheduledEndAt, now)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return concurrentOrderConflict()
+			}
+			if err := tx.CancelActiveAssignments(ctx, order.ID, now); err != nil {
+				return err
+			}
+			if err := tx.VoidAuthorization(ctx, order.ID, now); err != nil {
+				return err
+			}
+			// Re-issue the authorization letter for the new window (same signedAt, expiresAt moved
+			// to the new scheduled end + 24h). A no-op when the order predates per-order letters.
+			if err := s.ensureRescheduledAuthorization(ctx, tx, order, in.ScheduledEndAt, now); err != nil {
+				return err
+			}
+			return tx.InsertStatusLog(ctx, &StatusLogRow{
+				ID: id.New(), OrderID: order.ID, FromStatus: order.Status, ToStatus: order.Status,
+				OperatorType: string(actor.TypeCustomer), OperatorID: p.UserID, OperatorName: maskDisplayName(customer.Name),
+				Channel: "app", Reason: rescheduleReason(reason), RequestID: "", CreatedAt: now,
+			})
+		})
+		if err != nil {
+			return nil, err
+		}
+		co, err := s.customerOrderPayload(ctx, orderID)
+		if err != nil {
+			return nil, err
+		}
+		return &CustomerOrderWrapper{Order: *co}, nil
+	})
+}
+
+// ensureRescheduledAuthorization re-issues the order's authorization letter for the new window:
+// the old SIGNED row is marked VOID (by VoidAuthorization just before) and a fresh row is inserted.
+// Kept best-effort: an order that has no authorization row (created before per-order letters) is
+// left untouched, which preserves the legacy path.
+func (s *CustomerService) ensureRescheduledAuthorization(ctx context.Context, tx TxStore, order *domain.Order, newEndAt, now int64) error {
+	authRepo, ok := s.store.(interface {
+		OrderAuthorization(ctx context.Context, orderID string) (*AuthorizationRow, error)
+	})
+	if !ok {
+		return nil
+	}
+	old, err := authRepo.OrderAuthorization(ctx, order.ID)
+	if err != nil {
+		return err
+	}
+	if old == nil {
+		return nil
+	}
+	expires := newEndAt + 24*60*60*1000
+	if expires <= now+24*60*60*1000 {
+		expires = now + 24*60*60*1000
+	}
+	old.ID = id.New()
+	old.ExpiresAt = expires
+	old.Status = "SIGNED"
+	old.UpdatedAt = now
+	old.CreatedAt = now
+	return tx.InsertAuthorization(ctx, old)
+}
+
+func rescheduleReason(reason string) string {
+	if reason == "" {
+		return "用户改期"
+	}
+	return "用户改期：" + reason
+}
+
+func cancelReason(reason string) string {
+	if reason == "" {
+		return "用户取消订单"
+	}
+	return "用户取消订单：" + reason
+}
+
+func orderReadOnlyError() error {
+	return errs.New(errs.CodeSharedOrderReadOnly, http.StatusForbidden, "共享订单仅下单人可操作", nil)
 }
 
 // ConfirmOrder implements POST /api/v1/app/orders/:id/confirm (PENDING_CONFIRM -> COMPLETED).
 func (s *CustomerService) ConfirmOrder(
-	ctx context.Context, p httptransport.Principal, orderID, idemKey, reqHash string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID, idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	orderID = strings.TrimSpace(orderID)
 	route := "POST /api/v1/app/orders/" + orderID + "/confirm"
@@ -412,8 +772,11 @@ func (s *CustomerService) ConfirmOrder(
 			if err != nil {
 				return err
 			}
-			if order == nil || order.CustomerID != customer.ID {
+			if order == nil {
 				return errs.NotFound("订单不存在")
+			}
+			if order.CustomerID != customer.ID {
+				return orderReadOnlyError()
 			}
 			if order.Status != string(domain.StatusPendingConfirm) {
 				return orderStateError(order.Status, domain.StatusPendingConfirm)
@@ -445,7 +808,7 @@ func (s *CustomerService) ConfirmOrder(
 }
 
 // ReviewOrder implements POST /api/v1/app/orders/:id/reviews (COMPLETED only, once per order).
-func (s *CustomerService) ReviewOrder(ctx context.Context, p httptransport.Principal, orderID string, in ReviewInput) (*CustomerOrder, error) {
+func (s *CustomerService) ReviewOrder(ctx context.Context, p appctx.Principal, orderID string, in ReviewInput) (*CustomerOrder, error) {
 	orderID = strings.TrimSpace(orderID)
 	norm, err := normalizeReviewInput(in)
 	if err != nil {
@@ -467,8 +830,11 @@ func (s *CustomerService) ReviewOrder(ctx context.Context, p httptransport.Princ
 		if err != nil {
 			return err
 		}
-		if order == nil || order.CustomerID != customer.ID {
+		if order == nil {
 			return errs.NotFound("订单不存在")
+		}
+		if order.CustomerID != customer.ID {
+			return orderReadOnlyError()
 		}
 		if order.Status != string(domain.StatusCompleted) {
 			return orderStateError(order.Status, domain.StatusCompleted)
@@ -510,6 +876,47 @@ func stringPtr(s string) *string {
 	return &s
 }
 
+// mapOrderForViewer maps an order for a specific viewer: own orders carry full data; shared orders
+// (placed by another member) are read-only and mask amounts, reviewer content and payer detail
+// (数据库设计 §3.9.7).
+func (s *CustomerService) mapOrderForViewer(row CustomerOrderRow, logs []StatusLogRow, now int64, viewer *CustomerRef) CustomerOrder {
+	co := s.mapOrder(row, logs, now)
+	isOwn := viewer != nil && row.CustomerID == viewer.ID
+	co.IsOwnOrder = isOwn
+	co.ReadOnly = !isOwn
+	co.PatientMaskedName = co.PatientName
+	if isOwn {
+		co.OrderedBy = &OrderedByInfo{NameMasked: maskDisplayName(viewer.Name), RelationLabel: "我"}
+	} else {
+		relLabel := strings.TrimSpace(row.ViewerRelationText)
+		if relLabel == "" {
+			relLabel = relationCodeLabel(row.ViewerRelationCode)
+		}
+		co.OrderedBy = &OrderedByInfo{NameMasked: maskDisplayName(row.OrderOwnerName), RelationLabel: relLabel}
+		// Shared view: hide payment amounts, payer detail and review content; keep progress timeline.
+		co.TotalCents = 0
+		co.PaidCents = 0
+		co.ReviewStars = nil
+		co.ReviewText = nil
+		co.ReviewTags = []string{}
+		co.Timeline = maskSharedTimeline(co.Timeline)
+	}
+	return co
+}
+
+// maskSharedTimeline strips payment/signing entries from a shared member's timeline (the timeline
+// items carry labels only; amount/sign entries are titled 支付/签署).
+func maskSharedTimeline(items []OrderTimelineItem) []OrderTimelineItem {
+	out := make([]OrderTimelineItem, 0, len(items))
+	for _, it := range items {
+		if strings.Contains(it.Title, "支付") || strings.Contains(it.Title, "签") {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
 func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, now int64) CustomerOrder {
 	snap := decodePatientSnapshot(row.PatientSnapshot)
 	patientName := strings.TrimSpace(snap.Name)
@@ -546,7 +953,7 @@ func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, no
 		Category: category, Status: row.Status, PaymentStatus: paymentStatus,
 		PatientID: row.PatientID, PatientName: patientName, PatientRelation: patientRelation,
 		PatientAge: age, PatientGender: normalizeGender(snap.Gender),
-		HospitalName: row.HospitalName, Campus: campus,
+		HospitalName: row.HospitalName, HospitalID: row.HospitalID, HospitalCountyID: row.HospitalCountyID, Campus: campus,
 		ScheduledDateLabel: dateLabel, ScheduledSlotLabel: formatSlotLabel(row.ScheduledStartAt, row.ScheduledEndAt),
 		ScheduledStartAt: row.ScheduledStartAt, ScheduledEndAt: row.ScheduledEndAt,
 		TotalCents: row.TotalCents, PaidCents: row.PaidCents, Remark: row.Remark,
@@ -590,4 +997,64 @@ func (s *CustomerService) mapOrder(row CustomerOrderRow, logs []StatusLogRow, no
 		co.ReviewText = &text
 	}
 	return co
+}
+
+
+// relationCodeLabel maps the relation enumeration to its default Chinese label (mirrors patient domain).
+func relationCodeLabel(code string) string {
+	switch strings.ToUpper(strings.TrimSpace(code)) {
+	case "FATHER":
+		return "父亲"
+	case "MOTHER":
+		return "母亲"
+	case "SPOUSE_FATHER":
+		return "配偶父亲"
+	case "SPOUSE_MOTHER":
+		return "配偶母亲"
+	case "SPOUSE":
+		return "配偶"
+	case "CHILD":
+		return "子女"
+	case "OTHER_RELATIVE":
+		return "其他亲属"
+	}
+	return ""
+}
+
+// authorizationScope lists the authorization items for a SKU: derived from the service line name,
+// never containing medical-document signing or treatment decisions (数据库设计 §3.9.6).
+func authorizationScope(skuCode string) []string {
+	base := []string{"下单", "陪同就诊"}
+	upper := strings.ToUpper(strings.TrimSpace(skuCode))
+	switch {
+	case strings.Contains(upper, "ESCORT") || strings.Contains(upper, "VISIT") || strings.Contains(upper, "HALF") || strings.Contains(upper, "FULL"):
+		base = append(base, "取号", "陪同检查", "取药", "取报告")
+	case strings.Contains(upper, "CARE"):
+		base = append(base, "生活照护", "陪同检查")
+	}
+	return base
+}
+
+// buildAuthorizationRow builds the per-order authorization letter row written in the order
+// creation transaction. expiresAt = max(scheduled end + 24h, signedAt + 24h) so short-notice orders
+// still carry a sane validity window.
+func buildAuthorizationRow(orderID, patientID, customerID string, rel *PatientRelationRow, skuCode, version, channel, signerName string, now, scheduledEndAt int64) *AuthorizationRow {
+	scopeJSON, _ := json.Marshal(authorizationScope(skuCode))
+	evidenceJSON, _ := json.Marshal(map[string]any{
+		"channel": channel, "signerName": signerName, "smsVerified": false, "version": version,
+	})
+	expires := scheduledEndAt + 24*60*60*1000
+	if expires <= now+24*60*60*1000 {
+		expires = now + 24*60*60*1000
+	}
+	label := rel.RelationLabel
+	if strings.TrimSpace(label) == "" {
+		label = relationCodeLabel(rel.RelationCode)
+	}
+	return &AuthorizationRow{
+		ID: id.New(), OrderID: orderID, PatientID: patientID, CustomerID: customerID,
+		RelationCode: rel.RelationCode, RelationLabel: label, ScopeJSON: scopeJSON, Version: version,
+		EvidenceJSON: evidenceJSON, Status: "SIGNED", SignedAt: now, ExpiresAt: expires,
+		CreatedAt: now, UpdatedAt: now,
+	}
 }

@@ -12,6 +12,8 @@ type StaffRepository interface {
 	FindBuiltin(ctx context.Context) (*StaffUser, error)
 	Create(ctx context.Context, u *StaffUser) error
 	Update(ctx context.Context, u *StaffUser) error
+	// SetStatus updates only status/updated_at and reports whether a live row matched.
+	SetStatus(ctx context.Context, id string, status StaffStatus, nowMs int64) (bool, error)
 	// SoftDelete marks a staff account deleted (deleted_at = nowMs) to compensate failed provisioning.
 	SoftDelete(ctx context.Context, id string, nowMs int64) error
 	// List orders by id DESC (ULID is time-ordered). cursor = last id of previous page.

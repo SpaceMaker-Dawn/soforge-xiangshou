@@ -125,3 +125,9 @@ type ChangeRoleInput struct {
 	RoleCode string `json:"roleCode"`
 	Reason   string `json:"reason"`
 }
+
+// ChangeStatusInput is PATCH /api/v1/admin/staff-users/:id/status (PRE-10).
+type ChangeStatusInput struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}

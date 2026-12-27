@@ -18,6 +18,10 @@ type CheckinInput struct {
 
 // TaskItemInput is POST /api/v1/caregiver/orders/:id/tasks/:taskId (Android TaskItemUpdateRequest).
 // Note carries the service note: the task-note endpoint was merged into this one (PRE-4 定稿).
+type ServiceNoteInput struct {
+	Note string `json:"note"`
+}
+
 type TaskItemInput struct {
 	Done        bool   `json:"done"`
 	Note        string `json:"note"`
@@ -104,7 +108,7 @@ type LocationInsertRow struct {
 }
 
 // CaregiverStatusCheckedIn / CaregiverStatusSubmitted are the service_records.status values
-// (CHECK constraint in migrations/000007_caregiver_fulfillment.up.sql).
+// (CHECK constraint in migrations/000001_init.up.sql).
 const (
 	StatusRecordCheckedIn = "CHECKED_IN"
 	StatusRecordSubmitted = "SUBMITTED"

@@ -376,6 +376,7 @@ fun TaskListScreen(
     val tasks by repo.tasks.collectAsState()
     val task = tasks.firstOrNull { it.id == taskId } ?: repo.activeTask()
     var note by remember(task?.id) { mutableStateOf(task?.note ?: "") }
+    var savingNote by remember { mutableStateOf(false) }
     var showCamera by remember { mutableStateOf(false) }
 
     if (task == null) {
@@ -486,14 +487,31 @@ fun TaskListScreen(
             Spacer(Modifier.height(14.dp))
             GuardTextField(
                 value = note,
-                onValueChange = { value ->
-                    note = value
-                    scope.launch { repo.updateTaskNote(task.id, value) }
-                },
+                onValueChange = { note = it },
                 label = "服务备注（会写进交接单）",
                 placeholder = "记录患者状态、沟通方式与注意事项",
                 singleLine = false,
                 minLines = 3,
+            )
+            Spacer(Modifier.height(8.dp))
+            GuardButton(
+                text = "保存服务备注",
+                onClick = {
+                    if (savingNote) return@GuardButton
+                    savingNote = true
+                    scope.launch {
+                        val r = repo.updateTaskNote(task.id, note)
+                        savingNote = false
+                        when (r) {
+                            is ApiResult.Success -> showToast(context, "服务备注已保存")
+                            is ApiResult.Failure -> showToast(context, ErrorMessages.describe(r.error))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                variant = GuardButtonVariant.Ghost,
+                size = GuardButtonSize.Small,
+                loading = savingNote,
             )
             Spacer(Modifier.height(8.dp))
         }

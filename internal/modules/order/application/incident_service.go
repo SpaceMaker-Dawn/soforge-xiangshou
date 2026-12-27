@@ -10,7 +10,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 const (
@@ -112,7 +112,7 @@ type incidentTarget struct {
 }
 
 // Create opens an incident ticket for a visible order and freezes the provisional caregiver earning.
-func (s *IncidentService) Create(ctx context.Context, p httptransport.Principal, orderID string, in IncidentInput, meta RequestMeta) (*IncidentTicket, error) {
+func (s *IncidentService) Create(ctx context.Context, p appctx.Principal, orderID string, in IncidentInput, meta RequestMeta) (*IncidentTicket, error) {
 	order, err := s.query.mustVisibleOrder(ctx, p, orderID)
 	if err != nil {
 		return nil, err

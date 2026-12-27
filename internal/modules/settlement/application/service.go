@@ -13,7 +13,7 @@ import (
 	"guard-care/internal/shared/kernel/fee"
 	"guard-care/internal/shared/kernel/id"
 	"guard-care/internal/shared/kernel/idem"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 const dayMs = int64(24 * 60 * 60 * 1000)
@@ -317,8 +317,8 @@ func (s *Service) RecordRefund(ctx context.Context, orderID, refundID string, re
 	return s.repo.InsertLedger(ctx, orderID, refundID, "REFUND", lines)
 }
 
-func (s *Service) ListBatches(ctx context.Context, p httptransport.Principal, countyID, status, cursor string, limit int) (*BatchList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, countyID)
+func (s *Service) ListBatches(ctx context.Context, p appctx.Principal, countyID, status, cursor string, limit int) (*BatchList, error) {
+	scope, err := appctx.ResolveCountyScope(p, countyID)
 	if err != nil {
 		return nil, err
 	}
@@ -338,8 +338,8 @@ func (s *Service) ListBatches(ctx context.Context, p httptransport.Principal, co
 	return &BatchList{Items: rows, NextCursor: next, HasMore: more}, nil
 }
 
-func (s *Service) GetBatch(ctx context.Context, p httptransport.Principal, id string) (*BatchDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *Service) GetBatch(ctx context.Context, p appctx.Principal, id string) (*BatchDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +365,7 @@ const createBatchRoute = "POST /api/v1/admin/settlements/batches"
 // error releases the reservation inside idem.Run, so a retry after a refusal still works with the
 // same key.
 func (s *Service) idempotent(
-	ctx context.Context, p httptransport.Principal, route, idemKey, reqHash string,
+	ctx context.Context, p appctx.Principal, route, idemKey, reqHash string,
 	fn func() (any, error),
 ) (json.RawMessage, error) {
 	if s.idem == nil {
@@ -380,15 +380,15 @@ func (s *Service) idempotent(
 // CreateBatch implements POST /api/v1/admin/settlements/batches（《API契约与接口清单》:610 「Idempotency-Key
 // 必填」）：无键时一次双击会把同一窗口的应得切成两个批次，第二个批次仍能给款。
 func (s *Service) CreateBatch(
-	ctx context.Context, p httptransport.Principal, in CreateBatchInput, idemKey, reqHash string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, in CreateBatchInput, idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	return s.idempotent(ctx, p, createBatchRoute, idemKey, reqHash, func() (any, error) {
 		return s.applyCreateBatch(ctx, p, in, meta)
 	})
 }
 
-func (s *Service) applyCreateBatch(ctx context.Context, p httptransport.Principal, in CreateBatchInput, meta RequestMeta) (*BatchDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
+func (s *Service) applyCreateBatch(ctx context.Context, p appctx.Principal, in CreateBatchInput, meta RequestMeta) (*BatchDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +428,7 @@ func (s *Service) applyCreateBatch(ctx context.Context, p httptransport.Principa
 	return b, nil
 }
 
-func (s *Service) ConfirmPaid(ctx context.Context, p httptransport.Principal, batchID string, in ConfirmPaidInput, meta RequestMeta) (*BatchDetail, error) {
+func (s *Service) ConfirmPaid(ctx context.Context, p appctx.Principal, batchID string, in ConfirmPaidInput, meta RequestMeta) (*BatchDetail, error) {
 	cur, err := s.GetBatch(ctx, p, batchID)
 	if err != nil {
 		return nil, err
@@ -460,8 +460,8 @@ func (s *Service) ConfirmPaid(ctx context.Context, p httptransport.Principal, ba
 	return b, nil
 }
 
-func (s *Service) ListEarnings(ctx context.Context, p httptransport.Principal, countyID, status, caregiverID string, from, to int64, cursor string, limit int) (*EarningList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, countyID)
+func (s *Service) ListEarnings(ctx context.Context, p appctx.Principal, countyID, status, caregiverID string, from, to int64, cursor string, limit int) (*EarningList, error) {
+	scope, err := appctx.ResolveCountyScope(p, countyID)
 	if err != nil {
 		return nil, err
 	}
@@ -513,6 +513,6 @@ func (s *Service) CaregiverEarnings(ctx context.Context, caregiverID string, fro
 	return rows, nil
 }
 
-func staffActor(p httptransport.Principal) actor.Actor {
+func staffActor(p appctx.Principal) actor.Actor {
 	return actor.Actor{Type: actor.TypeStaff, ID: p.UserID, Name: p.Name, RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "admin"}
 }

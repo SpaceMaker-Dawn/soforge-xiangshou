@@ -28,6 +28,9 @@ type fakeCustomerStore struct {
 	orders           map[string]*domain.Order
 	custRows         map[string]*CustomerOrderRow
 	logs             map[string][]StatusLogRow
+	relations        map[string]*PatientRelationRow // key patientID|customerID
+	authorizations   map[string]*AuthorizationRow   // key orderID
+	hospitals        map[string]*HospitalRef        // key hospitalID
 	seq              int
 	inserted         int
 	updateIdemErr    error
@@ -41,6 +44,9 @@ func newFakeCustomerStore() *fakeCustomerStore {
 		orders:    map[string]*domain.Order{},
 		custRows:  map[string]*CustomerOrderRow{},
 		logs:      map[string][]StatusLogRow{},
+		relations: map[string]*PatientRelationRow{},
+		authorizations: map[string]*AuthorizationRow{},
+		hospitals: map[string]*HospitalRef{},
 	}
 }
 
@@ -55,6 +61,106 @@ func (f *fakeCustomerStore) FindCustomerByUser(_ context.Context, userID string)
 	}
 	cp := *c
 	return &cp, nil
+}
+
+func (f *fakeCustomerStore) PatientRelation(_ context.Context, patientID, customerID string) (*PatientRelationRow, error) {
+	r, ok := f.relations[patientID+"|"+customerID]
+	if !ok {
+		return nil, nil
+	}
+	cp := *r
+	return &cp, nil
+}
+
+// customerNameOf resolves the fake customer's display name for the shared-order OrderedBy projection.
+func (f *fakeCustomerStore) customerNameOf(customerID string) string {
+	for _, c := range f.customers {
+		if c.ID == customerID {
+			return c.Name
+		}
+	}
+	return ""
+}
+
+func (f *fakeCustomerStore) ListSharedOrders(_ context.Context, customerID, status, cursor string, limit int) ([]CustomerOrderRow, string, bool, error) {
+	return nil, "", false, nil
+}
+
+func (f *fakeCustomerStore) SharedOrderVisible(_ context.Context, customerID, orderID string) (bool, error) {
+	row, ok := f.custRows[orderID]
+	if !ok {
+		return false, nil
+	}
+	for _, rel := range f.relations {
+		if rel.Role == "MEMBER" && rel.RelationID != "" && row.PatientID != "" {
+			// relation key format is patientID|customerID; match order patient + caller
+			_ = rel
+		}
+	}
+	// inspect relations map: key = patientID|customerID
+	for _, key := range []string{} {
+		_ = key
+	}
+	for k, rel := range f.relations {
+		if rel == nil {
+			continue
+		}
+		// split key at last '|'
+		sep := -1
+		for i := len(k) - 1; i >= 0; i-- {
+			if k[i] == '|' {
+				sep = i
+				break
+			}
+		}
+		if sep <= 0 {
+			continue
+		}
+		patientID, cust := k[:sep], k[sep+1:]
+		if patientID == row.PatientID && cust == customerID && rel.Role == "MEMBER" && row.CreatedAt >= rel.JoinedAt {
+			if r2, ok2 := f.custRows[orderID]; ok2 {
+				r2.ViewerRelationCode = rel.RelationCode
+				r2.ViewerRelationText = rel.RelationLabel
+				r2.OrderOwnerName = f.customerNameOf(row.CustomerID)
+			}
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeCustomerStore) VisibleOrderCounty(_ context.Context, orderID string) (string, error) { return "", nil }
+
+func (f *fakeCustomerStore) VoidAuthorization(_ context.Context, orderID string, now int64) error {
+	if a, ok := f.authorizations[orderID]; ok {
+		a.Status = "VOID"
+	}
+	return nil
+}
+
+func (f *fakeCustomerStore) HospitalByID(_ context.Context, hospitalID string) (*HospitalRef, error) {
+	h, ok := f.hospitals[hospitalID]
+	if !ok {
+		return nil, nil
+	}
+	cp := *h
+	return &cp, nil
+}
+
+func (f *fakeCustomerStore) UpdateOrderHospital(_ context.Context, orderID string, expectedVersion int, hospitalID, hospitalCountyID, hospitalName string, now int64) (bool, error) {
+	o, ok := f.orders[orderID]
+	if !ok || o.Version != expectedVersion {
+		return false, nil
+	}
+	o.HospitalID, o.HospitalCountyID, o.HospitalName = hospitalID, hospitalCountyID, hospitalName
+	o.UpdatedAt = now
+	o.Version++
+	if r, ok := f.custRows[orderID]; ok {
+		r.HospitalID, r.HospitalCountyID, r.HospitalName = hospitalID, hospitalCountyID, hospitalName
+		r.UpdatedAt = now
+		r.Version = o.Version
+	}
+	return true, nil
 }
 
 func (f *fakeCustomerStore) GetPatient(_ context.Context, patientID string) (*PatientRow, error) {
@@ -213,6 +319,41 @@ func (f *fakeCustomerStore) InsertStatusLog(_ context.Context, l *StatusLogRow) 
 }
 
 func (f *fakeCustomerStore) CancelActiveAssignments(context.Context, string, int64) error { return nil }
+
+// RescheduleOrder moves the window under the same optimistic version guard as the SQL tx store.
+func (f *fakeCustomerStore) RescheduleOrder(_ context.Context, orderID string, expectedVersion int, startAt, endAt, now int64) (bool, error) {
+	o, ok := f.orders[orderID]
+	if !ok || o.Version != expectedVersion {
+		return false, nil
+	}
+	o.ScheduledStartAt, o.ScheduledEndAt = startAt, endAt
+	o.UpdatedAt = now
+	o.Version++
+	if r, ok := f.custRows[orderID]; ok {
+		r.ScheduledStartAt, r.ScheduledEndAt = startAt, endAt
+		r.UpdatedAt = now
+		r.Version = o.Version
+	}
+	return true, nil
+}
+
+// InsertAuthorization replaces the order's authorization letter (reschedule re-issue: the old row
+// was VOID-ed first, so the fake keeps only the latest letter per order).
+func (f *fakeCustomerStore) InsertAuthorization(_ context.Context, a *AuthorizationRow) error {
+	cp := *a
+	f.authorizations[a.OrderID] = &cp
+	return nil
+}
+
+// OrderAuthorization returns the order's current authorization letter.
+func (f *fakeCustomerStore) OrderAuthorization(_ context.Context, orderID string) (*AuthorizationRow, error) {
+	a, ok := f.authorizations[orderID]
+	if !ok {
+		return nil, nil
+	}
+	cp := *a
+	return &cp, nil
+}
 func (f *fakeCustomerStore) InsertAssignment(context.Context, *AssignmentRow) error       { return nil }
 
 // Caregiver offer transitions are exercised in caregiver_service_test.go; the customer tests
@@ -246,10 +387,17 @@ func (f *fakeCustomerStore) InsertCustomerOrder(_ context.Context, row *CreateOr
 		CountyName: "示范县", SkuCode: row.SkuCode, SkuName: row.SkuName, Category: row.Category,
 		Status: row.Status, PaymentStatus: row.PaymentStatus, TotalCents: row.TotalCents,
 		ScheduledStartAt: row.ScheduledStartAt, ScheduledEndAt: row.ScheduledEndAt,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PatientID: row.PatientID,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PatientID: row.PatientID, HospitalID: row.HospitalID, HospitalCountyID: row.HospitalCountyID,
 		HospitalName: row.HospitalName, Campus: row.Campus, Remark: row.Remark,
 		ConsentVersion: row.ConsentVersion, ContractVersion: row.ContractVersion,
 		ReviewTagsJSON: "[]", PatientSnapshot: string(row.PatientSnapshotJSON),
+		OrderOwnerName: f.customerNameOf(row.CustomerID),
+		ViewerRelationCode: "CHILD",
+		ViewerRelationText: "女儿",
+	}
+	if row.Authorizer != nil {
+		cp := *row.Authorizer
+		f.authorizations[row.OrderID] = &cp
 	}
 	if row.StatusLog != nil {
 		f.logs[row.OrderID] = append(f.logs[row.OrderID], *row.StatusLog)
@@ -313,12 +461,13 @@ func newCustomerSvcFixture(t *testing.T) *customerSvcFixture {
 	store := newFakeCustomerStore()
 	store.customers["user-1"] = &CustomerRef{ID: "cust-1", Name: "陈晓梅", CountyID: "county-1"}
 	store.patients["pat-1"] = &PatientRow{ID: "pat-1", CustomerID: "cust-1", Name: "李桂兰", Gender: "F", BirthYear: 1958, CountyID: "county-1", RiskLevel: "NORMAL"}
+	store.relations["pat-1|cust-1"] = &PatientRelationRow{RelationID: "rel-1", Role: "OWNER", RelationCode: "CHILD", RelationLabel: "女儿", JoinedAt: 1}
 	store.patients["pat-other"] = &PatientRow{ID: "pat-other", CustomerID: "cust-2", Name: "王某某", Gender: "M", BirthYear: 1950, CountyID: "county-1"}
 	price := &CatalogPrice{
 		PriceBookID: "pb-1", PriceBookVersion: "v1", SkuCode: "ESCORT_HALF", SkuName: "半天陪诊",
 		Category: "ESCORT", Unit: "次", PriceCents: 12800, Included: []string{"陪诊"}, Excluded: []string{"挂号费"},
 	}
-	svc := NewCustomerService(store, store, fakePriceProvider{price: price}, fakePhoneDecryptor{}, "consent-2026-12", "contract-2026-12")
+	svc := NewCustomerServiceWithAuthorization(store, store, fakePriceProvider{price: price}, fakePhoneDecryptor{}, "consent-2026-12", "contract-2026-12", "auth-2026-12")
 	return &customerSvcFixture{
 		svc: svc, store: store, now: &now,
 		p: httptransport.Principal{UserID: "user-1", ActorType: actor.TypeCustomer, RoleCode: "customer", Channel: "app"},
@@ -345,6 +494,7 @@ func validCreateInput() CreateCustomerOrderInput {
 		SkuCode: "escort_half", PatientID: "pat-1", HospitalName: " 青禾县人民医院 ",
 		ScheduledStartAt: 1798279200000, ScheduledEndAt: 1798286400000, // 2026-12-26 18:00..20:00 CST range, only ordering matters
 		Remark: " 老人耳背 ", ConsentVersion: "consent-2026-12", ContractVersion: "contract-2026-12",
+		AuthorizationVersion: "auth-2026-12",
 	}
 }
 
@@ -372,10 +522,12 @@ func TestCreateOrderValidationAndOwnership(t *testing.T) {
 		t.Fatalf("failed create should release idempotency reservation, got %d", len(f.store.idem))
 	}
 
-	// No customer profile -> 403.
+	// No customer profile -> 403 (with a valid authorizationVersion so the auth version check passes).
 	noProfile := f.p
 	noProfile.UserID = "user-no-profile"
-	_, err = f.svc.CreateOrder(ctx, noProfile, "key-2", "hash-3", validCreateInput(), meta)
+	noProfileIn := validCreateInput()
+	noProfileIn.AuthorizationVersion = "auth-2026-12"
+	_, err = f.svc.CreateOrder(ctx, noProfile, "key-2", "hash-3", noProfileIn, meta)
 	wantAppCode(t, err, errs.CodeForbidden, 403)
 }
 
@@ -397,7 +549,8 @@ func TestCreateOrderSuccessAndPayload(t *testing.T) {
 	if o.Status != "PENDING_PAY" || o.PaymentStatus != "UNPAID" || o.TotalCents != 12800 || o.SkuName != "半天陪诊" {
 		t.Fatalf("unexpected order state: %+v", o)
 	}
-	if o.PatientName != "李**" || o.PatientRelation != "家属" || o.PatientAge != 68 || o.PatientGender != "女" {
+	// Relation now comes from the caller's patient_relations row (女儿) instead of the old "家属" default.
+	if o.PatientName != "李**" || o.PatientRelation != "女儿" || o.PatientAge != 68 || o.PatientGender != "女" {
 		t.Fatalf("unexpected patient projection: %+v", o)
 	}
 	if o.HospitalName != "青禾县人民医院" || o.Campus != "门诊楼" || o.Remark != "老人耳背" {
@@ -509,12 +662,13 @@ func TestConfirmOrderFlowAndIdempotency(t *testing.T) {
 	if !strings.Contains(string(body), "PENDING_CONFIRM") {
 		t.Fatalf("expected allowedStatus in error body, got %s", string(body))
 	}
-	// Non-owner -> 404.
+	// Non-owner on an order that exists -> 403 + 48006 (shared-order read-only: only the ordering
+	// customer may operate it; membership is checked separately by detail visibility).
 	other := f.p
 	other.UserID = "user-2"
 	f.store.customers["user-2"] = &CustomerRef{ID: "cust-2", Name: "周建国", CountyID: "county-1"}
 	_, err = f.svc.ConfirmOrder(ctx, other, "order-1", "confirm-key-3", "hash-c", meta)
-	wantAppCode(t, err, errs.CodeNotFound, 404)
+	wantAppCode(t, err, errs.CodeSharedOrderReadOnly, 403)
 }
 
 func TestReviewOrderFlow(t *testing.T) {
@@ -547,12 +701,12 @@ func TestReviewOrderFlow(t *testing.T) {
 	_, err = f.svc.ReviewOrder(ctx, f.p, "order-r", ReviewInput{Stars: 4})
 	wantAppCode(t, err, errs.CodeConflict, 409)
 
-	// Non-owner review -> 404.
+	// Non-owner review -> 403 + 48006 (shared-order read-only).
 	other := f.p
 	other.UserID = "user-2"
 	f.store.customers["user-2"] = &CustomerRef{ID: "cust-2", Name: "周建国", CountyID: "county-1"}
 	_, err = f.svc.ReviewOrder(ctx, other, "order-r", ReviewInput{Stars: 5})
-	wantAppCode(t, err, errs.CodeNotFound, 404)
+	wantAppCode(t, err, errs.CodeSharedOrderReadOnly, 403)
 }
 
 func TestListAndDetailIsolation(t *testing.T) {

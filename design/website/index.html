@@ -56,16 +56,21 @@
   .hero-trust span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted)}
   .hero-trust svg{width:15px;height:15px;color:var(--teal)}
 
-  /* 值守牌（首屏右侧签名元素） */
+  /* 值守牌（首屏右侧签名元素）：顶部「灯窗」为 three.js 3D 场景，下方为值守信息 */
   .sign-wrap{position:relative}
   .sign-wrap::before{content:"";position:absolute;inset:16px -12px -12px 18px;border-radius:24px;background:var(--amber);opacity:.95}
-  .signboard{position:relative;background:var(--ink);color:#F2F6F3;border-radius:22px;padding:24px 24px 20px;box-shadow:0 24px 50px rgb(18 33 29 / .22);overflow:hidden}
-  .signboard::after{content:"";position:absolute;right:-50px;top:-64px;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .24),transparent 68%);pointer-events:none}
-  .sign-top{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+  .signboard{position:relative;background:var(--ink);color:#F2F6F3;border-radius:22px;padding:0;box-shadow:0 24px 50px rgb(18 33 29 / .22);overflow:hidden}
+  .sign-stage{position:relative;height:208px;overflow:hidden;cursor:grab;touch-action:pan-y;background:#0E1C18}
+  .sign-stage.is-dragging{cursor:grabbing}
+  .sign-stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(58% 74% at 50% 60%,rgb(231 165 60 / .16),transparent 64%),linear-gradient(180deg,#10201C 0%,#0B1714 60%,#12211D 100%)}
+  .sign-stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgb(18 33 29 / 0),#12211D 92%)}
+  .sign-stage .sign-top{position:absolute;left:0;right:0;top:0;z-index:3;padding:18px 22px 0;pointer-events:none}
+  .sign-body{position:relative;z-index:1;padding:2px 24px 20px}
+  .sign-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .sign-top .k{font-size:11px;letter-spacing:.14em;color:#9FB8AF;font-weight:700}
   .sign-live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--amber);letter-spacing:.03em}
   .sign-live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgb(231 165 60 / .22)}
-  .sign-title{font-size:26px;font-weight:800;line-height:1.3;margin-top:16px;letter-spacing:-.005em;position:relative;z-index:1}
+  .sign-title{font-size:26px;font-weight:800;line-height:1.3;margin-top:6px;letter-spacing:-.005em;position:relative;z-index:1}
   .sign-title small{display:block;font-size:13px;font-weight:600;color:#C5D5CF;margin-top:5px;letter-spacing:0}
   .sign-dir{margin-top:18px;border-top:1px dashed rgb(255 255 255 / .2);position:relative;z-index:1}
   .sign-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid rgb(255 255 255 / .1);font-size:13px}
@@ -76,6 +81,26 @@
   .sign-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px;position:relative;z-index:1}
   .sign-foot .q{font-size:12.5px;font-weight:700;color:#F2F6F3;letter-spacing:.02em}
   .sign-foot .t{font-family:var(--font-num);font-size:30px;font-weight:600;line-height:1;letter-spacing:.02em}
+
+  /* ============ three.js 3D 场景通用（灯窗 / 导视轨 / 穹顶窗） ============ */
+  .gl-stage{position:relative;isolation:isolate}
+  .gl-stage:focus-visible{outline:2px solid var(--amber);outline-offset:-3px;border-radius:12px}
+  .gl-canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;opacity:0;transition:opacity .6s ease;pointer-events:none}
+  .gl-on .gl-canvas{opacity:1}
+  .gl-off .gl-canvas{display:none}
+  .gl-fallback{display:none}
+  .gl-off .gl-fallback{display:block;position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+  .gl-fallback::before{content:"";position:absolute;left:50%;top:52%;width:150px;height:150px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgb(255 226 170 / .95) 0,rgb(231 165 60 / .5) 22%,rgb(231 165 60 / .12) 52%,transparent 72%)}
+  .gl-fallback::after{content:"";position:absolute;left:50%;top:52%;width:220px;height:74px;transform:translate(-50%,-50%) rotate(-9deg);border-radius:50%;border:1.5px solid rgb(231 165 60 / .5);box-shadow:0 0 0 1px rgb(143 230 207 / .14)}
+  .stage-hint{position:absolute;left:22px;bottom:10px;z-index:4;display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:#9FB8AF;pointer-events:none;transition:color .2s}
+  .stage-hint::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px rgb(231 165 60 / .18);flex:none}
+  .stage-hint .lit{display:none;color:var(--amber)}
+  .sign-stage.is-lit .stage-hint .idle{display:none}
+  .sign-stage.is-lit .stage-hint .lit{display:inline}
+  /* 无 WebGL 降级：隐藏不可用的操作提示 */
+  .sign-stage.gl-off .stage-hint .idle{display:none}
+  .sign-stage.gl-off .stage-hint .lit{display:inline;color:#9FB8AF}
+  .flow-board.gl-off .stage-hint{display:none}
 
   /* 数字带 */
   .stat-strip{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -142,6 +167,25 @@
   .flow-stop h3{font-size:16px;font-weight:800;margin-top:5px;line-height:1.4}
   .flow-stop p{font-size:13px;line-height:1.75;color:var(--muted);margin-top:7px;max-width:27ch}
   .flow-stop p b,.flow-stop p strong{color:var(--ink);font-weight:600}
+  .flow-stop{cursor:pointer;transition:transform .2s ease}
+  .flow-stop::before{transition:background .2s,border-color .2s,box-shadow .2s}
+  .flow-stop .time{transition:color .2s}
+  .flow-stop:hover h3,.flow-stop.is-active h3{color:var(--teal-800)}
+  .flow-stop.is-active .time{color:var(--amber-ink)}
+  .flow-stop.is-active::before{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 5px rgb(231 165 60 / .2)}
+  .flow-stop:focus-visible{outline:2px solid var(--amber);outline-offset:6px;border-radius:8px}
+
+  /* 四站同轨 · 3D 导视轨面板 */
+  .flow-board{position:relative;height:196px;border-radius:18px;overflow:hidden;border:1px solid rgb(255 255 255 / .06);background:radial-gradient(120% 170% at 50% 112%,rgb(31 143 122 / .22),transparent 58%),linear-gradient(180deg,#0F1E1A 0%,#0B1714 62%,#101F1B 100%);margin-bottom:14px;cursor:grab;touch-action:pan-y}
+  .flow-board.is-dragging{cursor:grabbing}
+  .flow-hud{position:absolute;left:18px;top:14px;z-index:3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;pointer-events:none}
+  .flow-cap{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.14em;color:#9FB8AF;font-weight:700}
+  .flow-cap i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgb(231 165 60 / .18)}
+  .flow-read{position:absolute;right:18px;bottom:11px;z-index:3;pointer-events:none;font-family:var(--font-num);font-size:11.5px;font-weight:600;color:#F2F6F3;background:rgb(255 255 255 / .07);border:1px solid rgb(255 255 255 / .12);border-radius:999px;padding:3px 10px;letter-spacing:.02em}
+  .flow-tags{position:absolute;inset:0;z-index:3;pointer-events:none}
+  .flow-tags span{position:absolute;left:0;top:0;font-family:var(--font-num);font-size:10.5px;font-weight:600;letter-spacing:.08em;color:#A9C2B9;padding:2px 7px;border-radius:999px;border:1px solid rgb(255 255 255 / .14);background:rgb(11 23 20 / .62);transition:color .2s,border-color .2s,background .2s;will-change:transform}
+  .flow-tags span.is-active{color:#2B1D05;background:var(--amber);border-color:var(--amber)}
+  .flow-board .stage-hint{left:18px;bottom:12px;z-index:3}
 
   /* 价格公示 */
   .price-card{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
@@ -168,13 +212,28 @@
   .boundary{padding:68px 0 0}
   .boundary-panel{background:var(--ink);color:#F2F6F3;border-radius:26px;padding:42px 44px 40px;position:relative;overflow:hidden}
   .boundary-panel::after{content:"";position:absolute;right:-80px;bottom:-110px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgb(231 165 60 / .16),transparent 66%);pointer-events:none}
-  .boundary-head{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:28px;position:relative;z-index:1}
+  .boundary-head{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:30px;align-items:end;margin-bottom:26px;position:relative;z-index:1}
   .boundary-head .plate{background:rgb(255 255 255 / .08);margin-bottom:14px}
   .boundary-head h2{font-size:clamp(28px,3vw,38px);font-weight:800;line-height:1.24;letter-spacing:-.015em}
   .boundary-head h2 em{font-style:normal;color:var(--amber)}
-  .boundary-head p{max-width:40ch;font-size:13.5px;line-height:1.8;color:#B9CCC5}
+  .boundary-copy p{max-width:46ch;font-size:13.5px;line-height:1.8;color:#B9CCC5;margin-top:12px}
   .boundary-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;position:relative;z-index:1}
-  .b-col{border-radius:16px;padding:22px 24px;background:rgb(255 255 255 / .055);border:1px solid rgb(255 255 255 / .1)}
+  .b-col{border-radius:16px;padding:22px 24px;background:rgb(255 255 255 / .055);border:1px solid rgb(255 255 255 / .1);transition:background .25s,border-color .25s}
+  .b-col:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .b-col.do:hover,.b-col.do:focus-within{background:rgb(143 230 207 / .07);border-color:rgb(143 230 207 / .26)}
+  .b-col.dont:hover,.b-col.dont:focus-within{background:rgb(240 138 114 / .06);border-color:rgb(240 138 114 / .28)}
+
+  /* 守夜穹顶 · 边界窗（边界板块内嵌 3D 视窗） */
+  .dome-win{position:relative;height:178px;border-radius:16px;overflow:hidden;border:1px solid rgb(255 255 255 / .1);background:radial-gradient(92% 116% at 50% 108%,rgb(31 143 122 / .24),transparent 60%),linear-gradient(180deg,#0E1D19 0%,#0A1512 62%,#0F1D19 100%);cursor:grab;touch-action:pan-y;transition:border-color .25s,box-shadow .25s}
+  .dome-win.is-dragging{cursor:grabbing}
+  .dome-win[data-state="do"]{border-color:rgb(143 230 207 / .32);box-shadow:0 0 0 1px rgb(143 230 207 / .1),0 0 34px rgb(63 174 151 / .18)}
+  .dome-win[data-state="dont"]{border-color:rgb(240 138 114 / .4);box-shadow:0 0 0 1px rgb(240 138 114 / .1),0 0 34px rgb(180 69 47 / .2)}
+  .dome-cap{position:absolute;left:14px;top:12px;z-index:3;display:inline-flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.1em;color:#9FB8AF;font-weight:700;pointer-events:none}
+  .dome-cap i{width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px rgb(231 165 60 / .2);animation:gcDomePulse 2.4s ease-in-out infinite}
+  @keyframes gcDomePulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .dome-state{position:absolute;left:14px;bottom:12px;z-index:3;font-size:11px;font-weight:600;letter-spacing:.02em;color:#C5D5CF;background:rgb(11 23 20 / .66);border:1px solid rgb(255 255 255 / .12);border-radius:999px;padding:4px 10px;pointer-events:none;transition:color .2s,border-color .2s,background .2s}
+  .dome-win[data-state="do"] .dome-state{color:#D8F5EC;border-color:rgb(143 230 207 / .45);background:rgb(14 107 92 / .46)}
+  .dome-win[data-state="dont"] .dome-state{color:#FBD9CF;border-color:rgb(240 138 114 / .5);background:rgb(180 69 47 / .38)}
   .b-col h3{font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px}
   .b-col h3 span{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
   .b-col.do h3 span{background:rgb(14 107 92 / .5);color:#BFE6DB}
@@ -295,13 +354,17 @@
     .hero-cta .btn{flex:1;min-height:48px;font-size:14.5px;padding:0 14px}
     .hero-trust{gap:10px 14px;margin-top:18px}
     .hero-trust span{font-size:11.5px}
-    .signboard{padding:20px 18px 16px;border-radius:18px}
+    .signboard{border-radius:18px}
     .sign-wrap::before{border-radius:18px;inset:12px -8px -9px 12px}
-    .sign-title{font-size:21px;margin-top:12px}
+    .sign-stage{height:176px}
+    .sign-stage .sign-top{padding:14px 16px 0}
+    .sign-body{padding:2px 18px 16px}
+    .sign-title{font-size:21px;margin-top:4px}
     .sign-title small{font-size:12px}
     .sign-row{font-size:12.5px;padding:9px 0;gap:8px}
     .sign-row span{font-size:13px}
     .sign-foot .t{font-size:25px}
+    .stage-hint{left:16px;bottom:9px;font-size:10px}
     .stat-in{grid-template-columns:1fr 1fr}
     .stat{padding:14px 14px;border-right:0;border-bottom:1px solid var(--line);align-items:center;gap:8px}
     .stat:nth-child(odd){border-right:1px solid var(--line);padding-left:0}
@@ -329,6 +392,12 @@
     .svc-cols{grid-template-columns:1fr;gap:16px;padding:14px 0 4px}
     .svc-list li{font-size:13px;padding:2px 0}
     .svc-panel-foot{padding-top:12px}
+    .flow-board{height:150px;border-radius:14px;margin-bottom:12px}
+    .flow-hud{left:12px;top:10px;gap:8px}
+    .flow-cap{font-size:10px;letter-spacing:.1em}
+    .flow-read{top:9px;bottom:auto;right:12px;font-size:10px;padding:2px 8px}
+    .flow-board .stage-hint{left:12px;bottom:9px;font-size:10px}
+    .flow-tags span{font-size:9.5px;padding:1px 6px}
     .flow-track{grid-template-columns:1fr;gap:20px;padding-top:0}
     .flow-track::before{left:7px;right:auto;top:12px;bottom:12px;width:2px;height:auto;background-image:linear-gradient(to bottom,var(--line-strong) 55%,transparent 0);background-size:2px 10px;background-repeat:repeat-y}
     .flow-stop{padding:0 0 0 32px}
@@ -342,9 +411,12 @@
     .price-foot{padding:12px 14px}
     .boundary{padding:42px 0 0}
     .boundary-panel{padding:24px 18px 20px;border-radius:20px}
-    .boundary-head{flex-direction:column;align-items:flex-start;gap:10px;margin-bottom:20px}
+    .boundary-head{grid-template-columns:1fr;gap:14px;align-items:start;margin-bottom:18px}
     .boundary-head h2{font-size:25px}
-    .boundary-head p{font-size:12.5px}
+    .boundary-copy p{font-size:12.5px;margin-top:10px;max-width:100%}
+    .dome-win{height:164px;border-radius:14px}
+    .dome-cap{left:12px;top:10px;font-size:10px}
+    .dome-state{left:12px;bottom:10px;font-size:10.5px;padding:3px 9px}
     .boundary-cols{grid-template-columns:1fr;gap:10px}
     .b-col{padding:16px 15px;border-radius:13px}
     .b-col li{font-size:12.5px;gap:8px;line-height:1.65}
@@ -447,24 +519,31 @@
           </div>
         </div>
 
-        <div class="sign-wrap" aria-label="值守牌示意">
+        <div class="sign-wrap" aria-label="值守牌与守夜灯 3D 示意">
           <div class="signboard">
-            <div class="sign-top">
-              <span class="k">守伴值守牌 · 今日</span>
-              <span class="sign-live">陪诊进行中</span>
+            <div class="sign-stage gl-stage" id="heroLampStage" data-scene="lamp" tabindex="0" role="img" aria-label="守夜灯 3D 灯窗：拖动可旋转视角，点击或按回车点亮守夜灯">
+              <canvas class="gl-canvas" aria-hidden="true"></canvas>
+              <div class="gl-fallback" aria-hidden="true"></div>
+              <div class="sign-top">
+                <span class="k">守伴值守牌 · 今日</span>
+                <span class="sign-live">陪诊进行中</span>
+              </div>
+              <span class="stage-hint"><span class="idle">拖动旋转 · 点击点亮</span><span class="lit">已点亮 · 守夜灯在岗</span></span>
             </div>
-            <div class="sign-title">门诊楼 3F · 陪同候检
-              <small>李桂兰 半天陪诊 · 陪护员 周春梅 · 09:12 已到院签到（42m）</small>
-            </div>
-            <div class="sign-dir">
-              <div class="sign-row"><b>陪同就医</b><i></i><span>¥128<em>起 / 半天</em></span></div>
-              <div class="sign-row"><b>住院陪护</b><i></i><span>¥180<em>起 / 天</em></span></div>
-              <div class="sign-row"><b>合规接送</b><i></i><span>调度费 ¥12<em>车费实报</em></span></div>
-              <div class="sign-row"><b>餐点代办</b><i></i><span>代订费 ¥6<em>/ 单</em></span></div>
-            </div>
-            <div class="sign-foot">
-              <span class="q">你不在场，我们替你在场。</span>
-              <span class="t num">09:42</span>
+            <div class="sign-body">
+              <div class="sign-title">门诊楼 3F · 陪同候检
+                <small>李桂兰 半天陪诊 · 陪护员 周春梅 · 09:12 已到院签到（42m）</small>
+              </div>
+              <div class="sign-dir">
+                <div class="sign-row"><b>陪同就医</b><i></i><span>¥128<em>起 / 半天</em></span></div>
+                <div class="sign-row"><b>住院陪护</b><i></i><span>¥180<em>起 / 天</em></span></div>
+                <div class="sign-row"><b>合规接送</b><i></i><span>调度费 ¥12<em>车费实报</em></span></div>
+                <div class="sign-row"><b>餐点代办</b><i></i><span>代订费 ¥6<em>/ 单</em></span></div>
+              </div>
+              <div class="sign-foot">
+                <span class="q">你不在场，我们替你在场。</span>
+                <span class="t num">09:42</span>
+              </div>
             </div>
           </div>
         </div>
@@ -521,23 +600,33 @@
           </div>
           <p>每一步都有记录：谁派的单、几点到的院、做了什么、拍了什么、谁确认的。你在外地，也能沿着这条路线看完全程。</p>
         </div>
+        <div class="flow-board gl-stage" id="flowBoard" data-scene="flow" tabindex="0" role="img" aria-label="四站同轨 3D 导视轨：拖动旋转视角，滚动或悬停四站查看灯车行进，左右方向键切换站点">
+          <canvas class="gl-canvas" aria-hidden="true"></canvas>
+          <div class="gl-fallback" aria-hidden="true"></div>
+          <div class="flow-hud">
+            <span class="flow-cap"><i></i>同轨导视 · 四站</span>
+          </div>
+          <span class="flow-read" id="flowRead">第 1 站 · 选服务，签明白</span>
+          <div class="flow-tags" id="flowTags" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span></div>
+          <span class="stage-hint">拖动旋转视角 · 滚动或悬停站点，灯车随行</span>
+        </div>
         <div class="flow-track">
-          <div class="flow-stop">
+          <div class="flow-stop" tabindex="0">
             <span class="time">第 1 站 · 约 3 分钟</span>
             <h3>选服务，签明白</h3>
             <p>选服务、患者与时间，拿到<strong>服务端报价</strong>；逐项阅读并签署风险告知、敏感信息单独同意与服务合同，再支付。</p>
           </div>
-          <div class="flow-stop">
+          <div class="flow-stop" tabindex="0">
             <span class="time">第 2 站 · 5 分钟内</span>
             <h3>派单，找对的人</h3>
             <p>运营人工派单与本地陪护员抢单池并行。上岗前系统硬校验<strong>健康证、培训、护理员证、保险与休息间隔</strong>，不达标派不出去。</p>
           </div>
-          <div class="flow-stop">
+          <div class="flow-stop" tabindex="0">
             <span class="time">第 3 站 · 服务进行中</span>
             <h3>到院签到，全程留痕</h3>
             <p>到院 500 米内才能签到；任务清单逐项打勾，照片自动带时间地点水印，定位只在服务窗口开启。</p>
           </div>
-          <div class="flow-stop">
+          <div class="flow-stop" tabindex="0">
             <span class="time">第 4 站 · 服务结束</span>
             <h3>交接单，等你确认</h3>
             <p>陪护员提交交接单，你核对记录照片后确认；24 小时未确认自动确认，有异议转客服并暂缓结算。</p>
@@ -588,14 +677,20 @@
       <div class="wrap">
         <div class="boundary-panel">
           <div class="boundary-head">
-            <div>
+            <div class="boundary-copy">
               <span class="plate">我们的边界</span>
               <h2>边界清楚，<em>才敢托付。</em></h2>
+              <p>陪诊不是看病，陪护不是护理，接送不是救护车，订餐不是厨房。我们把「不做什么」写进合同，也写进每一次培训考核。</p>
             </div>
-            <p>陪诊不是看病，陪护不是护理，接送不是救护车，订餐不是厨房。我们把「不做什么」写进合同，也写进每一次培训考核。</p>
+            <div class="dome-win gl-stage" id="boundaryDome" data-scene="dome" data-state="idle" tabindex="0" role="img" aria-label="守夜穹顶 3D 边界窗：拖动旋转视角，悬停或聚焦左右清单查看边界状态">
+              <canvas class="gl-canvas" aria-hidden="true"></canvas>
+              <div class="gl-fallback" aria-hidden="true"></div>
+              <span class="dome-cap"><i></i>守夜穹顶 · 边界示意</span>
+              <span class="dome-state" id="domeState">灯在穹顶内 · 边界守护中</span>
+            </div>
           </div>
           <div class="boundary-cols">
-            <div class="b-col do">
+            <div class="b-col do" tabindex="0">
               <h3>我们做的 <span>写进服务清单</span></h3>
               <ul>
                 <li><svg class="ico"><use href="#i-check"/></svg><span><b>陪同就医：</b>取号引导、陪同检查、取药取报告、记录医嘱、代办出入院、向家属汇报。</span></li>
@@ -604,7 +699,7 @@
                 <li><svg class="ico"><use href="#i-check"/></svg><span><b>餐点代办：</b>只代订医院食堂与证照齐全的合作餐馆，备注忌口、确认送达。</span></li>
               </ul>
             </div>
-            <div class="b-col dont">
+            <div class="b-col dont" tabindex="0">
               <h3>我们不做的 <span>不承诺、不接单</span></h3>
               <ul>
                 <li><svg class="ico"><use href="#i-x"/></svg><span><b>不判读检查结果</b>、不给医疗建议、不调整用药、不替代家属签字。</span></li>
@@ -808,6 +903,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- three.js r188（本地 IIFE，按需裁剪导出，无外链）+ 官网 3D 场景（灯窗 / 导视轨 / 穹顶窗） -->
+<script src="../assets/vendor/three.r188.iife.js"></script>
+<script src="../assets/website-3d.js"></script>
 <script>
 (function(){
   const $ = (s, el=document) => el.querySelector(s);

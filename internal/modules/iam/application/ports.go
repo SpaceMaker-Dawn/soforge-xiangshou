@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"guard-care/internal/shared/kernel/actor"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type PasswordHasher interface {
@@ -28,7 +28,7 @@ type TokenService interface {
 	IssueAccess(userID, actorType, name, roleCode, countyID string, mustChange bool) (token string, expiresAt int64, err error)
 	IssueCustomerAccess(userID, name string) (token string, expiresAt int64, err error)
 	IssueCaregiverAccess(userID, name string) (token string, expiresAt int64, err error)
-	VerifyAccess(raw string) (httptransport.Principal, error)
+	VerifyAccess(raw string) (appctx.Principal, error)
 	NewRefreshToken() (raw string, hash string, err error)
 	HashRefresh(raw string) string
 }
@@ -44,6 +44,12 @@ type OneTimeAuthStore interface {
 	MarkTOTPStep(ctx context.Context, staffID string, step int64, ttl time.Duration) (bool, error)
 	SaveResetToken(ctx context.Context, jti, staffID string, ttl time.Duration) error
 	ConsumeResetToken(ctx context.Context, jti, staffID string) (bool, error)
+
+	// PasswordChangeFailureCount / IncrPasswordChangeFailure / ClearPasswordChangeFailure bound
+	// wrong old-password attempts on PUT /admin/auth/password/change (5 failures per 15 minutes).
+	PasswordChangeFailureCount(ctx context.Context, staffID string) (int64, error)
+	IncrPasswordChangeFailure(ctx context.Context, staffID string, ttl time.Duration) (int64, error)
+	ClearPasswordChangeFailure(ctx context.Context, staffID string) error
 }
 
 type CaptchaService interface {
@@ -58,6 +64,10 @@ type SMSService interface {
 	VerifyAppCode(ctx context.Context, phoneHash, code string) bool
 	SendCaregiverCode(ctx context.Context, phoneHash, phone string) (code string, err error)
 	VerifyCaregiverCode(ctx context.Context, phoneHash, code string) bool
+	// SendPatientCode / VerifyPatientCode serve the patient_sensitive scenes (REVEAL / UPDATE) in a
+	// Redis namespace of their own, isolated from every login code.
+	SendPatientCode(ctx context.Context, phoneHash, phone, scene string) (code string, err error)
+	VerifyPatientCode(ctx context.Context, phoneHash, scene, code string) bool
 	DevEcho() bool
 }
 
@@ -65,6 +75,9 @@ type RoleStore interface {
 	GetRole(userID string) (string, error)
 	SetRole(userID, roleCode string) error
 	EnsureRole(userID, roleCode string) error
+	// ReloadPolicy re-reads casbin_rule into the in-memory enforcer after a runtime strategy write
+	// (used when casbin.autoLoadPolicy is off; an implementation may no-op if auto-load is on).
+	ReloadPolicy() error
 }
 
 type AuditEntry struct {

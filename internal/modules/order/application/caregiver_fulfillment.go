@@ -15,7 +15,7 @@ import (
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/geo"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // CaregiverFulfillmentService implements the five fulfilment write endpoints of the caregiver slice
@@ -56,7 +56,7 @@ const (
 	handoverAuditAction     = "ORDER_HANDOVER"
 )
 
-func caregiverActor(p httptransport.Principal) actor.Actor {
+func caregiverActor(p appctx.Principal) actor.Actor {
 	return actor.Actor{
 		Type: actor.TypeCaregiver, ID: p.UserID, Name: p.Name,
 		RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "caregiver",
@@ -185,7 +185,7 @@ func encodeTasks(items []TaskItem) []byte {
 // answers 43011 (the check-in is not written; 《工程规范与约定》§3.3). Both refusal paths leave an
 // ORDER_CHECKIN audit row behind with detail.result="refused" so ops can see the attempt.
 func (s *CaregiverFulfillmentService) Checkin(
-	ctx context.Context, p httptransport.Principal, orderID string, in CheckinInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID string, in CheckinInput, meta RequestMeta,
 ) (*CaregiverTaskDTO, error) {
 	if err := rejectUnsupportedPhotos(in.PhotoFileID); err != nil {
 		return nil, err
@@ -201,7 +201,7 @@ func (s *CaregiverFulfillmentService) Checkin(
 	if !geo.ValidCoordinates(in.Lat, in.Lng) {
 		return nil, validationField("签到需要上报定位坐标，请开启定位权限后重试", "lat", "valid coordinates required")
 	}
-	centre, err := s.fulfil.FenceCentre(ctx, order.CountyID, order.HospitalName)
+	centre, err := s.fulfil.FenceCentre(ctx, order.CountyID, order.HospitalName, order.HospitalID)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +311,7 @@ func checkinReason(verdict domain.FenceVerdict, hops []domain.Status) string {
 	return base
 }
 
-func caregiverStatusLog(orderID string, from string, to domain.Status, p httptransport.Principal, reason, requestID string, now int64) *StatusLogRow {
+func caregiverStatusLog(orderID string, from string, to domain.Status, p appctx.Principal, reason, requestID string, now int64) *StatusLogRow {
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
 		name = "陪护员"
@@ -326,7 +326,7 @@ func caregiverStatusLog(orderID string, from string, to domain.Status, p httptra
 // recordCheckinAudit writes the arrival trail, including the client-reported distance so a divergent
 // device can be spotted later. Coordinates are deliberately not copied into the audit detail.
 func (s *CaregiverFulfillmentService) recordCheckinAudit(
-	ctx context.Context, p httptransport.Principal, order *CustomerOrderRow, in CheckinInput, verdict domain.FenceVerdict, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, order *CustomerOrderRow, in CheckinInput, verdict domain.FenceVerdict, meta RequestMeta,
 ) {
 	if s.audit == nil {
 		return
@@ -356,7 +356,7 @@ func (s *CaregiverFulfillmentService) recordCheckinAudit(
 // success path: the reported coordinates are not copied into the audit detail.
 // 43010 (outside the radius) deliberately writes nothing — see TestCaregiverCheckinOutsideFenceIs43010.
 func (s *CaregiverFulfillmentService) recordCheckinRefusedAudit(
-	ctx context.Context, p httptransport.Principal, order *CustomerOrderRow, in CheckinInput, meta RequestMeta, centreName string,
+	ctx context.Context, p appctx.Principal, order *CustomerOrderRow, in CheckinInput, meta RequestMeta, centreName string,
 ) {
 	if s.audit == nil {
 		return
@@ -386,7 +386,7 @@ func (s *CaregiverFulfillmentService) recordCheckinRefusedAudit(
 // copied into the audit row — it carries care details, and the record row is the system of record;
 // the audit carries the length, the notify channel and the task completion counts.
 func (s *CaregiverFulfillmentService) recordHandoverAudit(
-	ctx context.Context, p httptransport.Principal, order *CustomerOrderRow, ref handoverTxResult, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, order *CustomerOrderRow, ref handoverTxResult, meta RequestMeta,
 ) {
 	if s.audit == nil {
 		return
@@ -422,7 +422,7 @@ func (s *CaregiverFulfillmentService) initialTasks(ctx context.Context, skuCode 
 // UpdateTaskItem implements POST /api/v1/caregiver/orders/:id/tasks/:taskId.
 // The service note is merged into this endpoint (PRE-4 定稿): the client has no separate note route.
 func (s *CaregiverFulfillmentService) UpdateTaskItem(
-	ctx context.Context, p httptransport.Principal, orderID, taskID string, in TaskItemInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID, taskID string, in TaskItemInput, meta RequestMeta,
 ) (*CaregiverTaskDTO, error) {
 	if err := rejectUnsupportedPhotos(in.PhotoFileID); err != nil {
 		return nil, err
@@ -503,13 +503,62 @@ func (s *CaregiverFulfillmentService) UpdateTaskItem(
 	return s.taskPayload(ctx, cgID, order.ID)
 }
 
+// UpdateServiceNote implements POST /api/v1/caregiver/orders/:id/records/note (ISS-15): the whole-order
+// service note gets a write entry of its own instead of piggy-backing on the first task item of
+// tasks/:taskId. Allowed once the caregiver has checked in (IN_SERVICE or later states whose task
+// list is editable); the note is stored in service_records.note.
+func (s *CaregiverFulfillmentService) UpdateServiceNote(
+	ctx context.Context, p appctx.Principal, orderID string, in ServiceNoteInput, meta RequestMeta,
+) (*CaregiverTaskDTO, error) {
+	cgID, err := caregiverScope(p)
+	if err != nil {
+		return nil, err
+	}
+	order, err := s.mustOwnOrder(ctx, cgID, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if !domain.StatusTaskItemAllowed(order.Status) && order.Status != string(domain.StatusPendingConfirm) {
+		return nil, orderStateInvalid("请先完成到院签到，再填写服务备注")
+	}
+	note, err := clipNote("note", in.Note, 0)
+	if err != nil {
+		return nil, err
+	}
+	now := clock.NowMillis()
+	if err := s.tx.WithinFulfillmentTx(ctx, func(tx FulfillmentTx) error {
+		owned, err := tx.CaregiverAssignmentOwned(ctx, order.ID, cgID)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return notFoundOrder()
+		}
+		rec, err := tx.LockServiceRecord(ctx, order.ID)
+		if err != nil {
+			return err
+		}
+		if rec == nil || rec.CheckinAt <= 0 {
+			return orderStateInvalid("请先完成到院签到，再填写服务备注")
+		}
+		items, err := s.initialTasks(ctx, order.SkuCode, rec)
+		if err != nil {
+			return err
+		}
+		return tx.UpdateServiceRecordTasks(ctx, rec.ID, encodeTasks(items), note, now)
+	}); err != nil {
+		return nil, err
+	}
+	return s.taskPayload(ctx, cgID, order.ID)
+}
+
 // SubmitHandover implements POST /api/v1/caregiver/orders/:id/records (Idempotency-Key required).
 // Submitting the sheet moves the order to PENDING_CONFIRM, which is where the client-side
 // "family confirms" endpoint (POST /api/v1/app/orders/:id/confirm) takes over. A first-time success
 // also stamps an ORDER_HANDOVER audit row; the idempotent replay path returns the stored payload and
 // therefore does not stamp a second row (docs/工程规范与约定.md §7.4 履约审计动作).
 func (s *CaregiverFulfillmentService) SubmitHandover(
-	ctx context.Context, p httptransport.Principal, orderID, idemKey, reqHash string, in HandoverInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID, idemKey, reqHash string, in HandoverInput, meta RequestMeta,
 ) (json.RawMessage, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {
@@ -618,7 +667,7 @@ type handoverTxResult struct {
 // producer freezes the order's settlement earning before it writes the ticket, so a ledger failure fails
 // the report instead of leaving a ticket with an unbacked frozen_cents=0.
 func (s *CaregiverFulfillmentService) ReportIncident(
-	ctx context.Context, p httptransport.Principal, orderID string, in IncidentInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID string, in IncidentInput, meta RequestMeta,
 ) (*IncidentTicket, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {
@@ -640,7 +689,7 @@ func (s *CaregiverFulfillmentService) ReportIncident(
 // The collection window is derived server-side from the fulfilment record; points outside it are
 // refused and never persisted (AGENTS.md §2.5 定位采集窗口).
 func (s *CaregiverFulfillmentService) SubmitLocations(
-	ctx context.Context, p httptransport.Principal, orderID string, in LocationBatchInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, orderID string, in LocationBatchInput, meta RequestMeta,
 ) (*MessageResult, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {

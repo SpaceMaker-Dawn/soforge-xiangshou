@@ -12,7 +12,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // Audit actions registered in docs/工程规范与约定.md §7.4 (STAFF / caregiver_credential).
@@ -134,11 +134,11 @@ func adminValidation(message, name, reason string) error {
 // CAREGIVER/CUSTOMER token off the /admin routes, and this check makes the use case refuse the same way
 // if it is ever wired to another group — the reviewer identity is always the session principal, never a
 // body field (verifiedBy is not accepted as input).
-func (s *AdminCaregiverService) staffScope(p httptransport.Principal, caregiverID string) (string, error) {
+func (s *AdminCaregiverService) staffScope(p appctx.Principal, caregiverID string) (string, error) {
 	if p.ActorType != actor.TypeStaff {
 		return "", errs.Forbidden(errs.CodeForbidden, "资质登记与人审仅限后台管理身份")
 	}
-	countyScope, err := httptransport.ResolveCountyScope(p, "")
+	countyScope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return "", err
 	}
@@ -249,7 +249,7 @@ func maskTail(v string) string {
 }
 
 // Detail implements GET /api/v1/admin/caregivers/:id.
-func (s *AdminCaregiverService) Detail(ctx context.Context, p httptransport.Principal, caregiverID string) (*AdminCaregiverProfile, error) {
+func (s *AdminCaregiverService) Detail(ctx context.Context, p appctx.Principal, caregiverID string) (*AdminCaregiverProfile, error) {
 	countyScope, err := s.staffScope(p, strings.TrimSpace(caregiverID))
 	if err != nil {
 		return nil, err
@@ -298,7 +298,7 @@ type AdminCredentialInput struct {
 // The row always lands as PENDING_REVIEW (verified=false, verified_at=0) even when the operator knows
 // the expiry date, so the资质门禁 cannot be fed by an unreviewed entry.
 func (s *AdminCaregiverService) RegisterCredential(
-	ctx context.Context, p httptransport.Principal, caregiverID string, in AdminCredentialInput, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, caregiverID string, in AdminCredentialInput, meta RequestMeta,
 ) (*AdminCredentialItem, error) {
 	countyScope, err := s.staffScope(p, strings.TrimSpace(caregiverID))
 	if err != nil {
@@ -351,7 +351,7 @@ func (s *AdminCaregiverService) RegisterCredential(
 	}
 	if err := s.repo.InsertCredential(ctx, rec.ID, row); err != nil {
 		if errors.Is(err, ErrCredentialFileTaken) || errs.IsUniqueViolation(err) {
-			// uq_credentials_caregiver_file (000009): the same photo is already in the review queue.
+			// uq_credentials_caregiver_file (migrations/000001_init.up.sql): the same photo is already in the review queue.
 			return nil, errs.Conflict("该资质照片已登记，请勿重复提交")
 		}
 		return nil, err
@@ -379,7 +379,7 @@ type CredentialVerifyInput struct {
 // Re-reviewing an approved row is a 40900 conflict, decided by the conditional UPDATE so two open
 // drawers cannot both report success.
 func (s *AdminCaregiverService) VerifyCredential(
-	ctx context.Context, p httptransport.Principal, caregiverID, credentialID string,
+	ctx context.Context, p appctx.Principal, caregiverID, credentialID string,
 	in CredentialVerifyInput, meta RequestMeta,
 ) (*AdminCredentialItem, error) {
 	countyScope, err := s.staffScope(p, strings.TrimSpace(caregiverID))
@@ -451,7 +451,7 @@ func (s *AdminCaregiverService) VerifyCredential(
 }
 
 func (s *AdminCaregiverService) auditRecord(
-	ctx context.Context, p httptransport.Principal, action, countyID, resourceID string,
+	ctx context.Context, p appctx.Principal, action, countyID, resourceID string,
 	detail map[string]any, meta RequestMeta,
 ) {
 	if s.audit == nil {

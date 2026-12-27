@@ -12,6 +12,23 @@ type CaregiverSmsVerifyInput struct {
 	Code  string `json:"code"`
 }
 
+type CaregiverPasswordLoginInput struct {
+	Phone    string `json:"phone"`
+	Password string `json:"password"`
+}
+
+type CaregiverActivateInput struct {
+	Phone    string `json:"phone"`
+	Code     string `json:"code"`
+	Password string `json:"password"`
+}
+
+type CaregiverResetInput struct {
+	Phone    string `json:"phone"`
+	Code     string `json:"code"`
+	Password string `json:"password"`
+}
+
 // CaregiverSmsCodeResult is the POST /caregiver/auth/sms/send payload (matches Android SmsCodeResult).
 type CaregiverSmsCodeResult struct {
 	Sent              bool   `json:"sent"`

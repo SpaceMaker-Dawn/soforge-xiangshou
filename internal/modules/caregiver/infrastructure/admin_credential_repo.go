@@ -17,7 +17,7 @@ const adminCredentialColumns = `id, type, number_enc, issuer, level, note,
 	COALESCE(verified_by, '') AS verified_by, expires_at, created_at, updated_at`
 
 // AdminCaregiverRepo backs the console-side caregiver slice on caregivers / caregiver_accounts /
-// caregiver_credentials (migrations/000001_init.sql:45,131 + 000002_order_dispatch.sql:89 + 000009).
+// caregiver_credentials (migrations/000001_init.up.sql).
 type AdminCaregiverRepo struct{ DB *gorm.DB }
 
 func NewAdminCaregiverRepo(db *gorm.DB) *AdminCaregiverRepo { return &AdminCaregiverRepo{DB: db} }

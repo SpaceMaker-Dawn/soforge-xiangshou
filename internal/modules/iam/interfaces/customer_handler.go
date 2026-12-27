@@ -32,6 +32,25 @@ func (h *CustomerHandler) RegisterPublic(g *gin.RouterGroup) {
 // RegisterProtected mounts authenticated endpoints under /api/v1/app (Auth + Casbin role:customer).
 func (h *CustomerHandler) RegisterProtected(g *gin.RouterGroup) {
 	g.GET("/me", h.me)
+	g.POST("/logout", h.logout)
+}
+
+func (h *CustomerHandler) logout(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	var in struct {
+		RefreshToken string `json:"refreshToken"`
+		RevokeAll    bool   `json:"revokeAll"`
+	}
+	_ = c.ShouldBindJSON(&in)
+	if err := h.auth.Logout(c.Request.Context(), p, in.RefreshToken, in.RevokeAll); err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, gin.H{"loggedOut": true})
 }
 
 func (h *CustomerHandler) emailLogin(c *gin.Context) {

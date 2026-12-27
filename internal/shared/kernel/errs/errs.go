@@ -62,6 +62,14 @@ const (
 	CodeIncidentStateInvalid    = 47001
 	CodeSettlementBatchState    = 47002
 	CodeEarningNotSettleable    = 47003
+
+	// Patient archive & sharing (docs/工程规范与约定.md §3.3, 2026-12-27).
+	CodePatientLimitReached          = 48001 // HTTP 422: creator reached the 10-patient cap
+	CodePatientMemberLimitReached    = 48002 // HTTP 422: at most 6 ACTIVE members (OWNER included)
+	CodePatientInvitationInvalid     = 48003 // HTTP 404: invalid, expired or used code (no reason split)
+	CodePatientHasActiveOrder        = 48004 // HTTP 409: patient has an in-flight order
+	CodePatientAuthorizationRequired = 48005 // HTTP 422: missing/expired per-order authorization letter
+	CodeSharedOrderReadOnly          = 48006 // HTTP 403: shared member may not operate someone else's order
 )
 
 type AppError struct {

@@ -10,7 +10,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 const (
@@ -31,14 +31,14 @@ func NewDispatchService(query *QueryService, store QueryStore, tx TxRunner, care
 	return &DispatchService{query: query, store: store, tx: tx, caregivers: caregivers, audit: audit}
 }
 
-func staffActor(p httptransport.Principal) actor.Actor {
+func staffActor(p appctx.Principal) actor.Actor {
 	return actor.Actor{
 		Type: actor.TypeStaff, ID: p.UserID, Name: p.Name,
 		RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "admin",
 	}
 }
 
-func staffStatusLog(orderID string, from domain.Status, to domain.Status, p httptransport.Principal, reason, requestID string, now int64) *StatusLogRow {
+func staffStatusLog(orderID string, from domain.Status, to domain.Status, p appctx.Principal, reason, requestID string, now int64) *StatusLogRow {
 	return &StatusLogRow{
 		ID: id.New(), OrderID: orderID, FromStatus: string(from), ToStatus: string(to),
 		OperatorType: string(actor.TypeStaff), OperatorID: p.UserID, OperatorName: p.Name,
@@ -64,7 +64,7 @@ func validateReason(reason string, required bool) (string, error) {
 	return reason, nil
 }
 
-func (s *DispatchService) recordAudit(ctx context.Context, p httptransport.Principal, orderRow orderRef, action string, meta RequestMeta, detail map[string]any) {
+func (s *DispatchService) recordAudit(ctx context.Context, p appctx.Principal, orderRow orderRef, action string, meta RequestMeta, detail map[string]any) {
 	if s.audit == nil {
 		return
 	}
@@ -85,7 +85,7 @@ type orderRef struct {
 
 // Assign manually dispatches a PAID or DISPATCHING order to an eligible caregiver.
 // PAID orders first move to DISPATCHING in the same transaction, then to ASSIGNED.
-func (s *DispatchService) Assign(ctx context.Context, p httptransport.Principal, orderID string, in AssignInput, meta RequestMeta) (*OrderDetail, error) {
+func (s *DispatchService) Assign(ctx context.Context, p appctx.Principal, orderID string, in AssignInput, meta RequestMeta) (*OrderDetail, error) {
 	order, err := s.query.mustVisibleOrder(ctx, p, orderID)
 	if err != nil {
 		return nil, err
@@ -169,7 +169,7 @@ func (s *DispatchService) Assign(ctx context.Context, p httptransport.Principal,
 
 // Reassign releases the active assignment and returns the order to DISPATCHING (ASSIGNED/ACCEPTED allowed);
 // when caregiverId is provided the order is immediately dispatched to the new eligible caregiver.
-func (s *DispatchService) Reassign(ctx context.Context, p httptransport.Principal, orderID string, in ReassignInput, meta RequestMeta) (*OrderDetail, error) {
+func (s *DispatchService) Reassign(ctx context.Context, p appctx.Principal, orderID string, in ReassignInput, meta RequestMeta) (*OrderDetail, error) {
 	order, err := s.query.mustVisibleOrder(ctx, p, orderID)
 	if err != nil {
 		return nil, err
@@ -266,7 +266,7 @@ func (s *DispatchService) Reassign(ctx context.Context, p httptransport.Principa
 
 // ForceComplete closes an order that is IN_SERVICE or PENDING_CONFIRM when the family cannot confirm.
 // Only county_manager/platform_admin reach this via Casbin; it always requires confirm=true and a reason.
-func (s *DispatchService) ForceComplete(ctx context.Context, p httptransport.Principal, orderID string, in ForceCompleteInput, meta RequestMeta) (*OrderDetail, error) {
+func (s *DispatchService) ForceComplete(ctx context.Context, p appctx.Principal, orderID string, in ForceCompleteInput, meta RequestMeta) (*OrderDetail, error) {
 	order, err := s.query.mustVisibleOrder(ctx, p, orderID)
 	if err != nil {
 		return nil, err

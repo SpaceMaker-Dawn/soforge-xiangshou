@@ -89,3 +89,78 @@ func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, e
 	}
 	return rows[0].RequiresCareAide, nil
 }
+
+// ListHospitals lists county hospitals (status ACTIVE first) with fence readiness derived from
+// coordinates (missing 0/0 means check-in geofence is unavailable, matching 43011 semantics).
+func (r *Repo) ListHospitals(ctx context.Context, countyID string) ([]catalogapp.CatalogHospital, error) {
+	var rows []catalogapp.CatalogHospital
+	err := r.DB.WithContext(ctx).Raw(`SELECT id, county_id, name, level, address,
+		location_lat AS location_lat, location_lng AS location_lng,
+		(status = 'ACTIVE') AS status, ''::text AS access_status
+		FROM hospitals WHERE county_id = ? AND deleted_at = 0
+		ORDER BY status ASC, name ASC`, countyID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].FenceReady = rows[i].LocationLat != 0 || rows[i].LocationLng != 0
+		if !rows[i].FenceReady {
+			rows[i].AccessStatus = "FENCE_PENDING"
+		} else {
+			rows[i].AccessStatus = "APPROVED"
+		}
+		if rows[i].ServiceItems == nil {
+			rows[i].ServiceItems = []string{}
+		}
+	}
+	return rows, nil
+}
+
+// ListSkus returns the published price book items of the county (same query shape as the quote read).
+func (r *Repo) ListSkus(ctx context.Context, countyID string) ([]catalogapp.CatalogSku, error) {
+	var rows []struct {
+		SKUCode          string `gorm:"column:sku_code"`
+		SKUName          string `gorm:"column:sku_name"`
+		Category         string `gorm:"column:category"`
+		Unit             string `gorm:"column:unit"`
+		PriceCents       int64  `gorm:"column:price_cents"`
+		RequiresCareAide bool   `gorm:"column:requires_care_aide"`
+		Included         string `gorm:"column:included"`
+		Excluded         string `gorm:"column:excluded"`
+	}
+	err := r.DB.WithContext(ctx).Raw(`
+		SELECT s.code AS sku_code, s.name AS sku_name, s.category, s.unit,
+		       i.price_cents, s.requires_care_aide, i.included::text AS included, i.excluded::text AS excluded
+		FROM price_books pb
+		JOIN price_book_items i ON i.price_book_id = pb.id AND i.deleted_at = 0
+		JOIN service_skus s ON s.code = i.sku_code AND s.deleted_at = 0 AND s.status = 'ACTIVE'
+		WHERE pb.county_id = ? AND pb.status = 'PUBLISHED' AND pb.deleted_at = 0
+		  AND pb.id = (SELECT id FROM price_books WHERE county_id = ? AND status = 'PUBLISHED' AND deleted_at = 0
+		               ORDER BY published_at DESC, created_at DESC LIMIT 1)
+		ORDER BY s.sort_order ASC, s.code ASC`, countyID, countyID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]catalogapp.CatalogSku, 0, len(rows))
+	for _, v := range rows {
+		sku := catalogapp.CatalogSku{
+			SKUCode: v.SKUCode, SKUName: v.SKUName, Category: v.Category, Unit: v.Unit,
+			PriceCents: v.PriceCents, RequiresCareAide: v.RequiresCareAide,
+			Included: decodeJSONStringArray(v.Included), Excluded: decodeJSONStringArray(v.Excluded),
+			ComplianceTips: "服务内容以合同与告知同意书为准；平台不提供医疗建议、不替代医生诊疗。",
+		}
+		out = append(out, sku)
+	}
+	return out, nil
+}
+
+func decodeJSONStringArray(raw string) []string {
+	if raw == "" {
+		return []string{}
+	}
+	var arr []string
+	if err := json.Unmarshal([]byte(raw), &arr); err != nil || arr == nil {
+		return []string{}
+	}
+	return arr
+}

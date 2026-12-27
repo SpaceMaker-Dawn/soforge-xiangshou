@@ -7,17 +7,16 @@ import (
 	"github.com/gin-gonic/gin"
 
 	caregiverapp "guard-care/internal/modules/caregiver/application"
-	caregiverinfra "guard-care/internal/modules/caregiver/infrastructure"
 	"guard-care/internal/shared/kernel/errs"
 	httptransport "guard-care/internal/shared/transport/http"
 )
 
 type CaregiverAdminHandler struct {
 	svc      *caregiverapp.CaregiverAdminService
-	expiring *caregiverinfra.ExpiringService
+	expiring *caregiverapp.ExpiringService
 }
 
-func NewCaregiverAdminHandler(svc *caregiverapp.CaregiverAdminService, expiring *caregiverinfra.ExpiringService) *CaregiverAdminHandler {
+func NewCaregiverAdminHandler(svc *caregiverapp.CaregiverAdminService, expiring *caregiverapp.ExpiringService) *CaregiverAdminHandler {
 	return &CaregiverAdminHandler{svc: svc, expiring: expiring}
 }
 

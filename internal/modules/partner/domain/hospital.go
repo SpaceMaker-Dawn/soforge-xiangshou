@@ -8,7 +8,7 @@ package domain
 import "strings"
 
 // Hospital statuses. The column carries a CHECK constraint with exactly these two values
-// (migrations/000008_hospital_service_locations.up.sql:18), so anything else fails at the database.
+// (migrations/000001_init.up.sql), so anything else fails at the database.
 const (
 	StatusActive    = "ACTIVE"
 	StatusSuspended = "SUSPENDED"

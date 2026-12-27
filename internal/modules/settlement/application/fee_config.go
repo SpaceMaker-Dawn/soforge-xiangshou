@@ -12,7 +12,7 @@ import (
 	"guard-care/internal/shared/kernel/fee"
 	"guard-care/internal/shared/kernel/id"
 	"guard-care/internal/shared/kernel/idem"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // PLATFORM_FEE_UPDATE 已登记在 docs/工程规范与约定.md §7.4（STAFF / platform_fee）；
@@ -132,7 +132,7 @@ func (s *Service) feeView(row *FeeSetting) *FeeConfigView {
 // write the rate (config/casbin/policy.csv), and this keeps a CUSTOMER/CAREGIVER token off the platform
 // config even if the route is ever mounted on another group. The rate is platform-wide, so no county
 // DataScope applies (docs/守伴-项目架构文档.md §8).
-func staffOnly(p httptransport.Principal, action string) error {
+func staffOnly(p appctx.Principal, action string) error {
 	if p.ActorType != actor.TypeStaff {
 		return errs.Forbidden(errs.CodeForbidden, action+"仅限后台管理身份")
 	}
@@ -140,7 +140,7 @@ func staffOnly(p httptransport.Principal, action string) error {
 }
 
 // GetFeeConfig implements GET /api/v1/admin/settlements/fee-config.
-func (s *Service) GetFeeConfig(ctx context.Context, p httptransport.Principal) (*FeeConfigView, error) {
+func (s *Service) GetFeeConfig(ctx context.Context, p appctx.Principal) (*FeeConfigView, error) {
 	if err := staffOnly(p, "平台抽成查看"); err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (s *Service) GetFeeConfig(ctx context.Context, p httptransport.Principal) (
 // UpdateFeeConfig implements PUT /api/v1/admin/settlements/fee-config: Idempotency-Key required,
 // one live row replaced per accepted call, PLATFORM_FEE_UPDATE audited.
 func (s *Service) UpdateFeeConfig(
-	ctx context.Context, p httptransport.Principal, in FeeConfigInput, idemKey, reqHash string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, in FeeConfigInput, idemKey, reqHash string, meta RequestMeta,
 ) (json.RawMessage, error) {
 	if err := staffOnly(p, "平台抽成调整"); err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func (s *Service) UpdateFeeConfig(
 // previous one, then audit. An unchanged rate returns the current view without a new version row and
 // without an audit entry (no state change, nothing to account for).
 func (s *Service) applyFeeBps(
-	ctx context.Context, p httptransport.Principal, bps int, note string, meta RequestMeta,
+	ctx context.Context, p appctx.Principal, bps int, note string, meta RequestMeta,
 ) (*FeeConfigView, error) {
 	if s.fees == nil {
 		return nil, errs.Internal("平台抽成配置未接入数据库")

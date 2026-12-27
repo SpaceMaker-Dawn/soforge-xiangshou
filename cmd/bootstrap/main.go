@@ -25,11 +25,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("init bootstrap service: %v", err)
 	}
+	// GC_RESET_DEV=1 is the development/test "clean start": wipe casbin_rule and re-seed from
+	// config/casbin/policy.csv so every test run begins from a deterministic permission state.
+	// Production must never set it (cmd/bootstrap is not an API request path).
+	resetDev := os.Getenv("GC_RESET_DEV") == "1"
 	res, err := svc.Run(context.Background(), iamapp.BootstrapOptions{
-		Username: os.Getenv("GC_BOOTSTRAP_ADMIN_USERNAME"),
-		Email:    os.Getenv("GC_BOOTSTRAP_ADMIN_EMAIL"),
-		Phone:    os.Getenv("GC_BOOTSTRAP_ADMIN_PHONE"),
-		Password: os.Getenv("GC_BOOTSTRAP_ADMIN_PASSWORD"),
+		Username:      os.Getenv("GC_BOOTSTRAP_ADMIN_USERNAME"),
+		Email:         os.Getenv("GC_BOOTSTRAP_ADMIN_EMAIL"),
+		Phone:         os.Getenv("GC_BOOTSTRAP_ADMIN_PHONE"),
+		Password:      os.Getenv("GC_BOOTSTRAP_ADMIN_PASSWORD"),
+		ResetPolicies: resetDev,
 	})
 	if err != nil {
 		log.Fatalf("bootstrap failed: %v", err)
@@ -43,6 +48,7 @@ func main() {
 
 	out, _ := json.Marshal(map[string]any{
 		"systemActorsSeeded": res.SystemActorsSeeded,
+		"policiesReset":      res.PoliciesReset,
 		"feeConfigSeeded":    feeSeeded,
 		"adminCreated":       res.AdminCreated,
 		"adminId":            res.AdminID,

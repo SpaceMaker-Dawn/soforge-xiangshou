@@ -23,6 +23,11 @@ func (h *QuoteHandler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/quotes", h.createQuote)
 }
 
+// RegisterMiniAlias mounts the quote endpoint under /api/v1/mini (契约 §2.2 POST /mini/quotes).
+func (h *QuoteHandler) RegisterMiniAlias(g *gin.RouterGroup) {
+	g.POST("/quotes", h.createQuote)
+}
+
 func (h *QuoteHandler) createQuote(c *gin.Context) {
 	var in catalogapp.QuoteInput
 	if err := c.ShouldBindJSON(&in); err != nil {

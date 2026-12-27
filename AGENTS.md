@@ -80,6 +80,13 @@
 - **失败诊断后再重试**：同一方法失败两次即停下换路径或上报，不靠重复执行碰运气，不隐藏报错。遇到权限/沙箱拒绝视为最终结果，不换工具绕过。
 - **读取有节制**：按需定位而非整库通读；跳过 `node_modules/`、构建产物与锁文件细节；已读过的内容不重复读。
 - **记录长期结论**：完成实质改动后，将结论、口径决策、用户约定追加到 `.workbuddy/memory/YYYY-MM-DD.md`（只追加不覆盖）；跨会话的项目约定写入 `.workbuddy/memory/MEMORY.md`。
+- **临时文件统一落盘，禁止随处散落**：
+  - 所有临时产物（调试脚本、日志、测试输出、截图/录屏、`.miora` 截图画布、临时可执行文件、临时构建产物、SQL 探针等）一律写入 **`.workbuddy/tmp/`** 或**系统临时目录**；用完即删，不长期堆积。
+  - **禁止**在仓库根目录或 `apps/`、`packages/`、`cmd/`、`internal/`、`docs/`、`design/`、`migrations/`、`config/`、`scripts/` 等源码/文档目录下创建任何临时文件或临时目录；误落的临时文件必须立即迁出并恢复现场。
+  - 明确禁落仓库根的典型产物：`*.miora` / `miora-canvas/`（截图式画布）、`bootstrap.exe`、`qscratch/`、`scratch/`、`tmp/`、`build/`（非 Go/前端/Android 标准构建目录之外的临时构建产物）等。
+  - 构建产物只允许落各自标准输出目录（`apps/admin-web/dist`、`apps/website/dist`、`packages/ts/*/dist`、Go `go build` 默认缓存或 `-o .workbuddy/tmp/`、Android `build/` 等），已被 `.gitignore` 忽略；`go build -o`、`go test -c` 等生成可执行/测试二进制时必须指定输出到 `.workbuddy/tmp/` 或系统临时目录，不得在仓库根留下 `*.exe` / `*.test`。
+  - `.gitignore` 已忽略 `*.miora`、`miora-canvas/`、`qscratch/`、`scratch/`、`**/.miora/`、`/tmp/`、`*.exe`、`build/`、`.workbuddy/` 等；忽略只是兜底，不能替代落盘约定。
+  - 收尾前自查：`git status --porcelain` 中仓库根不得出现未跟踪的临时文件/目录、不得出现未被忽略的大体积二进制或画布文件；发现即清理或迁入 `.workbuddy/tmp/` 后再交付。
 
 ## 5. 各类落点的执行口径
 
@@ -113,6 +120,7 @@
   - 后端初始化（迁移后、幂等）：`GC_CONFIG_DIR=config go run ./cmd/bootstrap`（首次创建超管需 `GC_BOOTSTRAP_ADMIN_PASSWORD`，不写入任何文件）
   - Android：对应 App 目录 `./gradlew :app:assembleDebug testDebugUnitTest`
 - **收尾回复固定包含**：改了什么（文件路径 + 要点）、为什么这么改、验证命令与实际结果（未跑写「未执行」及原因）、未完成项与风险、需要用户决策的下一步。
+- **收尾卫生检查（必须）**：交付前确认 `git status --porcelain` 中仓库根无临时文件残留（无 `*.miora`、`bootstrap.exe`、`qscratch/`、`tmp/` 等未跟踪项），临时产物均在 `.workbuddy/tmp/` 或系统临时目录；有残留则先清理/迁移再回复，并在回复中说明清理结果。
 - 结论先行、直接说明；不写「已完成」当存在未验证或已知失败项；不夸大验证范围（如未跑 Android 真机就不能说端到端通过）。
 
 ## 8. 协作与边界

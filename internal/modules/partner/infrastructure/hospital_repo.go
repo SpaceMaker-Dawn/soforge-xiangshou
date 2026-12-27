@@ -125,3 +125,18 @@ func (r *HospitalRepo) CountyExists(ctx context.Context, countyID string) (bool,
 	}
 	return len(rows) == 1, nil
 }
+
+// HospitalCountyOf returns the county of a non-deleted hospital (used by the patient archive to
+// validate defaultHospitalId belongs to the patient's county).
+func (r *HospitalRepo) HospitalCountyOf(ctx context.Context, hospitalID string) (string, bool, error) {
+	var rows []struct {
+		CountyID string `gorm:"column:county_id"`
+	}
+	if err := r.DB.WithContext(ctx).Raw(`SELECT county_id FROM hospitals WHERE id = ? AND deleted_at = 0 LIMIT 1`, hospitalID).Scan(&rows).Error; err != nil {
+		return "", false, err
+	}
+	if len(rows) == 0 {
+		return "", false, nil
+	}
+	return rows[0].CountyID, true, nil
+}

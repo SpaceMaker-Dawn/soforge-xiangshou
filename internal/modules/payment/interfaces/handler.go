@@ -227,6 +227,27 @@ func NewAppHandler(svc *paymentapp.Service) *AppHandler { return &AppHandler{svc
 
 func (h *AppHandler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/orders/:id/payments", h.createPayment)
+	g.GET("/orders/:id/payments", h.paymentStatus)
+}
+
+// RegisterMiniAlias mounts the payment endpoints under /api/v1/mini (契约 §2.5 /mini/orders/:id/payments).
+func (h *AppHandler) RegisterMiniAlias(g *gin.RouterGroup) {
+	g.POST("/orders/:id/payments", h.createPayment)
+	g.GET("/orders/:id/payments", h.paymentStatus)
+}
+
+func (h *AppHandler) paymentStatus(c *gin.Context) {
+	p, ok := httptransport.GetPrincipal(c)
+	if !ok {
+		httptransport.Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
+		return
+	}
+	res, err := h.svc.PaymentStatus(c.Request.Context(), p, c.Param("id"))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
 }
 
 func (h *AppHandler) createPayment(c *gin.Context) {

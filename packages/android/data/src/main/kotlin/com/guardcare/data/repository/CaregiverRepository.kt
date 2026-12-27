@@ -33,12 +33,12 @@ interface CaregiverRepository {
 
     suspend fun acceptOffer(offerId: String): ApiResult<CaregiverTask>
     suspend fun rejectOffer(offerId: String, reason: String): ApiResult<Unit>
-    fun refreshOffers()
+    suspend fun refreshOffers(): ApiResult<Unit>
 
     suspend fun checkin(orderId: String, distanceM: Int): ApiResult<CaregiverTask>
     suspend fun toggleTaskItem(orderId: String, taskId: String): ApiResult<CaregiverTask>
     suspend fun addPhoto(orderId: String, label: String): ApiResult<CaregiverTask>
-    suspend fun updateTaskNote(orderId: String, note: String)
+    suspend fun updateTaskNote(orderId: String, note: String): ApiResult<CaregiverTask>
     suspend fun submitHandover(orderId: String, note: String, notifyWay: String): ApiResult<CaregiverTask>
     suspend fun reportIncident(request: IncidentRequest): ApiResult<IncidentTicket>
     suspend fun submitLocations(orderId: String, points: List<LocationPoint>): ApiResult<Int>

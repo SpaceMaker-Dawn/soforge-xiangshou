@@ -44,6 +44,10 @@ func (m *scopeRepo) CreatePaymentOrder(context.Context, *PaymentOrder) error  { 
 func (m *scopeRepo) FindPaymentOrder(context.Context, string) (*PaymentOrder, error) {
 	return nil, nil
 }
+
+func (m *scopeRepo) FindLatestPaymentOrder(context.Context, string) (*PaymentOrder, error) {
+	return nil, nil
+}
 func (m *scopeRepo) FindLatestPaidPaymentOrder(context.Context, string) (*PaymentOrder, error) {
 	return &PaymentOrder{ID: "po-1", Channel: "WECHAT"}, nil
 }

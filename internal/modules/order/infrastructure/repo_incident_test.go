@@ -665,7 +665,7 @@ func TestInsertIncidentColumnsMatchSchema(t *testing.T) {
 
 	// (1) the historical bug: incidents.sos missing from the column list.
 	if !containsFold(cols, "sos") {
-		t.Errorf("InsertIncident column list lost %q (added by 000007_caregiver_fulfillment.up.sql); got %v", "sos", cols)
+		t.Errorf("InsertIncident column list lost %q; got %v", "sos", cols)
 	}
 
 	// (2) arity. Note the statement legitimately mixes "?" with SQL literals ('' / 0), so the invariant
@@ -730,12 +730,13 @@ func TestInsertIncidentColumnsMatchSchema(t *testing.T) {
 			m, c.from, colTypeWord(c), verdict)
 	}
 	// (5) prove the DDL reader itself still sees the migration, otherwise rules (1)-(4) could pass on an
-	// empty schema. sos must come from 000007 as an ALTER TABLE ... ADD COLUMN with a default.
+	// empty schema. 2026-12-27: migrations merged into one 000001_init.up.sql (was 000007 ALTER ADD COLUMN);
+	// sos must now be a defaulted column declared in 000001_init.up.sql.
 	if !containsFold(schemaNames, "sos") {
 		t.Fatalf("the migrations parsed for incidents do not contain sos (%v) - the DDL reader broke", schemaNames)
 	}
-	if sos := byName["sos"]; !sos.hasDefault || !strings.Contains(sos.from, "000007") {
-		t.Errorf("incidents.sos parsed as default=%v from=%q, want DEFAULT from the 000007 migration", sos.hasDefault, sos.from)
+	if sos := byName["sos"]; !sos.hasDefault || !strings.Contains(sos.from, "000001_init") {
+		t.Errorf("incidents.sos parsed as default=%v from=%q, want DEFAULT from the 000001_init migration", sos.hasDefault, sos.from)
 	}
 	if len(schemaNames) < 13 {
 		t.Errorf("only %d incidents columns parsed from %s: %v", len(schemaNames), migDir, schemaNames)
@@ -786,7 +787,7 @@ func containsFold(list []string, want string) bool {
 
 // TestFilesColumnsMatchSchema implements the assertion promised by the comment above filesColumns in
 // internal/modules/platform/infrastructure/file_repo.go: the live INSERT column list must equal the
-// CREATE TABLE files column list in migrations/000009_caregiver_files.up.sql (plus any later
+// CREATE TABLE files column list in migrations/000001_init.up.sql (plus any later
 // ALTER TABLE files ADD COLUMN). Kept in this package because the task scope allows only two new test
 // files; it reads the platform source by absolute path.
 func TestFilesColumnsMatchSchema(t *testing.T) {
@@ -927,26 +928,36 @@ func TestInsertIncidentBindsReporterType(t *testing.T) {
 // a legitimate reporter is refused by the database after the freeze already happened).
 func TestMigrationPinsReporterTypeDomain(t *testing.T) {
 	root := repoRoot(t)
-	up := readTracked(t, filepath.Join(root, "migrations", "000018_incident_reporter_type.up.sql"))
-	down := readTracked(t, filepath.Join(root, "migrations", "000018_incident_reporter_type.down.sql"))
+	initPath := filepath.Join(root, "migrations", "000001_init.up.sql")
+	downPath := filepath.Join(root, "migrations", "000001_init.down.sql")
+	up := readTracked(t, initPath)
+	down := readTracked(t, downPath)
 	if !strings.Contains(up, "chk_incidents_reporter_type") {
-		t.Fatal("000018 must add the chk_incidents_reporter_type constraint that incident_service.go cites")
+		t.Fatal("000001_init.up.sql must carry the chk_incidents_reporter_type constraint that incident_service.go cites")
 	}
 	i := strings.Index(up, "CHECK (reporter_type IN")
 	if i < 0 {
-		t.Fatalf("000018 has no CHECK (reporter_type IN ...) clause: %s", up)
+		// pg_dump normalises CHECK to: CHECK (((reporter_type)::text = ANY ((ARRAY[...])::text[])))
+		i = strings.Index(up, "chk_incidents_reporter_type")
 	}
-	list := up[i : i+strings.Index(up[i:], ")")+1]
+	if i < 0 {
+		t.Fatalf("migrations/000001_init.up.sql has no CHECK on reporter_type")
+	}
+	// the constraint's value domain must list exactly the four actor types (AGENTS.md §6)
+	seg := up[i:]
+	if end := strings.Index(seg, "\n"); end > 0 {
+		seg = seg[:end]
+	}
 	for _, typ := range []string{"STAFF", "CAREGIVER", "CUSTOMER", "SYSTEM"} {
-		if !strings.Contains(list, "'"+typ+"'") {
-			t.Errorf("chk_incidents_reporter_type omits %s (AGENTS.md §6): %s", typ, list)
+		if !strings.Contains(seg, "'"+typ+"'") {
+			t.Errorf("chk_incidents_reporter_type omits %s (AGENTS.md §6): %s", typ, seg)
 		}
 	}
 	if n := strings.Count(up, "'"); n%2 != 0 {
-		t.Fatalf("unbalanced quotes in 000018 up migration (%d) - the statement list is malformed", n)
+		t.Fatalf("unbalanced quotes in 000001_init up migration (%d) - the statement list is malformed", n)
 	}
-	if !strings.Contains(down, "DROP CONSTRAINT IF EXISTS chk_incidents_reporter_type") {
-		t.Fatal("000018 down must drop exactly the constraint added by up")
+	if !strings.Contains(down, "DROP TABLE IF EXISTS incidents") {
+		t.Fatal("000001_init down must drop the incidents table that up creates")
 	}
 }
 

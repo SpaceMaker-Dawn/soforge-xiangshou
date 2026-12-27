@@ -4,8 +4,11 @@ import { LocaleProvider, MessageProvider, SoMessageHost, ThemeProvider, createTh
 import "soforge-design/styles.css";
 import "./styles/app.css";
 import "./styles/order.css";
+import "./styles/account.css";
+import "./styles/payment.css";
 import "./styles/motion.css";
 import { AuthProvider } from "./stores/auth";
+import { ProfileProvider } from "./stores/profile";
 import { router } from "./router";
 
 const guardCareTheme = createTheme({
@@ -20,8 +23,10 @@ createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={zhLocale}>
       <MessageProvider>
         <AuthProvider>
-          <RouterProvider router={router} />
-          <SoMessageHost />
+          <ProfileProvider>
+            <RouterProvider router={router} />
+            <SoMessageHost />
+          </ProfileProvider>
         </AuthProvider>
       </MessageProvider>
     </LocaleProvider>

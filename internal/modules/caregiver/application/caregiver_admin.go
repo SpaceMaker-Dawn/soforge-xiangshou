@@ -13,27 +13,37 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type CaregiverAdminRepo interface {
 	CountyExists(ctx context.Context, countyID string) (bool, error)
 	PhoneExists(ctx context.Context, phoneHash string) (bool, error)
-	CreateCaregiver(ctx context.Context, caregiverID, accountID, name, countyID, phoneEnc, phoneHash string, now int64) error
+	CreateCaregiver(ctx context.Context, caregiverID, name, countyID, phoneEnc, phoneHash string, now int64) error
+	SoftDeleteCaregiver(ctx context.Context, caregiverID string, now int64) error
 	RequiredCredentialsValid(ctx context.Context, caregiverID string, now int64) (bool, error)
-	SetCaregiverStatus(ctx context.Context, caregiverID, status, accountStatus string, now int64) (bool, error)
+	SetCaregiverStatus(ctx context.Context, caregiverID, status string, now int64) (bool, error)
 	CurrentStatus(ctx context.Context, caregiverID string) (string, string, string, error) // caregiver status, account status, county
 }
 
-type CaregiverAdminService struct {
-	repo   CaregiverAdminRepo
-	audit  AuditRecorder
-	cipher PhoneCipher
-	now    func() int64
+// CaregiverAccountProvisioner owns every write to caregiver_accounts. That table belongs to the IAM
+// module; the caregiver module reaches it through this port (implemented by iam/application and wired
+// in bootstrap) instead of issuing INSERT/UPDATE against another module's table.
+type CaregiverAccountProvisioner interface {
+	ProvisionPendingAccount(ctx context.Context, accountID, caregiverID, phoneHash, phoneEnc string, now int64) error
+	SetAccountStatus(ctx context.Context, caregiverID, status string, now int64) error
 }
 
-func NewCaregiverAdminService(repo CaregiverAdminRepo, audit AuditRecorder, cipher PhoneCipher) *CaregiverAdminService {
-	return &CaregiverAdminService{repo: repo, audit: audit, cipher: cipher, now: clock.NowMillis}
+type CaregiverAdminService struct {
+	repo     CaregiverAdminRepo
+	audit    AuditRecorder
+	cipher   PhoneCipher
+	accounts CaregiverAccountProvisioner
+	now      func() int64
+}
+
+func NewCaregiverAdminService(repo CaregiverAdminRepo, audit AuditRecorder, cipher PhoneCipher, accounts CaregiverAccountProvisioner) *CaregiverAdminService {
+	return &CaregiverAdminService{repo: repo, audit: audit, cipher: cipher, accounts: accounts, now: clock.NowMillis}
 }
 
 type CaregiverCreateInput struct {
@@ -53,7 +63,7 @@ type CaregiverSuspendInput struct {
 	Reason string `json:"reason"`
 }
 
-func (s *CaregiverAdminService) record(ctx context.Context, p httptransport.Principal, action, resource, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
+func (s *CaregiverAdminService) record(ctx context.Context, p appctx.Principal, action, resource, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
 	if s.audit == nil {
 		return
 	}
@@ -66,8 +76,8 @@ func (s *CaregiverAdminService) record(ctx context.Context, p httptransport.Prin
 	}
 }
 
-func (s *CaregiverAdminService) Create(ctx context.Context, p httptransport.Principal, in CaregiverCreateInput, meta RequestMeta) (map[string]any, error) {
-	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
+func (s *CaregiverAdminService) Create(ctx context.Context, p appctx.Principal, in CaregiverCreateInput, meta RequestMeta) (map[string]any, error) {
+	scope, err := appctx.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +116,23 @@ func (s *CaregiverAdminService) Create(ctx context.Context, p httptransport.Prin
 		return nil, errs.Internal("手机号加密失败")
 	}
 	now := s.now()
+	if s.accounts == nil {
+		return nil, errs.Internal("陪护员账号开通端口未接入")
+	}
 	caregiverID, accountID := id.New(), id.New()
-	if err := s.repo.CreateCaregiver(ctx, caregiverID, accountID, name, scope, phoneEnc, phoneHash, now); err != nil {
+	if err := s.repo.CreateCaregiver(ctx, caregiverID, name, scope, phoneEnc, phoneHash, now); err != nil {
+		if errs.IsUniqueViolation(err) {
+			return nil, errs.Conflict("该手机号已存在陪护员或登录账号")
+		}
+		return nil, err
+	}
+	if err := s.accounts.ProvisionPendingAccount(ctx, accountID, caregiverID, phoneHash, phoneEnc, now); err != nil {
+		// The two writes live in different modules (caregivers here, caregiver_accounts in IAM), so
+		// the account write can no longer share the caregiver INSERT transaction. Compensate by
+		// soft-deleting the caregiver row, otherwise the phone would stay blocked with no account.
+		if derr := s.repo.SoftDeleteCaregiver(ctx, caregiverID, now); derr != nil {
+			log.Printf("[caregiver] provision account failed and caregiver rollback failed: %v / %v", err, derr)
+		}
 		if errs.IsUniqueViolation(err) {
 			return nil, errs.Conflict("该手机号已存在陪护员或登录账号")
 		}
@@ -117,8 +142,35 @@ func (s *CaregiverAdminService) Create(ctx context.Context, p httptransport.Prin
 	return map[string]any{"id": caregiverID, "name": name, "countyId": scope, "status": "ONBOARDING"}, nil
 }
 
-func (s *CaregiverAdminService) Verify(ctx context.Context, p httptransport.Principal, caregiverID string, in CaregiverVerifyInput, meta RequestMeta) (map[string]any, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+// changeStatus updates the caregiver row and, when accountStatus is non-empty, the IAM account row
+// through the provisioner port. If the account write fails the caregiver row is reverted to
+// prevStatus so the two modules do not silently drift apart.
+func (s *CaregiverAdminService) changeStatus(ctx context.Context, caregiverID, prevStatus, newStatus, accountStatus string, now int64) error {
+	ok, err := s.repo.SetCaregiverStatus(ctx, caregiverID, newStatus, now)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errs.NotFound("陪护员不存在")
+	}
+	if accountStatus == "" {
+		return nil
+	}
+	if s.accounts == nil {
+		_, _ = s.repo.SetCaregiverStatus(ctx, caregiverID, prevStatus, now)
+		return errs.Internal("陪护员账号端口未接入")
+	}
+	if err := s.accounts.SetAccountStatus(ctx, caregiverID, accountStatus, now); err != nil {
+		if _, rerr := s.repo.SetCaregiverStatus(ctx, caregiverID, prevStatus, now); rerr != nil {
+			log.Printf("[caregiver] account status sync failed and caregiver revert failed: %v / %v", err, rerr)
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *CaregiverAdminService) Verify(ctx context.Context, p appctx.Principal, caregiverID string, in CaregiverVerifyInput, meta RequestMeta) (map[string]any, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +200,7 @@ func (s *CaregiverAdminService) Verify(ctx context.Context, p httptransport.Prin
 		if !ok {
 			return nil, errs.New(errs.CodeCaregiverCredentialIncomplete, http.StatusUnprocessableEntity, "必填证照未齐或已过期，不能通过入驻审核", nil)
 		}
-		if _, err := s.repo.SetCaregiverStatus(ctx, caregiverID, "ACTIVE", "", now); err != nil {
+		if err := s.changeStatus(ctx, caregiverID, status, "ACTIVE", "", now); err != nil {
 			return nil, err
 		}
 	}
@@ -156,8 +208,8 @@ func (s *CaregiverAdminService) Verify(ctx context.Context, p httptransport.Prin
 	return map[string]any{"id": caregiverID, "decision": decision}, nil
 }
 
-func (s *CaregiverAdminService) Suspend(ctx context.Context, p httptransport.Principal, caregiverID string, in CaregiverSuspendInput, meta RequestMeta) (map[string]any, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *CaregiverAdminService) Suspend(ctx context.Context, p appctx.Principal, caregiverID string, in CaregiverSuspendInput, meta RequestMeta) (map[string]any, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +237,7 @@ func (s *CaregiverAdminService) Suspend(ctx context.Context, p httptransport.Pri
 		if status != "ACTIVE" {
 			return nil, errs.Conflict("仅可接单（ACTIVE）的陪护员可以暂停")
 		}
-		if _, err := s.repo.SetCaregiverStatus(ctx, caregiverID, "SUSPENDED", "SUSPENDED", now); err != nil {
+		if err := s.changeStatus(ctx, caregiverID, status, "SUSPENDED", "SUSPENDED", now); err != nil {
 			return nil, err
 		}
 	case "RESUME":
@@ -203,14 +255,14 @@ func (s *CaregiverAdminService) Suspend(ctx context.Context, p httptransport.Pri
 		if acct == "DISABLED" || acct == "" {
 			acct = "ACTIVE"
 		}
-		if _, err := s.repo.SetCaregiverStatus(ctx, caregiverID, "ACTIVE", acct, now); err != nil {
+		if err := s.changeStatus(ctx, caregiverID, status, "ACTIVE", acct, now); err != nil {
 			return nil, err
 		}
 	case "BLACKLIST":
 		if status == "BLACKLISTED" {
 			return nil, errs.Conflict("该陪护员已列入黑名单")
 		}
-		if _, err := s.repo.SetCaregiverStatus(ctx, caregiverID, "BLACKLISTED", "DISABLED", now); err != nil {
+		if err := s.changeStatus(ctx, caregiverID, status, "BLACKLISTED", "DISABLED", now); err != nil {
 			return nil, err
 		}
 	default:

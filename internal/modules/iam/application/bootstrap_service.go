@@ -16,10 +16,21 @@ type BootstrapOptions struct {
 	Phone    string
 	Password string
 	Name     string
+	// ResetPolicies (dev/test only): wipe casbin_rule and re-seed from policy.csv before
+	// creating the built-in admin, so every test start begins from a deterministic permission
+	// state. cmd/bootstrap gates it behind GC_RESET_DEV=1; production never sets it.
+	ResetPolicies bool
+}
+
+// PolicyResetter is the optional RoleStore capability that wipes casbin_rule and re-seeds the
+// default policies (authz.CasbinEnforcer.ResetPolicies).
+type PolicyResetter interface {
+	ResetPolicies() error
 }
 
 type BootstrapResult struct {
 	SystemActorsSeeded int
+	PoliciesReset      bool
 	AdminCreated       bool
 	AdminID            string
 	AdminUsername      string
@@ -86,6 +97,19 @@ func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*Boo
 	}
 	res := &BootstrapResult{SystemActorsSeeded: seeded}
 
+	// Dev/test only: deterministic permission state on every start. After the wipe the built-in
+	// admin's role binding must be re-established below (the g rows are gone).
+	if opts.ResetPolicies {
+		resetter, ok := s.roles.(PolicyResetter)
+		if !ok {
+			return nil, errors.New("bootstrap: ResetPolicies requested but the role store cannot reset policies")
+		}
+		if err := resetter.ResetPolicies(); err != nil {
+			return nil, err
+		}
+		res.PoliciesReset = true
+	}
+
 	builtin, err := s.staff.FindBuiltin(ctx)
 	if err != nil {
 		return nil, err
@@ -93,6 +117,12 @@ func (s *BootstrapService) Run(ctx context.Context, opts BootstrapOptions) (*Boo
 	if builtin != nil {
 		res.AdminID = builtin.ID
 		res.AdminUsername = builtin.Username
+		if res.PoliciesReset {
+			// casbin_rule was just wiped: re-bind the built-in super admin so the reset state is usable.
+			if err := s.roles.EnsureRole(builtin.ID, domain.RolePlatformAdmin); err != nil {
+				return nil, err
+			}
+		}
 		return res, nil
 	}
 

@@ -13,7 +13,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // ongoingCaregiverStatuses is the default task set returned when the client omits ?status=.
@@ -302,7 +302,7 @@ func offerExpiredError() error {
 
 // caregiverScope returns the isolation key taken from the verified session only; an empty id means
 // the session was not resolved to a caregiver archive and must not reach any query.
-func caregiverScope(p httptransport.Principal) (string, error) {
+func caregiverScope(p appctx.Principal) (string, error) {
 	cgID := strings.TrimSpace(p.CaregiverID)
 	if cgID == "" {
 		return "", errs.Unauthorized(errs.CodeUnauthorized, "未登录或登录已失效")
@@ -314,7 +314,7 @@ func caregiverScope(p httptransport.Principal) (string, error) {
 // The client model is a bare list (ApiEnvelope<List<Offer>>), so the body is an array on purpose.
 // "Only actionable invitations" is enforced once, in the SQL WHERE (own caregiver, status OFFERED,
 // expires_at > now, order still ASSIGNED); repeating it here would only add a second, untestable copy.
-func (s *CaregiverService) ListOffers(ctx context.Context, p httptransport.Principal, cursor string, limit int) ([]OfferDTO, error) {
+func (s *CaregiverService) ListOffers(ctx context.Context, p appctx.Principal, cursor string, limit int) ([]OfferDTO, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -340,7 +340,7 @@ func (s *CaregiverService) ListOffers(ctx context.Context, p httptransport.Princ
 // AcceptOffer implements POST /api/v1/caregiver/offers/:id/accept.
 // Concurrency: the order row lock serialises racing accepts and the conditional assignment update
 // lets exactly one of them win; the loser sees 409 / 43002.
-func (s *CaregiverService) AcceptOffer(ctx context.Context, p httptransport.Principal, offerID string, meta RequestMeta) (*CaregiverTaskDTO, error) {
+func (s *CaregiverService) AcceptOffer(ctx context.Context, p appctx.Principal, offerID string, meta RequestMeta) (*CaregiverTaskDTO, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {
 		return nil, err
@@ -416,7 +416,7 @@ func (s *CaregiverService) AcceptOffer(ctx context.Context, p httptransport.Prin
 
 // RejectOffer implements POST /api/v1/caregiver/offers/:id/reject: the invitation becomes REJECTED
 // and the order returns to DISPATCHING so the station can re-dispatch it.
-func (s *CaregiverService) RejectOffer(ctx context.Context, p httptransport.Principal, offerID, rawReason string, meta RequestMeta) (*RejectResult, error) {
+func (s *CaregiverService) RejectOffer(ctx context.Context, p appctx.Principal, offerID, rawReason string, meta RequestMeta) (*RejectResult, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {
 		return nil, err
@@ -486,7 +486,7 @@ func (s *CaregiverService) RejectOffer(ctx context.Context, p httptransport.Prin
 }
 
 // ListTasks implements GET /api/v1/caregiver/orders?status=.
-func (s *CaregiverService) ListTasks(ctx context.Context, p httptransport.Principal, status, cursor string, limit int) (*CaregiverTaskList, error) {
+func (s *CaregiverService) ListTasks(ctx context.Context, p appctx.Principal, status, cursor string, limit int) (*CaregiverTaskList, error) {
 	statuses := ongoingCaregiverStatuses
 	if status = strings.TrimSpace(strings.ToUpper(status)); status != "" {
 		if _, ok := domain.ParseStatus(status); !ok {
@@ -545,7 +545,7 @@ func (s *CaregiverService) taskDetail(ctx context.Context, cgID, orderID string,
 }
 
 // TaskDetail implements GET /api/v1/caregiver/orders/:id (non-assigned orders answer 404).
-func (s *CaregiverService) TaskDetail(ctx context.Context, p httptransport.Principal, orderID string) (*CaregiverTaskDTO, error) {
+func (s *CaregiverService) TaskDetail(ctx context.Context, p appctx.Principal, orderID string) (*CaregiverTaskDTO, error) {
 	cgID, err := caregiverScope(p)
 	if err != nil {
 		return nil, err

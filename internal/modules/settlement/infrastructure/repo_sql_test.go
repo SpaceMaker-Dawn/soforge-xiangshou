@@ -180,3 +180,96 @@ func TestEarningsWindowIsHalfOpen(t *testing.T) {
 		t.Errorf("an inclusive upper bound on completed_at is exactly the J-5 drift, found %d", got)
 	}
 }
+
+// confirmPaidSource returns the tracked text of Repo.ConfirmPaid, from its signature up to (but not
+// including) the next top-level func.
+func confirmPaidSource(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("repo.go")
+	if err != nil {
+		t.Fatalf("required file is missing/unreadable: repo.go (%v)", err)
+	}
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	start := strings.Index(src, "func (r *Repo) ConfirmPaid(")
+	if start < 0 {
+		t.Fatal("Repo.ConfirmPaid not found - the lock must be updated with the function, not deleted")
+	}
+	rest := src[start+len("func (r *Repo) ConfirmPaid("):]
+	end := strings.Index(rest, "\nfunc ")
+	if end < 0 {
+		t.Fatal("cannot find the end of Repo.ConfirmPaid")
+	}
+	return src[start : start+end]
+}
+
+// flattenSQL collapses every run of whitespace so the lock reads one predicate instead of pinning the
+// indentation of the statement it guards.
+func flattenSQL(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// TestConfirmPaidRecomputesFromTheLedger is the PRE-52 form lock (2026-12-27 裁决「打款前重算回调」).
+//
+// Which layer it locks: the SQL inside Repo.ConfirmPaid — the only place where the payout amount is read
+// out of caregiver_earnings. repo_reconcile_test.go can only see the arithmetic, because the application
+// suite drives a fake Repo that mirrors Go structs; nothing but this statement decides
+//   - that the payable comes from net_cents - deducted_cents (the same expression the shared projection
+//     earningColumns exposes) and not from the frozen settlement_items.amount_cents,
+//   - that both sides of that read keep the deleted_at = 0 projection and lock the rows (FOR UPDATE), so a
+//     concurrent 结案扣减 is either counted or refused by the SETTLED guard,
+//   - that the batch total, every item amount and the PAYOUT lines are written from the recomputed figure,
+//   - and that all of it happens before the rows are flipped to PAID/SETTLED and before the entry is
+//     inserted (a payout分录 written first would keep the old imbalance even with the right formula).
+//
+// A missing or unreadable repo.go is a failure, never a skip.
+func TestConfirmPaidRecomputesFromTheLedger(t *testing.T) {
+	fn := flattenSQL(confirmPaidSource(t))
+	if fn == "" {
+		t.Fatal("empty Repo.ConfirmPaid body")
+	}
+
+	// 1) the payable comes from the ledger, with the soft-delete projection and the row lock.
+	for _, frag := range []string{
+		"(e.net_cents - e.deducted_cents) AS payable",
+		"WHERE e.deleted_at = 0 AND e.settlement_item_id IN (SELECT si.id FROM settlement_items si WHERE si.batch_id = ? AND si.deleted_at = 0) FOR UPDATE",
+		"SELECT si.id AS item_id, si.amount_cents FROM settlement_items si WHERE si.batch_id = ? AND si.deleted_at = 0",
+	} {
+		if !strings.Contains(fn, frag) {
+			t.Errorf("Repo.ConfirmPaid lost the recompute predicate %q; the payout would go back to the 建批 frozen amount (PRE-52)", frag)
+		}
+	}
+
+	// 2) the recomputed figures are what gets written.
+	for _, frag := range []string{
+		"UPDATE settlement_items SET amount_cents = ?",
+		"UPDATE settlement_batches SET status = 'PAID', payout_ref = ?, paid_at = ?, updated_at = ?, total_cents = ?",
+		`insertLedgerTx(tx, "", batchID, "PAYOUT", payoutLines(total), now)`,
+	} {
+		if !strings.Contains(fn, frag) {
+			t.Errorf("Repo.ConfirmPaid no longer writes %q", frag)
+		}
+	}
+	// The frozen batch total must not reach the ledger any more: reading it is still fine (that statement
+	// is the row lock), using it is not.
+	if got := strings.Count(fn, "b.TotalCents"); got != 0 {
+		t.Errorf("b.TotalCents is the 建批 frozen sum and must not be paid out, found %d uses (PRE-52)", got)
+	}
+
+	// 3) ordering: recompute -> amounts -> PAID/SETTLED -> PAYOUT entry.
+	at := func(frag string) int {
+		i := strings.Index(fn, frag)
+		if i < 0 {
+			t.Fatalf("ordering check needs %q in Repo.ConfirmPaid", frag)
+		}
+		return i
+	}
+	read := at("(e.net_cents - e.deducted_cents) AS payable")
+	itemWrite := at("UPDATE settlement_items SET amount_cents = ?")
+	batchWrite := at("total_cents = ?")
+	settled := at("UPDATE caregiver_earnings SET status = 'SETTLED'")
+	entry := at(`"PAYOUT"`)
+	if !(read < itemWrite && itemWrite < batchWrite && batchWrite < settled && settled < entry) {
+		t.Fatalf("PRE-52 needs the amounts recomputed before PAID/SETTLED and before the PAYOUT entry, got offsets read=%d item=%d batch=%d settled=%d entry=%d",
+			read, itemWrite, batchWrite, settled, entry)
+	}
+}

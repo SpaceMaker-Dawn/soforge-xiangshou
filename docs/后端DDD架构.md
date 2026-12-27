@@ -4,7 +4,7 @@
 |---|---|
 | 版本 | v1.0（2026-12-25） |
 | 代码位置 | 仓库根（Go module `guard-care`）：`go.mod`、`cmd/`、`internal/`、`migrations/`、`Dockerfile` 均在根，不设 `services/server/` 中间层，也不另设独立的后端 README（说明见根 `README.md` 与本文档） |
-| 进程入口 | `cmd/api`（HTTP）、`cmd/worker`（设计为 Outbox / 定时任务 / 队列消费；**现读是空转桩**：`cmd/worker/main.go:13-50` 只打 idle 日志，无任何消费者或任务注册，见 §7 注记与 PRE-32） |
+| 进程入口 | `cmd/api`（HTTP）、`cmd/worker`（**2026-12-27 已落码（B7 治理批）**：30s 轮询执行邀约过期、24h 自动确认、Outbox 中继与 30 天 PUBLISHED 清理；Redis Streams 投递与通知/日终对账消费者仍未落码，见 §7 与 §10） |
 | 强制前置 | [工程规范与约定](./工程规范与约定.md)（ULID、毫秒、Envelope、错误码） |
 
 ---
@@ -60,9 +60,10 @@ guard-care/                      # 仓库根即 Go module 根（module: guard-ca
 │  │  ├─ cache/redis.go           # 通用缓存/锁/幂等
 │  │  ├─ integration/rustfs/      # 对象存储适配层（2026-12-26 C 段实测落点，非 storage/rustfs/）
 │  │  │  └─ client.go             # minio-go 封装：PresignPut/StatObject（Config 结构同文件，无独立 config.go）
-│  │  └─ outbox/                  # 规划落点，HEAD 不存在该目录（未落码，见 §7）
-│  │     ├─ writer.go             # 规划：在业务事务中写 outbox_events
-│  │     └─ relay.go              # 规划：轮询并投递（SKIP LOCKED）
+│  │  └─ integration/outbox/      # 2026-12-27 已落码（B9）：事务性 Outbox（outbox.go / store_gorm.go / relay.go）
+│  │     ├─ outbox.go             # Event / Store / EnqueueTx（业务事务内写 PENDING）
+│  │     ├─ store_gorm.go         # GormStore.Relay（FOR UPDATE SKIP LOCKED）/ PurgePublished
+│  │     └─ relay.go              # RelayService.RunOnce / RunLoopLogging（worker 接入）
 │  └─ modules/
 │     ├─ order/                   # 参考实现（完整四层）
 │     │  ├─ domain/
@@ -102,7 +103,7 @@ guard-care/                      # 仓库根即 Go module 根（module: guard-ca
 │           └─ customer/doc.go
 ```
 
-> 上图是首版规划（只有 `order` 做成完整参考实现，其余模块先建目录与 `doc.go`）。2026-12-26 现盘校正：已有 Go 实现的模块是 `iam`、`order`、`caregiver`、`catalog`、`audit`、`analytics`、`health`、`platform`（C 段文件域）；`compliance` / `content` / `customer` / `dispatch` / `fulfillment` / `notification` / `partner` / `payment` / `settlement` 目录已建但**无 `doc.go`、无 Go 文件**，按迭代补全（待确认项 2）。
+> 上图是首版规划（只有 `order` 做成完整参考实现，其余模块先建目录与 `doc.go`）。2026-12-26 现盘校正：已有 Go 实现的模块是 `iam`、`order`、`caregiver`、`catalog`、`audit`、`analytics`、`health`、`platform`（C 段文件域）。**2026-12-27 治理批校正**：`compliance`、`partner`、`payment`、`settlement` 已落码（三层，无独立 `domain/`）；新增 `patient` 模块为**四层完整示范**（`domain/application/infrastructure/interfaces`，14 端点）；`order`、`iam`、`partner`、`patient` 含 `domain/`；`content` / `customer` / `dispatch` / `fulfillment` / `notification` 仍为空占位目录。
 
 ---
 
@@ -371,7 +372,7 @@ type StatusLogRepository interface {
 
 ## 7. 事务与 Outbox
 
-> **落码状态（2026-12-27 现读）**：本节 1–2 步（事务边界、业务表 + 状态日志同事务写）已落码；**第 3–4 步的 Outbox 链路未落码**——全仓 `git ls-files` 无 `internal/shared/integration/outbox`，`migrations/` 内无 `CREATE TABLE outbox_events` / `processed_events`（`git grep -c` 于 `dd2a056` 为 0 命中），`cmd/worker` 是只打 idle 日志的空转桩。当前跨模块一致性走「同事务写多表 + `idem` 幂等键」，事件投递与消费留待后续切片；本节按定稿设计保留，读作目标态而非现状（登记 PRE-32）。
+> **落码状态（2026-12-27）**：本节 1–2 步（事务边界、业务表 + 状态日志同事务写）与第 3 步的 **Outbox 落库 + 中继**已落码（B9）：`outbox_events` 表已随 `000001_init.up.sql` 合并建出；`internal/shared/integration/outbox/`（`Event/Store/EnqueueTx` 事务内写、`GormStore.Relay` 用 `FOR UPDATE SKIP LOCKED` 取 PENDING、成功标 `PUBLISHED`、失败指数退避 30s×2^n、第 5 次 `FAILED`、`PurgePublished` 清 30 天前 PUBLISHED）；`cmd/worker` 30s 轮询中继（`RelayService.RunLoopLogging`）。**第 4 步的 Streams 投递与消费者未落码**：当前无下游消费者，handler 为 no-op（以「标记已发布」落地），`processed_events` 未建表，失败最多 5 次后 `FAILED` 留待人工；Redis Streams 投递、通知/日终对账订阅者订阅者接入时替换 handler，登记 PRE-32。
 
 1. 用例开启事务（`UnitOfWork.WithinTx`）。
 2. 同事务内：业务表写 + 状态日志 + `outbox_events`（`event_id`=ULID，`aggregate_type`、`aggregate_id`、`event_type`、`payload` JSONB、`status=PENDING`、`available_at`、`attempts`）。
@@ -414,7 +415,7 @@ type StatusLogRepository interface {
 
 - 微信支付、支付宝、电子签、保险、短信、地图各一个适配器，定义在 `internal/shared/integration/<provider>` 或对应模块 `infrastructure`；对外暴露接口，内部转换 DTO 与错误。
 - 支付适配器（2026-12-26 方案；**本条的「待实施」只指前半句的 SDK 适配层**——2026-12-27 现读 HEAD：`internal/shared/integration/` 下只有 `rustfs/client.go`，无 `wechatpay`、`alipay` 目录，支付链路现走本地沙箱假渠道；后半句已入库：`payment_channel_configs` 建表与渠道配置后端端点随 `96337ad`（`000016_payment_core`），主密钥缺失即拒启动的加固随 `dd2a056`（评审 M1），费率单一真相随 `6781d85`；admin-web 侧配置页仍未入库＝PRE-33）：`internal/shared/integration/wechatpay`（APIv3：商户私钥签名、平台证书验签、AES-GCM 回调解密，统一下单/查单/关单/退款/退款查询/账单下载）与 `internal/shared/integration/alipay`（RSA2 签名/验签，APP/WAP/PAGE 下单、查单、关单、退款、退款查询、账单下载）；`internal/modules/payment` 的 `domain` 不引入 SDK，渠道配置由运营端可视化维护并加密落库（`payment_channel_configs`，主密钥来自 `GC_PAYMENT_ENC_KEY` 环境变量，不入 yaml/日志/响应）。详见《接口覆盖与补全计划.md》§4 与《数据库设计.md》§2.5。
-- 回调统一：验签 → 落库（唯一流水号）→ 立即 ACK → 异步处理；重复回调幂等。支付回调 `POST /api/v1/webhooks/wechat-pay`、`POST /api/v1/webhooks/alipay` 属公开白名单，强制验签，不信任回调金额与状态，事务内联动订单状态机并写 `SYSTEM`（`sys.pay`）日志/审计与 Outbox（**Outbox 未落码**，见 §7 注记）。
+- 回调统一：验签 → 落库（唯一流水号）→ 立即 ACK → 异步处理；重复回调幂等。支付回调 `POST /api/v1/webhooks/wechat-pay`、`POST /api/v1/webhooks/alipay` 属公开白名单，强制验签，不信任回调金额与状态，事务内联动订单状态机并写 `SYSTEM`（`sys.pay`）日志/审计（**Outbox 异步链路**：表与中继已具备，当前支付回调事务内**未**写 `outbox_events`，见 §7）。
 - 超时/重试/熔断用简单包装器（后续可换 `go-resilience`）；密钥走环境变量/KMS（支付渠道密钥加密落库），不进日志。
 
 ---
@@ -486,7 +487,7 @@ android:
 | `config/casbin/model.conf` | `r/p = sub, dom, obj, act`；`g = _, _`；`keyMatch2(r.obj,p.obj)`；`p.dom='*'` 通配所有县区 |
 | `config/casbin/policy.csv` | 角色权限与角色继承种子（`p` 行 + `g` 行），启动时幂等写入 `casbin_rule` |
 | `casbin.tableName` | **必须** `casbin_rule`（GORM adapter 表名） |
-| `casbin.autoLoadPolicy` | dev `true`；生产策略变更通过 `iam` 管理接口 + `enforcer.LoadPolicy()` 热加载，仍可保留启动加载 |
+| `casbin.autoLoadPolicy` | **2026-12-27 生效**：`true` 时 `authz.New` 启动 30s 定时 `LoadPolicy`（多副本一致）；`false` 时 `iam` 改角色后调 `ReloadPolicy()`。Casbin `dom` 固定 `*`（方案 A，县区不进 Casbin）；开发重置 `GC_RESET_DEV=1 ./cmd/bootstrap`（`ResetPolicies`）|
 
 **Go 接入（示意）**：
 
@@ -518,11 +519,11 @@ func NewEnforcer(db *gorm.DB, cfg config.Casbin, configDir string) (*casbin.Sync
 
 ## 10. `cmd/api`、`cmd/worker` 与 `cmd/bootstrap`
 
-**api**：加载 config（`config/`）→ 初始化 logger → 连接 PG（失败即退出）→ Redis（失败即退出或按环境降级，明确日志）→ RustFS（校验桶）→ 构造 Casbin Enforcer（model/policy/`casbin_rule`，导入种子）→ 构造各模块依赖（OrderUsecase 等）→ 注册中间件（含 Casbin）与路由 → `http.Server` 启动 → 监听 SIGINT/SIGTERM → `Shutdown(ctx)` 优雅退出（超时 10s）→ 关闭 PG/Redis。
+**api**：加载 config（`config/`）→ 初始化 logger → 连接 PG（失败即退出）→ Redis（失败即退出或按环境降级，明确日志）→ RustFS（校验桶）→ 构造 Casbin Enforcer（model/policy/`casbin_rule`，导入种子；**2026-12-27 B11**：`casbin.autoLoadPolicy=true` 时启用 30s 定时 `LoadPolicy` 热加载；`dom` 固定 `*`）→ 构造各模块依赖（OrderUsecase 等）→ 注册中间件（含 Casbin；**2026-12-27 B1**：`BodyLimit(2MB)`、`RateLimit`（全局 300/分/IP、认证 60/分/IP）、`CountyQueryGuard`；`SetTrustedProxies(nil)`；`ReadHeaderTimeout=10s`、`MaxHeaderBytes=1MB`）与路由（**175 条**，含 `/api/v1/mini/*` 31 条别名）→ `http.Server` 启动 → 监听 SIGINT/SIGTERM → `Shutdown(ctx)` 优雅退出（超时 10s）→ 关闭 PG/Redis。
 
-**worker**（**现读未落码**：`cmd/worker/main.go:13-50` 只打 idle 日志并每 60s 记一条「worker idle」，无 relay、无消费者、无定时任务）：加载同一 config → 连接 PG/Redis → 启动：Outbox relay（Redis Streams 投递）、Stream 消费者（通知、超时、结算等）、定时任务（证照到期扫描、日终对账）。每个任务必须有幂等键与重试上限；收到 SIGTERM 后停止拉取、等待当前任务结束。worker 不启动 HTTP，也不需要 Casbin Enforcer。自动状态变更以 `actor.System(岗位码)` 写入日志 / 审计（`sys.timeout`、`sys.expire`、`sys.settle`、`sys.notify`、`sys.pay` 等）。
+**worker**（**2026-12-27 已落码（B7 + 治理批）**：`cmd/worker/main.go` 30s 轮询（启动即跑一轮）：① 邀约过期（OFFERED→EXPIRED）；② 24h 自动确认（PENDING_CONFIRM→COMPLETED，SYSTEM `sys.timeout` 写状态日志，完成后触发结算 `Accrue` 钩子）；③ Outbox 中继（`internal/shared/integration/outbox`：`FOR UPDATE SKIP LOCKED` 取 PENDING，成功标 PUBLISHED、失败指数退避、5 次 FAILED，并清理 30 天前 PUBLISHED；当前无下游消费者，以「标记已发布」落地，订阅者接入时替换 handler）；Redis Streams 投递与通知/日终对账消费者仍未落码）。启动：加载同一 config → 连接 PG/Redis → 循环：定时任务（证照到期扫描、日终对账）。每个任务必须有幂等键与重试上限；收到 SIGTERM 后停止拉取、等待当前任务结束。worker 不启动 HTTP，也不需要 Casbin Enforcer。自动状态变更以 `actor.System(岗位码)` 写入日志 / 审计（`sys.timeout`、`sys.expire`、`sys.settle`、`sys.notify`、`sys.pay` 等）。
 
-**bootstrap**（所有环境，迁移之后执行，幂等可重跑；`cmd/seed` 仅 dev/staging 演示数据）：加载 config → 连接 PG → 构造 Casbin Enforcer → ① 幂等写入 `system_actors` 全部岗位记录；② 不存在 `is_builtin=true` 超管时创建首个超管（`staff_users`：`GC_BOOTSTRAP_ADMIN_USERNAME` 默认 `admin`、可选 `GC_BOOTSTRAP_ADMIN_EMAIL`（不写默认值，合法则小写归一）、密码哈希来自 `GC_BOOTSTRAP_ADMIN_PASSWORD`、`county_id=NULL`、`ACTIVE`、`is_builtin=true`、`must_change_password=true`、`mfa_enabled=false`）；③ 幂等绑定 `g, <staff_id>, role:platform_admin`（写 `casbin_rule`）；④ 以 `actor.System(SysInit)` 写 `audit_logs`（`SYSTEM_ACTORS_SEED` / `BOOTSTRAP_ADMIN_CREATE` / `BOOTSTRAP_ROLE_BIND`）。已存在则跳过，不重置密码、不重复绑定、不删除已有用户绑定；输出仅账号 ID 与用户名。**不在 SQL 迁移里写死账号或密码哈希。**
+**bootstrap**（所有环境，迁移之后执行，幂等可重跑；`cmd/seed` 仅 dev/staging 演示数据）：加载 config → 连接 PG → 构造 Casbin Enforcer → ① 幂等写入 `system_actors` 全部岗位记录；② 不存在 `is_builtin=true` 超管时创建首个超管（`staff_users`：`GC_BOOTSTRAP_ADMIN_USERNAME` 默认 `admin`、可选 `GC_BOOTSTRAP_ADMIN_EMAIL`（不写默认值，合法则小写归一）、密码哈希来自 `GC_BOOTSTRAP_ADMIN_PASSWORD`、`county_id=NULL`、`ACTIVE`、`is_builtin=true`、`must_change_password=true`、`mfa_enabled=false`）；③ 幂等绑定 `g, <staff_id>, role:platform_admin`（写 `casbin_rule`）；④ 以 `actor.System(SysInit)` 写 `audit_logs`（`SYSTEM_ACTORS_SEED` / `BOOTSTRAP_ADMIN_CREATE` / `BOOTSTRAP_ROLE_BIND`）。已存在则跳过，不重置密码、不重复绑定、不删除已有用户绑定；输出仅账号 ID 与用户名。**不在 SQL 迁移里写死账号或密码哈希。** **2026-12-27 B11 开发重置**：仅当环境变量 `GC_RESET_DEV=1` 时，启动先 `ResetPolicies()`（清空 `casbin_rule` + 按 `config/casbin/policy.csv` 重种 + 重绑内置超管）；**生产严禁设置该变量**（步骤见《变更说明-后端治理与Casbin收口-2026-12-27》§8）。
 
 ---
 

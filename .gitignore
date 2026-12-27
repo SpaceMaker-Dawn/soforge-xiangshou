@@ -1,5 +1,12 @@
 # ai tools
 .workbuddy/
+miora-canvas/
+
+# agent / ide scratch artifacts（临时文件一律放 .workbuddy/tmp/ 或系统临时目录，不入库）
+*.miora
+qscratch/
+scratch/
+**/.miora/
 
 # dependencies
 node_modules/
@@ -42,5 +49,3 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# workbuddy/ide session artifacts
-*.miora

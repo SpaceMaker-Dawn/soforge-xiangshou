@@ -12,7 +12,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 const (
@@ -410,7 +410,7 @@ func (s *AuthService) Refresh(ctx context.Context, raw string, meta RequestMeta)
 	}, nil
 }
 
-func (s *AuthService) Logout(ctx context.Context, principal httptransport.Principal, raw string) error {
+func (s *AuthService) Logout(ctx context.Context, principal appctx.Principal, raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
@@ -441,7 +441,7 @@ func (s *AuthService) buildUserDTO(ctx context.Context, u *domain.StaffUser) (*U
 	return dto, nil
 }
 
-func (s *AuthService) Me(ctx context.Context, principal httptransport.Principal) (*UserDTO, error) {
+func (s *AuthService) Me(ctx context.Context, principal appctx.Principal) (*UserDTO, error) {
 	u, err := s.staff.FindByID(ctx, principal.UserID)
 	if err != nil {
 		return nil, err
@@ -452,7 +452,7 @@ func (s *AuthService) Me(ctx context.Context, principal httptransport.Principal)
 	return s.buildUserDTO(ctx, u)
 }
 
-func (s *AuthService) ChangePassword(ctx context.Context, principal httptransport.Principal, in ChangePasswordInput, meta RequestMeta) error {
+func (s *AuthService) ChangePassword(ctx context.Context, principal appctx.Principal, in ChangePasswordInput, meta RequestMeta) error {
 	if in.OldPassword == "" || in.NewPassword == "" {
 		return errs.Validation("请填写原密码与新密码", nil)
 	}
@@ -463,8 +463,21 @@ func (s *AuthService) ChangePassword(ctx context.Context, principal httptranspor
 	if u == nil {
 		return errs.Unauthorized(errs.CodeUnauthorized, "未登录或登录已失效")
 	}
+	// Bound wrong old-password guesses: 5 failures inside 15 minutes lock further attempts until the
+	// window expires. A stolen session must not turn into an unlimited oracle for the account password.
+	if s.guard != nil {
+		if fails, err := s.guard.PasswordChangeFailureCount(ctx, u.ID); err == nil && fails >= maxFailedAttempts {
+			return errs.TooManyRequests(errs.CodeRateLimited, "原密码错误次数过多，请 15 分钟后再试")
+		}
+	}
 	if !s.hasher.Compare(u.PasswordHash, in.OldPassword) {
+		if s.guard != nil {
+			_, _ = s.guard.IncrPasswordChangeFailure(ctx, u.ID, time.Duration(lockDurationMs)*time.Millisecond)
+		}
 		return errs.New(errs.CodeInvalidCredentials, http.StatusBadRequest, "原密码不正确", nil)
+	}
+	if s.guard != nil {
+		_ = s.guard.ClearPasswordChangeFailure(ctx, u.ID)
 	}
 	if msg := domain.PasswordPolicyError(in.NewPassword); msg != "" {
 		return errs.New(errs.CodePasswordPolicy, http.StatusUnprocessableEntity, msg, nil)
@@ -504,12 +517,15 @@ func (s *AuthService) ForgotSend(ctx context.Context, in ForgotSendInput) (*Forg
 		}
 		return nil, err
 	}
-	if u == nil || u.Status != domain.StaffActive {
-		return nil, errs.NotFound("账号不存在或已停用")
+	// Anti-enumeration: unknown account, disabled account and unlinked phone all answer the same
+	// 200 shape as success (sent=true, maskedPhone="") without sending a code. The response must not
+	// tell an anonymous caller whether a staff account exists or has a bound phone.
+	if u == nil || u.Status != domain.StaffActive || s.sms == nil {
+		return &ForgotSendResult{Sent: true}, nil
 	}
 	phone, err := s.cipher.Decrypt(u.PhoneEnc)
 	if err != nil || phone == "" {
-		return nil, errs.Validation("账号未绑定手机号，请联系管理员", nil)
+		return &ForgotSendResult{Sent: true}, nil
 	}
 	code, err := s.sms.SendForgotCode(ctx, u.Username, phone)
 	if err != nil {

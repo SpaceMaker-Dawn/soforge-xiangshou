@@ -511,3 +511,17 @@ func (r *Repo) ReconFacts(ctx context.Context, channel string, dayStart, dayEnd 
 	}
 	return paid.Total, paid.Cnt, refund.Total, refund.Cnt, nil
 }
+
+// FindLatestPaymentOrder returns the newest payment order of an order (any status), so the
+// customer payment-status endpoint can report PENDING / SUCCESS / FAILED / CLOSED.
+func (r *Repo) FindLatestPaymentOrder(ctx context.Context, orderID string) (*paymentapp.PaymentOrder, error) {
+	var rows []paymentapp.PaymentOrder
+	err := r.DB.WithContext(ctx).Raw(`SELECT id, order_id, out_trade_no, channel, trade_type, env, amount_cents, status,
+		COALESCE(pay_params::text, '{}') AS pay_params, COALESCE(transaction_id, '') AS transaction_id, paid_at, created_at
+		FROM payment_orders WHERE order_id = ? AND deleted_at = 0
+		ORDER BY created_at DESC, id DESC LIMIT 1`, orderID).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}

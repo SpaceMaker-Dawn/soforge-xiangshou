@@ -102,6 +102,22 @@ func (r *CustomerUserRepo) FindByPhoneHash(ctx context.Context, phoneHash string
 }
 
 // Create inserts a newly registered customer account (created by SMS verification login).
+// UserBrief returns the customer's display name, decrypted phone and phone hash from users.
+// Used by the patient-archive scene to send SMS codes to the account's bound phone.
+func (r *CustomerUserRepo) UserBrief(ctx context.Context, userID string) (name, phone, phoneHash string, err error) {
+	var rows []struct {
+		Name      string `gorm:"column:name"`
+		PhoneEnc  string `gorm:"column:phone_enc"`
+		PhoneHash string `gorm:"column:phone_hash"`
+	}
+	err = r.DB.WithContext(ctx).Raw(`SELECT COALESCE(name, '') AS name, COALESCE(phone_enc, '') AS phone_enc,
+		COALESCE(phone_hash, '') AS phone_hash FROM users WHERE id = ? AND deleted_at = 0 LIMIT 1`, userID).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return "", "", "", err
+	}
+	return rows[0].Name, rows[0].PhoneEnc, rows[0].PhoneHash, nil
+}
+
 func (r *CustomerUserRepo) Create(ctx context.Context, u *domain.CustomerUser) error {
 	status := string(u.Status)
 	if status == "" {

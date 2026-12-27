@@ -222,6 +222,8 @@ type CustomerOrderRow struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	PatientID         string
+	HospitalID        string
+	HospitalCountyID  string
 	HospitalName      string
 	Campus            string
 	Remark            string
@@ -244,6 +246,11 @@ type CustomerOrderRow struct {
 	// CustomerName/CustomerPhoneEnc feed the caregiver task family line; the customer payload ignores them.
 	CustomerName     string
 	CustomerPhoneEnc string
+	// Shared visibility (§3.9.7): filled by the customer/shared order queries.
+	ViewerRole         string // my relation role on the patient: OWNER / MEMBER ("" = none)
+	ViewerRelationCode string // viewer's relation code on this patient (for orderedBy.relationLabel)
+	ViewerRelationText string
+	OrderOwnerName     string // the ordering customer's display name (masked server side)
 }
 
 // IdempotencyRecord / IdempotencyStore alias the shared kernel implementation (internal/shared/kernel/idem):
@@ -259,8 +266,21 @@ type (
 type CustomerStore interface {
 	FindCustomerByUser(ctx context.Context, userID string) (*CustomerRef, error)
 	GetPatient(ctx context.Context, patientID string) (*PatientRow, error)
+	// HospitalByID resolves a hospital chosen by the ordering customer (hospitalId -> county + name).
+	// The hospital must exist and be ACTIVE; nil means unknown/disabled (422).
+	HospitalByID(ctx context.Context, hospitalID string) (*HospitalRef, error)
+	// PatientRelation returns the caller's ACTIVE relation on the patient (role OWNER/MEMBER), nil if none.
+	// Shared members can place orders for the patient (each signs their own per-order authorization).
+	PatientRelation(ctx context.Context, patientID, customerID string) (*PatientRelationRow, error)
 	ListCustomerOrders(ctx context.Context, customerID, status, cursor string, limit int) ([]CustomerOrderRow, string, bool, error)
+	// ListSharedOrders returns orders of other customers where the caller is an ACTIVE patient member
+	// and the order was created after the caller joined (数据库设计 §3.9.7).
+	ListSharedOrders(ctx context.Context, customerID, status, cursor string, limit int) ([]CustomerOrderRow, string, bool, error)
 	GetCustomerOrder(ctx context.Context, id string) (*CustomerOrderRow, error)
+	// SharedOrderVisible reports whether customerID may read orderID through an ACTIVE patient relation.
+	SharedOrderVisible(ctx context.Context, customerID, orderID string) (bool, error)
+	// VisibleOrderCounty returns the order's county (used to filter shared orders by county scope).
+	VisibleOrderCounty(ctx context.Context, orderID string) (string, error)
 	StatusLogs(ctx context.Context, orderID string) ([]StatusLogRow, error)
 	FindIdempotency(ctx context.Context, actorType, actorID, route, key string) (*IdempotencyRecord, error)
 	InsertIdempotency(ctx context.Context, rec *IdempotencyRecord) error
@@ -273,6 +293,7 @@ type CreateOrderTxRow struct {
 	OrderID             string
 	OrderNo             string
 	CustomerID          string
+	// CountyID is the ORDER OWNERSHIP county = patients.county_id (患者所在县区), never the hospital's.
 	CountyID            string
 	SkuCode             string
 	SkuName             string
@@ -283,6 +304,8 @@ type CreateOrderTxRow struct {
 	ScheduledStartAt    int64
 	ScheduledEndAt      int64
 	PatientID           string
+	HospitalID          string
+	HospitalCountyID    string
 	HospitalName        string
 	Campus              string
 	Remark              string
@@ -293,8 +316,28 @@ type CreateOrderTxRow struct {
 	PriceSnapshotJSON   []byte
 	PatientSnapshotJSON []byte
 	StatusLog           *StatusLogRow
-	CreatedAt           int64
-	UpdatedAt           int64
+	// Authorizer opens the per-order authorization letter in the same transaction (数据库设计 §3.9.6).
+	Authorizer *AuthorizationRow
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+// AuthorizationRow is the per-order proxy authorization letter (authorizations table).
+type AuthorizationRow struct {
+	ID            string
+	OrderID       string
+	PatientID     string
+	CustomerID    string
+	RelationCode  string
+	RelationLabel string
+	ScopeJSON     []byte
+	Version       string
+	EvidenceJSON  []byte
+	Status        string
+	SignedAt      int64
+	ExpiresAt     int64
+	CreatedAt     int64
+	UpdatedAt     int64
 }
 
 type QueryStore interface {
@@ -321,6 +364,32 @@ type TxStore interface {
 	NextOrderNo(ctx context.Context, prefix string) (string, error)
 	InsertCustomerOrder(ctx context.Context, row *CreateOrderTxRow) error
 	MarkOrderReviewed(ctx context.Context, orderID string, stars int, text string, tagsJSON []byte, now int64) (bool, error)
+	// VoidAuthorization marks the order's per-order authorization letter VOID (订单取消/全额退款时同事务).
+	VoidAuthorization(ctx context.Context, orderID string, now int64) error
+	// RescheduleOrder moves the order's scheduled window under the optimistic version guard; it does
+	// not change status. ok=false means a concurrent writer won the version race.
+	RescheduleOrder(ctx context.Context, orderID string, expectedVersion int, startAt, endAt, now int64) (bool, error)
+	// UpdateOrderHospital replaces the chosen hospital (hospital_id / hospital_county_id / hospital_name)
+	// under the optimistic version guard (reschedule with hospitalId). It never touches orders.county_id.
+	UpdateOrderHospital(ctx context.Context, orderID string, expectedVersion int, hospitalID, hospitalCountyID, hospitalName string, now int64) (bool, error)
+	// InsertAuthorization writes a new per-order authorization letter row (reschedule re-issue).
+	InsertAuthorization(ctx context.Context, a *AuthorizationRow) error
+}
+
+// HospitalRef is the hospital master row the order references (hospital_id / hospital_county_id).
+type HospitalRef struct {
+	ID       string
+	CountyID string
+	Name     string
+}
+
+// PatientRelationRow is the caller's ACTIVE relation on a patient (for shared ordering).
+type PatientRelationRow struct {
+	RelationID    string
+	Role          string
+	RelationCode  string
+	RelationLabel string
+	JoinedAt      int64
 }
 
 type TxRunner interface {
@@ -376,7 +445,7 @@ type FulfillmentStore interface {
 	// FenceCentre resolves the check-in geofence centre from hospital master data by
 	// (county, hospital name). nil means "no coordinate on record": since C 段 the caller refuses the
 	// check-in with 43011 instead of degrading to fence_checked=false.
-	FenceCentre(ctx context.Context, countyID, hospitalName string) (*FenceCentreRow, error)
+	FenceCentre(ctx context.Context, countyID, hospitalName string, hospitalIDs ...string) (*FenceCentreRow, error)
 	// TaskTemplate returns the raw service_skus.task_template JSON for a SKU.
 	TaskTemplate(ctx context.Context, skuCode string) (string, error)
 	// CaregiverOnOrder reports whether the caregiver holds the live ACCEPTED assignment on the order.

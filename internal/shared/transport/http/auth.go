@@ -8,24 +8,13 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"guard-care/internal/shared/kernel/actor"
+	"guard-care/internal/shared/kernel/appctx"
 	"guard-care/internal/shared/kernel/errs"
 )
 
-// Principal is derived only from a verified JWT. Never construct it from headers/body/query.
-type Principal struct {
-	UserID             string
-	ActorType          actor.Type
-	Name               string
-	RoleCode           string
-	CountyID           string
-	Channel            string
-	MustChangePassword bool
-	// CaregiverID is caregivers.id linked to a CAREGIVER login account
-	// (caregiver_accounts.caregiver_id), filled by the session resolver. It is empty on every
-	// other channel. Business services use it as the row-isolation key instead of re-reading
-	// the identity tables, so a handler can never trust a client-supplied caregiver id.
-	CaregiverID string
-}
+// Principal is an alias of the transport-free kernel type (shared/kernel/appctx): handlers keep the
+// familiar name while application code depends only on the kernel package.
+type Principal = appctx.Principal
 
 type TokenVerifier interface {
 	VerifyAccess(raw string) (Principal, error)
@@ -78,7 +67,14 @@ func Auth(verifier TokenVerifier, resolver SessionResolver) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if want := channelForPath(c.Request.URL.Path); want != "" && p.Channel != want {
+		// /api/v1/mini/* is served by the customer channel today (the mini program shares the
+		// customer login and session; a mini=auth.wechat login would mint aud=mini, so accept
+		// either channel for that prefix).
+		want := channelForPath(c.Request.URL.Path)
+		if want == "mini" && p.Channel == "app" {
+			want = "app"
+		}
+		if want != "" && p.Channel != want {
 			Fail(c, http.StatusUnauthorized, errs.CodeUnauthorized, "未登录或登录已失效", nil)
 			c.Abort()
 			return

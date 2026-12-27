@@ -132,14 +132,30 @@ type ForceCompleteInput struct {
 // ---------------- Customer app (/api/v1/app) order DTOs ----------------
 
 type CreateCustomerOrderInput struct {
-	SkuCode          string `json:"skuCode"`
-	PatientID        string `json:"patientId"`
-	HospitalName     string `json:"hospitalName"`
+	SkuCode              string `json:"skuCode"`
+	PatientID            string `json:"patientId"`
+	HospitalID           string `json:"hospitalId"`
+	HospitalName         string `json:"hospitalName"`
+	ScheduledStartAt     int64  `json:"scheduledStartAt"`
+	ScheduledEndAt       int64  `json:"scheduledEndAt"`
+	Remark               string `json:"remark"`
+	ConsentVersion       string `json:"consentVersion"`
+	ContractVersion      string `json:"contractVersion"`
+	AuthorizationVersion string `json:"authorizationVersion"`
+}
+
+type CancelOrderInput struct {
+	Reason string `json:"reason"`
+}
+
+// RescheduleInput is POST /api/v1/app/orders/:id/reschedule (and /mini alias): the customer moves
+// the appointment window while the order has not entered service.
+type RescheduleInput struct {
 	ScheduledStartAt int64  `json:"scheduledStartAt"`
 	ScheduledEndAt   int64  `json:"scheduledEndAt"`
-	Remark           string `json:"remark"`
-	ConsentVersion   string `json:"consentVersion"`
-	ContractVersion  string `json:"contractVersion"`
+	Reason           string `json:"reason"`
+	// HospitalID is optional: the ordering customer may also change the chosen hospital before service.
+	HospitalID string `json:"hospitalId"`
 }
 
 type ReviewInput struct {
@@ -199,6 +215,8 @@ type CustomerOrder struct {
 	PatientAge           int                 `json:"patientAge"`
 	PatientGender        string              `json:"patientGender"`
 	HospitalName         string              `json:"hospitalName"`
+	HospitalID           string              `json:"hospitalId"`
+	HospitalCountyID     string              `json:"hospitalCountyId"`
 	Campus               string              `json:"campus"`
 	ScheduledDateLabel   string              `json:"scheduledDateLabel"`
 	ScheduledSlotLabel   string              `json:"scheduledSlotLabel"`
@@ -225,8 +243,19 @@ type CustomerOrder struct {
 	ReviewText           *string             `json:"reviewText,omitempty"`
 	ReviewTags           []string            `json:"reviewTags"`
 	ContractVersion      string              `json:"contractVersion"`
-	CreatedAt            int64               `json:"createdAt"`
-	UpdatedAt            int64               `json:"updatedAt"`
+	// Shared-order visibility (§3.9.7): present on every customer order payload.
+	IsOwnOrder        bool              `json:"isOwnOrder"`
+	ReadOnly          bool              `json:"readOnly"`
+	OrderedBy         *OrderedByInfo    `json:"orderedBy,omitempty"`
+	PatientMaskedName string            `json:"patientMaskedName"`
+	CreatedAt         int64             `json:"createdAt"`
+	UpdatedAt         int64             `json:"updatedAt"`
+}
+
+// OrderedByInfo is who placed a (possibly shared) order, as seen by the current viewer.
+type OrderedByInfo struct {
+	NameMasked    string `json:"nameMasked"`
+	RelationLabel string `json:"relationLabel"`
 }
 
 type CustomerOrderList struct {

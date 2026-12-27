@@ -9,7 +9,7 @@ import (
 	"guard-care/internal/modules/order/domain"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // dispatchOverdueMs: PAID/DISPATCHING orders older than 5 minutes are flagged overdue (SLO: assign within 5 min).
@@ -46,8 +46,8 @@ func toListItem(row OrderRow) OrderListItem {
 }
 
 // List returns orders within the caller's DataScope; non-platform staff are pinned to their own county.
-func (s *QueryService) List(ctx context.Context, p httptransport.Principal, in ListInput) (*ListResult, error) {
-	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
+func (s *QueryService) List(ctx context.Context, p appctx.Principal, in ListInput) (*ListResult, error) {
+	scope, err := appctx.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (s *QueryService) List(ctx context.Context, p httptransport.Principal, in L
 }
 
 // mustVisibleOrder enforces object-level DataScope: the order must belong to the caller's county scope.
-func (s *QueryService) mustVisibleOrder(ctx context.Context, p httptransport.Principal, id string) (*OrderRow, error) {
+func (s *QueryService) mustVisibleOrder(ctx context.Context, p appctx.Principal, id string) (*OrderRow, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, errs.NotFound("订单不存在")
@@ -94,13 +94,13 @@ func (s *QueryService) mustVisibleOrder(ctx context.Context, p httptransport.Pri
 	if row == nil {
 		return nil, errs.NotFound("订单不存在")
 	}
-	if _, err := httptransport.ResolveCountyScope(p, row.CountyID); err != nil {
+	if _, err := appctx.ResolveCountyScope(p, row.CountyID); err != nil {
 		return nil, err
 	}
 	return row, nil
 }
 
-func (s *QueryService) Detail(ctx context.Context, p httptransport.Principal, id string) (*OrderDetail, error) {
+func (s *QueryService) Detail(ctx context.Context, p appctx.Principal, id string) (*OrderDetail, error) {
 	row, err := s.mustVisibleOrder(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -166,7 +166,7 @@ func (s *QueryService) Detail(ctx context.Context, p httptransport.Principal, id
 	return detail, nil
 }
 
-func (s *QueryService) StatusLogs(ctx context.Context, p httptransport.Principal, id string) (*StatusLogsResult, error) {
+func (s *QueryService) StatusLogs(ctx context.Context, p appctx.Principal, id string) (*StatusLogsResult, error) {
 	row, err := s.mustVisibleOrder(ctx, p, id)
 	if err != nil {
 		return nil, err

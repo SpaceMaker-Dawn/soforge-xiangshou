@@ -15,11 +15,11 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // Purposes the server can actually mint and verify. Adding a purpose means adding the endpoint that
-// produces it, so this list and the CHECK constraint in migrations/000009_caregiver_files.up.sql stay
+// produces it, so this list and the CHECK constraint in migrations/000001_init.up.sql stay
 // one-to-one (docs/数据库设计.md §3.7).
 const (
 	PurposeCaregiverCredential = "CAREGIVER_CREDENTIAL"
@@ -176,7 +176,7 @@ func (r *FileRow) dto() FileDTO {
 
 // caregiverOwner resolves the ownership pair for a caregiver-channel principal. owner_id follows the
 // actor rule in 《工程规范与约定》§7.1 (认证主体账号 ID), not caregivers.id.
-func caregiverOwner(p httptransport.Principal) (string, error) {
+func caregiverOwner(p appctx.Principal) (string, error) {
 	if p.ActorType != actor.TypeCaregiver {
 		return "", errs.Unauthorized(errs.CodeUnauthorized, "该接口仅接单端账号可用")
 	}
@@ -189,7 +189,7 @@ func caregiverOwner(p httptransport.Principal) (string, error) {
 
 // Presign registers a file row and returns a PUT URL. The declared content type and size are stored as
 // a claim; complete compares them against the bucket, so a client cannot decide the verdict.
-func (s *FileService) Presign(ctx context.Context, p httptransport.Principal, in PresignInput) (*PresignResult, error) {
+func (s *FileService) Presign(ctx context.Context, p appctx.Principal, in PresignInput) (*PresignResult, error) {
 	ownerID, err := caregiverOwner(p)
 	if err != nil {
 		return nil, err
@@ -254,7 +254,7 @@ type CompleteInput struct {
 // Refusals are split by whether retrying can help: a missing object keeps the row PENDING (the PUT may
 // still be in flight), a size/type mismatch or an empty object is terminal REJECTED, and a late call
 // past the presign deadline is terminal EXPIRED.
-func (s *FileService) Complete(ctx context.Context, p httptransport.Principal, in CompleteInput) (*FileDTO, error) {
+func (s *FileService) Complete(ctx context.Context, p appctx.Principal, in CompleteInput) (*FileDTO, error) {
 	ownerID, err := caregiverOwner(p)
 	if err != nil {
 		return nil, err

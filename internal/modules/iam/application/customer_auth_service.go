@@ -11,7 +11,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // CustomerAuthService authenticates CUSTOMER accounts (users table) for the /app channel.
@@ -380,8 +380,33 @@ func (s *CustomerAuthService) Refresh(ctx context.Context, raw string, meta Requ
 	}, nil
 }
 
+// Logout implements POST /api/v1/app/auth/logout: revokes the presented refresh token (and, when
+// revokeAll is requested, every session family of the caller). It is idempotent: an unknown or
+// already-revoked token still answers success so clients can always clear local state.
+func (s *CustomerAuthService) Logout(ctx context.Context, principal appctx.Principal, raw string, revokeAll bool) error {
+	now := clock.NowMillis()
+	if revokeAll {
+		return s.refresh.RevokeAllForSubject(ctx, string(actor.TypeCustomer), principal.UserID, now)
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	row, err := s.refresh.FindByHash(ctx, s.tokens.HashRefresh(raw))
+	if err != nil {
+		return err
+	}
+	if row == nil || row.SubjectID != principal.UserID {
+		return nil
+	}
+	if row.RevokedAt != 0 {
+		return nil
+	}
+	return s.refresh.Revoke(ctx, row.ID, now, "")
+}
+
 // Me implements GET /api/v1/app/me for the authenticated customer.
-func (s *CustomerAuthService) Me(ctx context.Context, principal httptransport.Principal) (*CustomerProfileDTO, error) {
+func (s *CustomerAuthService) Me(ctx context.Context, principal appctx.Principal) (*CustomerProfileDTO, error) {
 	u, err := s.users.FindByID(ctx, principal.UserID)
 	if err != nil {
 		return nil, err

@@ -88,3 +88,30 @@ func (s *AuthGuardStore) ConsumeResetToken(ctx context.Context, jti, staffID str
 	}
 	return n == 1, nil
 }
+
+func (s *AuthGuardStore) passwordChangeFailKey(staffID string) string {
+	return s.k("pwd-change-fail:" + staffID)
+}
+
+func (s *AuthGuardStore) PasswordChangeFailureCount(ctx context.Context, staffID string) (int64, error) {
+	n, err := s.RDB.Get(ctx, s.passwordChangeFailKey(staffID)).Int64()
+	if err == redis.Nil {
+		return 0, nil
+	}
+	return n, err
+}
+
+func (s *AuthGuardStore) IncrPasswordChangeFailure(ctx context.Context, staffID string, ttl time.Duration) (int64, error) {
+	key := s.passwordChangeFailKey(staffID)
+	pipe := s.RDB.TxPipeline()
+	incr := pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, ttl)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, err
+	}
+	return incr.Val(), nil
+}
+
+func (s *AuthGuardStore) ClearPasswordChangeFailure(ctx context.Context, staffID string) error {
+	return s.RDB.Del(ctx, s.passwordChangeFailKey(staffID)).Err()
+}

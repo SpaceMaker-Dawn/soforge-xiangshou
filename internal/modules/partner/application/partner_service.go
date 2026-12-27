@@ -10,7 +10,7 @@ import (
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
 	"guard-care/internal/shared/kernel/id"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 type Cipher interface {
@@ -166,7 +166,7 @@ func partnerValidation(message, field, reason string) error {
 	})
 }
 
-func (s *PartnerService) record(ctx context.Context, p httptransport.Principal, action, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
+func (s *PartnerService) record(ctx context.Context, p appctx.Principal, action, resourceID, countyID string, detail map[string]any, meta RequestMeta) {
 	if s.audit == nil {
 		return
 	}
@@ -177,8 +177,8 @@ func (s *PartnerService) record(ctx context.Context, p httptransport.Principal, 
 	})
 }
 
-func (s *PartnerService) List(ctx context.Context, p httptransport.Principal, countyID, ptype, status string, warning bool, cursor string, limit int) (*PartnerList, error) {
-	scope, err := httptransport.ResolveCountyScope(p, countyID)
+func (s *PartnerService) List(ctx context.Context, p appctx.Principal, countyID, ptype, status string, warning bool, cursor string, limit int) (*PartnerList, error) {
+	scope, err := appctx.ResolveCountyScope(p, countyID)
 	if err != nil {
 		return nil, err
 	}
@@ -202,8 +202,8 @@ func (s *PartnerService) List(ctx context.Context, p httptransport.Principal, co
 	return &PartnerList{Items: rows, NextCursor: next, HasMore: more}, nil
 }
 
-func (s *PartnerService) visible(ctx context.Context, p httptransport.Principal, id string) (*PartnerDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, "")
+func (s *PartnerService) visible(ctx context.Context, p appctx.Principal, id string) (*PartnerDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, "")
 	if err != nil {
 		return nil, err
 	}
@@ -220,12 +220,12 @@ func (s *PartnerService) visible(ctx context.Context, p httptransport.Principal,
 	return row, nil
 }
 
-func (s *PartnerService) Detail(ctx context.Context, p httptransport.Principal, id string) (*PartnerDetail, error) {
+func (s *PartnerService) Detail(ctx context.Context, p appctx.Principal, id string) (*PartnerDetail, error) {
 	return s.visible(ctx, p, id)
 }
 
-func (s *PartnerService) Create(ctx context.Context, p httptransport.Principal, in PartnerInput, meta RequestMeta) (*PartnerDetail, error) {
-	scope, err := httptransport.ResolveCountyScope(p, in.CountyID)
+func (s *PartnerService) Create(ctx context.Context, p appctx.Principal, in PartnerInput, meta RequestMeta) (*PartnerDetail, error) {
+	scope, err := appctx.ResolveCountyScope(p, in.CountyID)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +273,7 @@ func (s *PartnerService) Create(ctx context.Context, p httptransport.Principal, 
 	return s.repo.Get(ctx, row.ID, now)
 }
 
-func (s *PartnerService) Update(ctx context.Context, p httptransport.Principal, id string, in PartnerInput, meta RequestMeta) (*PartnerDetail, error) {
+func (s *PartnerService) Update(ctx context.Context, p appctx.Principal, id string, in PartnerInput, meta RequestMeta) (*PartnerDetail, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -302,7 +302,7 @@ func (s *PartnerService) Update(ctx context.Context, p httptransport.Principal, 
 	return s.repo.Get(ctx, cur.ID, s.now())
 }
 
-func (s *PartnerService) RegisterLicense(ctx context.Context, p httptransport.Principal, id string, in LicenseInput, meta RequestMeta) (*LicenseItem, error) {
+func (s *PartnerService) RegisterLicense(ctx context.Context, p appctx.Principal, id string, in LicenseInput, meta RequestMeta) (*LicenseItem, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -329,7 +329,7 @@ func (s *PartnerService) RegisterLicense(ctx context.Context, p httptransport.Pr
 	return row, nil
 }
 
-func (s *PartnerService) VerifyLicense(ctx context.Context, p httptransport.Principal, id, licenseID string, in LicenseVerifyInput, meta RequestMeta) (*LicenseItem, error) {
+func (s *PartnerService) VerifyLicense(ctx context.Context, p appctx.Principal, id, licenseID string, in LicenseVerifyInput, meta RequestMeta) (*LicenseItem, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -385,7 +385,7 @@ func (s *PartnerService) VerifyLicense(ctx context.Context, p httptransport.Prin
 	return row, nil
 }
 
-func (s *PartnerService) Suspend(ctx context.Context, p httptransport.Principal, id string, in PartnerSuspendInput, meta RequestMeta) (*PartnerDetail, error) {
+func (s *PartnerService) Suspend(ctx context.Context, p appctx.Principal, id string, in PartnerSuspendInput, meta RequestMeta) (*PartnerDetail, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -426,7 +426,7 @@ func (s *PartnerService) Suspend(ctx context.Context, p httptransport.Principal,
 	return s.repo.Get(ctx, cur.ID, now)
 }
 
-func (s *PartnerService) UpsertVehicle(ctx context.Context, p httptransport.Principal, id string, in VehicleInput, meta RequestMeta) (*VehicleItem, error) {
+func (s *PartnerService) UpsertVehicle(ctx context.Context, p appctx.Principal, id string, in VehicleInput, meta RequestMeta) (*VehicleItem, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -446,7 +446,7 @@ func (s *PartnerService) UpsertVehicle(ctx context.Context, p httptransport.Prin
 	return &VehicleItem{PlateNo: in.PlateNo, VehicleType: in.VehicleType, TransportCertNo: in.TransportCertNo, InsuranceExpiresAt: in.InsuranceExpiresAt, Status: "ACTIVE"}, nil
 }
 
-func (s *PartnerService) UpsertDriver(ctx context.Context, p httptransport.Principal, id string, in DriverInput, meta RequestMeta) (*DriverItem, error) {
+func (s *PartnerService) UpsertDriver(ctx context.Context, p appctx.Principal, id string, in DriverInput, meta RequestMeta) (*DriverItem, error) {
 	cur, err := s.visible(ctx, p, id)
 	if err != nil {
 		return nil, err

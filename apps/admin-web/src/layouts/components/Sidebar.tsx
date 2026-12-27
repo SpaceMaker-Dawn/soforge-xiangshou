@@ -1,17 +1,10 @@
-import { NavLink, useNavigate } from "react-router-dom";
-import { roleLabel } from "@guard-care/contracts";
+import { NavLink } from "react-router-dom";
 import { BrandMark } from "../../components/brand/BrandLogo";
 import { MENU_GROUPS } from "../../router/routes";
 import { useAuth } from "../../stores/auth";
 
 export function Sidebar() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  async function handleLogout() {
-    await logout();
-    navigate("/login", { replace: true });
-  }
+  const { user } = useAuth();
 
   return (
     <aside className="wb-sidebar">
@@ -46,19 +39,6 @@ export function Sidebar() {
           );
         })}
       </nav>
-
-      <div className="sidebar-user">
-        <div className="sidebar-avatar">{user?.name?.slice(0, 1) ?? "员"}</div>
-        <div className="sidebar-user-meta">
-          <div className="sidebar-user-name">{user?.name ?? "—"}</div>
-          <div className="sidebar-user-role">
-            {roleLabel(user?.roleCode ?? "")} · {user?.countyId ? "县区范围受限" : "平台范围"}
-          </div>
-        </div>
-        <button type="button" className="sidebar-logout" onClick={() => void handleLogout()}>
-          退出
-        </button>
-      </div>
     </aside>
   );
 }

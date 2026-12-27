@@ -11,7 +11,7 @@ import (
 	"guard-care/internal/shared/kernel/actor"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 // 应得账本的状态词表，镜像 chk_earnings_status（migrations/000014）。自 PRE-28 起本模块只做转述：
@@ -179,7 +179,7 @@ func periodWindow(period string, now int64) (int64, int64, error) {
 // List implements GET /api/v1/caregiver/earnings?period=. Every number comes from the ledger row;
 // the only arithmetic left here is formatting.
 func (s *CaregiverEarningService) List(
-	ctx context.Context, p httptransport.Principal, period string,
+	ctx context.Context, p appctx.Principal, period string,
 ) ([]SelfEarning, error) {
 	if p.ActorType != actor.TypeCaregiver {
 		return nil, errs.Unauthorized(errs.CodeUnauthorized, "该接口仅接单端账号可用")

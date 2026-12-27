@@ -107,6 +107,7 @@ class RemoteCaregiverRepository(
         (safeApiCall { api.credentials() } as? ApiResult.Success)?.let { _credentials.value = it.data }
     }
 
+    /** 接单端密码面三端点（password/login|activate|password/reset）后端尚未实现（PRE-17），保留占位提示。 */
     override suspend fun loginByPassword(phone: String, password: String): ApiResult<CaregiverProfile> =
         notImplemented("接单端密码登录")
 
@@ -140,7 +141,16 @@ class RemoteCaregiverRepository(
         }
     }
 
-    override fun refreshOffers() = Unit
+    override suspend fun refreshOffers(): ApiResult<Unit> {
+        val result = safeApiCall { api.offers() }
+        return when (result) {
+            is ApiResult.Success -> {
+                _offers.value = result.data
+                ApiResult.Success(Unit)
+            }
+            is ApiResult.Failure -> result
+        }
+    }
 
     override suspend fun checkin(orderId: String, distanceM: Int): ApiResult<CaregiverTask> {
         val result = safeApiCall { api.checkin(orderId, CheckinRequest(orderId = orderId, distanceM = distanceM)) }
@@ -168,15 +178,22 @@ class RemoteCaregiverRepository(
         notImplemented("记录照片上传")
 
     /**
-     * 服务备注只写本地状态：服务端没有「整单备注」独立路由，唯一能落 note 的入口是
-     * `POST caregiver/orders/{id}/tasks/{taskId}`（TaskItemUpdateRequest{done, note, photoFileId}，
-     * 服务端把 note 合并写进 service_records.note）。本方法只有 orderId + note，拿不到 taskId，
-     * 且 NavTaskScreen 在每次击键（onValueChange）就调用一次，直连等于逐字符发 POST。
-     * 要接真接口需先在 UI 侧定下「改哪一项、何时提交」，超出本次去占位范围。
+     * 服务备注落到整单 `service_records.note`，但服务端唯一写入口是
+     * `POST caregiver/orders/{id}/tasks/{taskId}`（note 非空覆盖、缺省不覆盖；taskId 必须是清单内一项）。
+     * 这里取清单首项作为写入口并原样带回它的 done 状态，其余清单状态由服务端返回后覆盖本地。
      */
-    override suspend fun updateTaskNote(orderId: String, note: String) {
-        val task = taskById(orderId) ?: return
-        replaceTask(task.copy(note = note))
+    override suspend fun updateTaskNote(orderId: String, note: String): ApiResult<CaregiverTask> {
+        val task = taskById(orderId) ?: when (val detail = safeApiCall { api.order(orderId) }) {
+            is ApiResult.Success -> detail.data
+            is ApiResult.Failure -> return detail
+        }
+        val item = task.tasks.firstOrNull()
+            ?: return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "请先完成到院签到并生成任务清单"))
+        val result = safeApiCall {
+            api.updateTaskItem(orderId, item.id, TaskItemUpdateRequest(done = item.done, note = note.trim()))
+        }
+        if (result is ApiResult.Success) replaceTask(result.data)
+        return result
     }
 
     override suspend fun submitHandover(orderId: String, note: String, notifyWay: String): ApiResult<CaregiverTask> {
@@ -316,6 +333,11 @@ class RemoteCaregiverRepository(
     override fun earningById(id: String): EarningItem? = _earnings.value.firstOrNull { it.id == id }
 
     private fun replaceTask(task: CaregiverTask) {
-        _tasks.value = _tasks.value.map { if (it.id == task.id) task else it }
+        val known = _tasks.value.any { it.id == task.id }
+        _tasks.value = if (known) {
+            _tasks.value.map { if (it.id == task.id) task else it }
+        } else {
+            listOf(task) + _tasks.value
+        }
     }
 }

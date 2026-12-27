@@ -170,8 +170,12 @@ fun HallScreen(
                 trailing = "${filteredOffers.size} 单可接",
                 actionText = "刷新",
                 onAction = {
-                    repo.refreshOffers()
-                    showToast(context, "已刷新抢单池，邀约倒计时 90 秒")
+                    scope.launch {
+                        when (val r = repo.refreshOffers()) {
+                            is ApiResult.Success -> showToast(context, "已刷新抢单池，邀约倒计时 90 秒")
+                            is ApiResult.Failure -> showToast(context, ErrorMessages.describe(r.error))
+                        }
+                    }
                 },
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {

@@ -36,6 +36,9 @@ import (
 	orderapp "guard-care/internal/modules/order/application"
 	orderinfra "guard-care/internal/modules/order/infrastructure"
 	orderhttp "guard-care/internal/modules/order/interfaces"
+	patientapp "guard-care/internal/modules/patient/application"
+	patienthttp "guard-care/internal/modules/patient/interfaces"
+	patientinfra "guard-care/internal/modules/patient/infrastructure"
 	partnerapp "guard-care/internal/modules/partner/application"
 	partnerinfra "guard-care/internal/modules/partner/infrastructure"
 	partnerhttp "guard-care/internal/modules/partner/interfaces"
@@ -50,6 +53,7 @@ import (
 	settlementhttp "guard-care/internal/modules/settlement/interfaces"
 	"guard-care/internal/shared/authz"
 	"guard-care/internal/shared/integration/rustfs"
+	appctx "guard-care/internal/shared/kernel/appctx"
 	"guard-care/internal/shared/kernel/errs"
 	httptransport "guard-care/internal/shared/transport/http"
 )
@@ -95,10 +99,15 @@ func NewApp(cfg *Config) (*App, error) {
 }
 
 func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App, error) {
-	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir)
+	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir, cfg.Casbin.AutoLoadPolicy)
 	if err != nil {
 		return nil, err
 	}
+	// Platform-wide data scope is a Casbin capability (GET /api/v1/admin/county-scope), not a
+	// hard-coded role name: appctx.ResolveCountyScope / CountyQueryGuard consult this probe.
+	appctx.SetPlatformScopeChecker(func(p appctx.Principal) (bool, error) {
+		return enforcer.CanAnyCounty(p.UserID)
+	})
 	security := iaminfra.NewSecurity(
 		cfg.Auth.JWTSecret, cfg.Auth.MFAEncKey, cfg.Auth.Issuer,
 		cfg.AccessTTL(), cfg.RefreshTTL(),
@@ -133,6 +142,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		captchaSvc, smsSvc, guardStore, iamAudit, cfg.Auth.Issuer, cfg.RefreshTTL(), cfg.App.Env,
 	)
 	accountSvc := iamapp.NewAccountService(staffRepo, enforcer, security, security, iamAudit)
+	accountSvc.SetRefreshTokens(refreshRepo)
 	iamHandler := iamhttp.NewHandler(authSvc, accountSvc)
 	customerRepo := iaminfra.NewCustomerUserRepo(db)
 	customerAuthSvc := iamapp.NewCustomerAuthService(
@@ -141,7 +151,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	customerHandler := iamhttp.NewCustomerHandler(customerAuthSvc)
 	caregiverAccountRepo := iaminfra.NewCaregiverAccountRepo(db)
 	caregiverAuthSvc := iamapp.NewCaregiverAuthService(
-		caregiverAccountRepo, refreshRepo, loginLogRepo, security, security, enforcer, smsSvc, cfg.RefreshTTL(),
+		caregiverAccountRepo, refreshRepo, loginLogRepo, security, security, security, enforcer, smsSvc, cfg.RefreshTTL(),
 	)
 	caregiverAuthHandler := iamhttp.NewCaregiverHandler(caregiverAuthSvc)
 	auditHandler := audithttp.NewHandler(auditSvc)
@@ -164,6 +174,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	orderHandler := orderhttp.NewHandler(orderQuerySvc, orderDispatchSvc, orderIncidentSvc)
 	orderHandler.SetAdminIncident(adminIncidentSvc)
 	caregiverHandler := caregiverhttp.NewHandler(eligibilitySvc)
+	caregiverHandler.SetSelfProfile(caregiverinfra.NewEligibilityRepo(db), security)
 
 	// 文件域（PRE-5）：RustFS 预签名 + files 登记表。对象存储不可用时不阻断进程启动，
 	// 只让 presign/complete 回 50000（FileService 内 store==nil 分支），其余端点照常工作。
@@ -200,10 +211,23 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 	adminCaregiverSvc := caregiverapp.NewAdminCaregiverService(
 		caregiverinfra.NewAdminCaregiverRepo(db), &caregiverAuditAdapter{svc: auditSvc}, security)
 	adminCaregiverHandler := caregiverhttp.NewAdminCredentialHandler(adminCaregiverSvc)
+	caregiverAccountProvisioner := iamapp.NewCaregiverAccountProvisioner(iaminfra.NewCaregiverAccountAdminRepo(db))
 	caregiverAdminSvc := caregiverapp.NewCaregiverAdminService(
-		caregiverinfra.NewCaregiverAdminRepo(db), &caregiverAuditAdapter{svc: auditSvc}, security)
+		caregiverinfra.NewCaregiverAdminRepo(db), &caregiverAuditAdapter{svc: auditSvc}, security,
+		&caregiverAccountAdapter{svc: caregiverAccountProvisioner})
 	caregiverAdminHandler := caregiverhttp.NewCaregiverAdminHandler(
-		caregiverAdminSvc, caregiverinfra.NewExpiringService(caregiverinfra.NewExpiringRepo(db)))
+		caregiverAdminSvc, caregiverapp.NewExpiringService(caregiverinfra.NewExpiringRepo(db)))
+
+	// 被服务人档案（§2.3.1）：四层示范模块 patient（domain 规则 / application / infrastructure / interfaces）。
+	patientSvc := patientapp.NewService(
+		patientinfra.NewRepo(db),
+		&patientAuditAdapter{svc: auditSvc},
+		&patientDataAccessAdapter{repo: &patientDataAccessRepo{DB: db}},
+		&patientSmsAdapter{svc: smsSvc},
+		&patientCipherAdapter{cipher: patientCipherFromEnv()},
+		&hospitalCheckerAdapter{repo: partnerinfra.NewHospitalRepo(db)},
+	)
+	patientHandler := patienthttp.NewHandler(patientSvc)
 
 	partnerSvc := partnerapp.NewPartnerService(
 		partnerinfra.NewPartnerRepo(db), &partnerAuditAdapter{svc: auditSvc}, security)
@@ -211,6 +235,8 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 
 	complianceSvc := complianceapp.NewService(complianceinfra.NewRepo(db), &complianceAuditAdapter{svc: auditSvc})
 	complianceHandler := compliancehttp.NewHandler(complianceSvc)
+	complianceCustomerHandler := compliancehttp.NewCustomerHandler(complianceapp.NewCustomerComplianceService(
+		complianceinfra.NewRepo(db), cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion, cfg.Compliance.AuthorizationVersion))
 
 	priceBookSvc := catalogapp.NewPriceBookService(cataloginfra.NewRepo(db), &catalogAuditAdapter{svc: auditSvc})
 	priceBookHandler := cataloghttp.NewPriceBookHandler(priceBookSvc)
@@ -243,11 +269,12 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion, 300,
 	)
 	metaHandler := cataloghttp.NewMetaHandler(metaSvc)
+	catalogAppHandler := cataloghttp.NewAppHandler(catalogapp.NewCatalogService(catalogRepo), metaSvc)
 	quoteSvc := catalogapp.NewQuoteService(catalogRepo)
 	quoteHandler := cataloghttp.NewQuoteHandler(quoteSvc)
-	orderCustomerSvc := orderapp.NewCustomerService(
+	orderCustomerSvc := orderapp.NewCustomerServiceWithAuthorization(
 		orderRepo, orderTx, &priceProviderAdapter{svc: catalogRepo}, security,
-		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion,
+		cfg.Compliance.ConsentVersion, cfg.Compliance.ContractVersion, cfg.Compliance.AuthorizationVersion,
 	)
 	orderCustomerSvc.SetCompletionHook(settlementOrder)
 	orderCustomerHandler := orderhttp.NewCustomerHandler(orderCustomerSvc)
@@ -269,7 +296,7 @@ func BuildApp(cfg *Config, db *gorm.DB, sqlDB *sql.DB, rdb *redis.Client) (*App,
 		auditHandler, analyticsHandler, orderHandler, caregiverHandler, healthHandler, metaHandler, quoteHandler,
 		orderCustomerHandler, orderCaregiverHandler, fileHandler, credentialHandler, orderEarningHandler,
 		partnerHandler, adminCaregiverHandler, caregiverAdminHandler, partnerAdminHandler, complianceHandler,
-		priceBookHandler, settlementHandler, paymentAdminHandler, paymentAppHandler, paymentWebhookHandler)
+		priceBookHandler, settlementHandler, paymentAdminHandler, paymentAppHandler, paymentWebhookHandler, patientHandler, catalogAppHandler, complianceCustomerHandler)
 }
 
 func buildEngine(
@@ -288,6 +315,8 @@ func buildEngine(
 	complianceHandler *compliancehttp.Handler, priceBookHandler *cataloghttp.PriceBookHandler,
 	settlementHandler *settlementhttp.Handler, paymentAdminHandler *paymenthttp.AdminHandler,
 	paymentAppHandler *paymenthttp.AppHandler, paymentWebhookHandler *paymenthttp.WebhookHandler,
+	patientHandler *patienthttp.Handler, catalogAppHandler *cataloghttp.AppHandler,
+	complianceCustomerHandler *compliancehttp.CustomerHandler,
 ) (*App, error) {
 	if cfg.IsDev() {
 		gin.SetMode(gin.DebugMode)
@@ -295,7 +324,16 @@ func buildEngine(
 		gin.SetMode(gin.ReleaseMode)
 	}
 	engine := gin.New()
-	engine.Use(httptransport.RequestID(), httptransport.Recovery(), httptransport.CORS(cfg.Web.AllowedOrigins))
+	// 不信任任何 X-Forwarded-For / X-Real-IP：审计与登录日志的 IP 取 TCP 对端地址，避免客户端伪造。
+	// 部署在反向代理后时需在此按代理网段显式 SetTrustedProxies，而不是放开全部。
+	_ = engine.SetTrustedProxies(nil)
+	engine.Use(
+		httptransport.RequestID(),
+		httptransport.Recovery(),
+		httptransport.CORS(cfg.Web.AllowedOrigins),
+		httptransport.BodyLimit(httptransport.DefaultBodyLimitBytes),
+		httptransport.RateLimit(rdb, cfg.App.Env),
+	)
 	engine.NoRoute(func(c *gin.Context) {
 		httptransport.Fail(c, http.StatusNotFound, errs.CodeNotFound, "资源不存在", nil)
 	})
@@ -315,11 +353,26 @@ func buildEngine(
 	quoteHandler.RegisterProtected(app)
 	orderCustomerHandler.RegisterProtected(app)
 	paymentAppHandler.RegisterProtected(app)
+	patientHandler.RegisterProtected(app)
+	catalogAppHandler.RegisterProtected(app)
+	complianceCustomerHandler.RegisterProtected(app)
 
 	// 接单端：Auth(aud=caregiver) → Casbin(role:caregiver)。数据隔离在 SQL 内按 caregivers.id 完成，
 	// 不挂 DataScope（该中间件只服务后台县区维度，对非 STAFF 一律 403）。
 	caregiver := v1.Group("/caregiver")
 	caregiver.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	caregiverAuthHandler.RegisterProtected(caregiver)
+	// /api/v1/mini/*：小程序契约（§2.2–§2.5）与 /app/* 同口径，挂载同一组 handler 别名（会话沿用
+	// 客户渠道访问令牌，Casbin role:customer 已含 /api/v1/mini/*）。
+	mini := v1.Group("/mini")
+	mini.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	catalogAppHandler.RegisterProtectedSameAsApp(mini)
+	quoteHandler.RegisterMiniAlias(mini)
+	orderCustomerHandler.RegisterMiniAlias(mini)
+	paymentAppHandler.RegisterMiniAlias(mini)
+	patientHandler.RegisterMiniAlias(mini)
+	complianceCustomerHandler.RegisterMiniAlias(mini)
+
 	caregiverHandler.RegisterCaregiverSelf(caregiver)
 	orderCaregiverHandler.RegisterProtected(caregiver)
 	orderCaregiverHandler.RegisterFulfillment(caregiver)
@@ -328,7 +381,7 @@ func buildEngine(
 	orderEarningHandler.RegisterProtected(caregiver)
 
 	admin := v1.Group("/admin")
-	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer))
+	admin.Use(httptransport.Auth(security, session), httptransport.Casbin(enforcer), httptransport.CountyQueryGuard())
 	iamHandler.RegisterProtected(admin)
 	auditHandler.RegisterProtected(admin)
 	analyticsHandler.RegisterProtected(admin)
@@ -348,7 +401,7 @@ func buildEngine(
 
 // NewBootstrapService wires the IAM bootstrap use case directly (used by cmd/bootstrap).
 func NewBootstrapService(cfg *Config, db *gorm.DB) (*iamapp.BootstrapService, error) {
-	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir)
+	enforcer, err := authz.New(db, cfg.Casbin.ModelPath, cfg.Casbin.PolicyPath, cfg.Casbin.TableName, cfg.ConfigDir, cfg.Casbin.AutoLoadPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -369,10 +422,12 @@ func NewSettlementFeeService(cfg *Config, db *gorm.DB) *settlementapp.Service {
 
 func (a *App) Run() error {
 	srv := &http.Server{
-		Addr:         a.Cfg.Server.HTTPAddr,
-		Handler:      a.Engine,
-		ReadTimeout:  a.Cfg.ReadTimeout(),
-		WriteTimeout: a.Cfg.WriteTimeout(),
+		Addr:              a.Cfg.Server.HTTPAddr,
+		Handler:           a.Engine,
+		ReadTimeout:       a.Cfg.ReadTimeout(),
+		ReadHeaderTimeout: httptransport.ReadHeaderTimeout,
+		WriteTimeout:      a.Cfg.WriteTimeout(),
+		MaxHeaderBytes:    1 << 20,
 	}
 	errCh := make(chan error, 1)
 	go func() {

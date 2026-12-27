@@ -23,6 +23,9 @@ type AppConfig struct {
 type ComplianceConfig struct {
 	ConsentVersion  string `yaml:"consentVersion"`
 	ContractVersion string `yaml:"contractVersion"`
+	// AuthorizationVersion is the per-order proxy authorization letter version (数据库设计 §3.9.6).
+	// Unset keeps the default below; the order create endpoint requires a matching version.
+	AuthorizationVersion string `yaml:"authorizationVersion"`
 }
 
 type ServerConfig struct {
@@ -309,6 +312,9 @@ func applyDefaults(c *Config) {
 	}
 	if c.Compliance.ContractVersion == "" {
 		c.Compliance.ContractVersion = "contract-2026-12"
+	}
+	if c.Compliance.AuthorizationVersion == "" {
+		c.Compliance.AuthorizationVersion = "auth-2026-12"
 	}
 	// 0 stays illegal *in yaml* (it would be indistinguishable from "unset"), so a 免抽成 policy has to
 	// be set from the console after seeding rather than by writing 0 here.

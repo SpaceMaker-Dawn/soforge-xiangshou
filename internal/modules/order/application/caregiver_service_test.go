@@ -208,6 +208,10 @@ func (f *caregiverStoreFake) LockOrder(ctx context.Context, id string) (*domain.
 	return f.fakeCustomerStore.LockOrder(ctx, id)
 }
 
+func (f *caregiverStoreFake) UpdateOrderHospital(context.Context, string, int, string, string, string, int64) (bool, error) {
+	return true, nil
+}
+
 func (f *caregiverStoreFake) UpdateOrderState(ctx context.Context, id string, expectedVersion int, newStatus domain.Status, actualCheckoutAt, updatedAt int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -14,6 +14,15 @@ import (
 	"guard-care/internal/shared/kernel/errs"
 )
 
+// maskPhoneForLog keeps at most the first 3 and last 4 digits of a phone number for log lines.
+func maskPhoneForLog(phone string) string {
+	phone = strings.TrimSpace(phone)
+	if len(phone) < 7 {
+		return "****"
+	}
+	return phone[:3] + "****" + phone[len(phone)-4:]
+}
+
 type SMSService struct {
 	RDB *redis.Client
 	Env string
@@ -62,7 +71,9 @@ func (s *SMSService) sendCode(ctx context.Context, namespace, subject, phone, lo
 	}
 	if s.DevEcho() {
 		// Dev-only observability: SMS gateway is not configured in this slice.
-		log.Printf("[DEV SMS] %s code for subject=%s phone=%s code=%s", logLabel, subject, phone, code)
+		// The phone number is masked in logs even in dev; only the one-time code is echoed (and only
+		// on the dev response path, never in production).
+		log.Printf("[DEV SMS] %s code for subject=%s phone=%s code=%s", logLabel, subject, maskPhoneForLog(phone), code)
 	}
 	return code, nil
 }
@@ -113,6 +124,19 @@ func (s *SMSService) SendAppCode(ctx context.Context, phoneHash, phone string) (
 // VerifyAppCode consumes a CUSTOMER app verification code (single use, max 5 failures).
 func (s *SMSService) VerifyAppCode(ctx context.Context, phoneHash, code string) bool {
 	return s.verifyCode(ctx, "app", phoneHash, code)
+}
+
+// SendPatientCode sends a patient-scene SMS code (REVEAL / UPDATE) in its own namespace, isolated
+// from login / forgot / app / caregiver codes. 5-minute TTL, 60s rate limit, 5 wrong tries void it.
+func (s *SMSService) SendPatientCode(ctx context.Context, phoneHash, phone, scene string) (string, error) {
+	scene = strings.ToUpper(strings.TrimSpace(scene))
+	return s.sendCode(ctx, "patient:"+scene, phoneHash, phone, "patient-"+strings.ToLower(scene))
+}
+
+// VerifyPatientCode consumes a patient-scene code (single use, max 5 failures).
+func (s *SMSService) VerifyPatientCode(ctx context.Context, phoneHash, scene, code string) bool {
+	scene = strings.ToUpper(strings.TrimSpace(scene))
+	return s.verifyCode(ctx, "patient:"+scene, phoneHash, code)
 }
 
 // SendCaregiverCode sends a CAREGIVER login verification code keyed by phone hash.

@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	orderapp "guard-care/internal/modules/order/application"
+	"guard-care/internal/shared/kernel/id"
 )
 
 type Repo struct{ DB *gorm.DB }
@@ -193,14 +194,15 @@ const customerOrderColumns = `
 	o.total_cents, o.paid_cents, o.refunded_cents,
 	o.scheduled_start_at, o.scheduled_end_at, o.actual_checkin_at, o.actual_checkout_at,
 	o.version, o.created_at, o.updated_at,
-	o.patient_id, o.hospital_name, o.campus, o.remark, o.consent_version, o.contract_version,
+	o.patient_id, o.hospital_id, o.hospital_county_id, o.hospital_name, o.campus, o.remark, o.consent_version, o.contract_version,
 	o.review_stars, o.review_text, o.review_tags::text AS review_tags_json, o.checkin_distance_m,
 	COALESCE(ps.snapshot::text, '') AS patient_snapshot,
 	COALESCE(a.caregiver_id, '') AS caregiver_id, COALESCE(cg.name, '') AS caregiver_name,
 	COALESCE(cg.phone_enc, '') AS caregiver_phone_enc, COALESCE(cg.rating, 0) AS caregiver_rating,
 	COALESCE(cg.completed_orders, 0) AS caregiver_done, COALESCE(a.status, '') AS assignment_status,
 	COALESCE(si.service_cents, 0) AS service_cents,
-	COALESCE(cu.name, '') AS customer_name, COALESCE(cu.phone_enc, '') AS customer_phone_enc`
+	COALESCE(cu.name, '') AS customer_name, COALESCE(cu.phone_enc, '') AS customer_phone_enc,
+	COALESCE(cu.name, '') AS order_owner_name`
 
 const customerOrderJoins = `
 FROM orders o
@@ -527,10 +529,47 @@ func (r *Repo) ServiceRecord(ctx context.Context, orderID string) (*orderapp.Ser
 	return &rows[0], nil
 }
 
-// FenceCentre resolves the check-in geofence centre from hospital master data. orders.hospital_name is
-// free text, so the pair (county, name) must match an active row; no match (or a 0/0 coordinate) means
-// the fence cannot be verified, and the check-in is refused with 43011 (C 段; no degraded pass-through).
-func (r *Repo) FenceCentre(ctx context.Context, countyID, hospitalName string) (*orderapp.FenceCentreRow, error) {
+// HospitalByID resolves a hospital the ordering customer picked (hospitalId -> county + name).
+// Only an ACTIVE, non-deleted hospital is valid; nil means unknown/disabled (order layer answers 422).
+func (r *Repo) HospitalByID(ctx context.Context, hospitalID string) (*orderapp.HospitalRef, error) {
+	hospitalID = strings.TrimSpace(hospitalID)
+	if hospitalID == "" {
+		return nil, nil
+	}
+	rows := make([]orderapp.HospitalRef, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(
+		`SELECT id, county_id, name FROM hospitals
+		 WHERE id = ? AND status = 'ACTIVE' AND deleted_at = 0 LIMIT 1`, hospitalID).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+// FenceCentre resolves the check-in geofence centre from hospital master data. New orders carry
+// hospital_id (the hospital the customer chose) and resolve by that id (hospital may be in another
+// county than the patient's). Legacy orders with hospital_id='' fall back to the pair (county, name);
+// a hospital_id that is set but unresolvable does NOT fall back (it means the hospital row is gone).
+func (r *Repo) FenceCentre(ctx context.Context, countyID, hospitalName string, hospitalIDs ...string) (*orderapp.FenceCentreRow, error) {
+	hospitalID := ""
+	if len(hospitalIDs) > 0 {
+		hospitalID = strings.TrimSpace(hospitalIDs[0])
+	}
+	if hospitalID != "" {
+		rows := make([]orderapp.FenceCentreRow, 0, 1)
+		err := r.DB.WithContext(ctx).Raw(
+			`SELECT id, name, location_lat AS lat, location_lng AS lng
+			 FROM hospitals
+			 WHERE id = ? AND status = 'ACTIVE' AND deleted_at = 0
+			 LIMIT 1`, hospitalID).Scan(&rows).Error
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		return &rows[0], nil
+	}
 	countyID = strings.TrimSpace(countyID)
 	hospitalName = strings.TrimSpace(hospitalName)
 	if countyID == "" || hospitalName == "" {
@@ -583,4 +622,167 @@ func (r *Repo) CaregiverOnOrder(ctx context.Context, orderID, caregiverID string
 		return false, err
 	}
 	return len(rows) > 0, nil
+}
+
+// PatientRelation returns the caller's ACTIVE relation on a patient (OWNER or MEMBER).
+func (r *Repo) PatientRelation(ctx context.Context, patientID, customerID string) (*orderapp.PatientRelationRow, error) {
+	rows := make([]orderapp.PatientRelationRow, 0, 1)
+	err := r.DB.WithContext(ctx).Raw(`SELECT id AS relation_id, role, relation_code, relation_label, joined_at
+		FROM patient_relations WHERE patient_id = ? AND customer_id = ? AND status = 'ACTIVE' AND deleted_at = 0 LIMIT 1`,
+		patientID, customerID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// ListSharedOrders: orders placed by OTHER members on patients the caller joined as ACTIVE, where
+// the order was created at or after the caller's joined_at (数据库设计 §3.9.7).
+func (r *Repo) ListSharedOrders(ctx context.Context, customerID, status, cursor string, limit int) ([]orderapp.CustomerOrderRow, string, bool, error) {
+	where := `o.deleted_at = 0 AND o.customer_id <> ?
+		AND EXISTS (SELECT 1 FROM patient_relations pr
+			WHERE pr.patient_id = o.patient_id AND pr.customer_id = ? AND pr.status = 'ACTIVE' AND pr.deleted_at = 0
+			  AND o.created_at >= pr.joined_at)`
+	args := make([]any, 0, 8)
+	args = append(args, customerID, customerID)
+	if status != "" {
+		where += " AND o.status = ?"
+		args = append(args, status)
+	}
+	q := "SELECT " + customerOrderColumns + customerOrderJoins + " WHERE " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ?"
+	args = append(args, limit+1)
+	rows := make([]orderapp.CustomerOrderRow, 0, limit+1)
+	if err := r.DB.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, "", false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	next := ""
+	if hasMore && len(rows) > 0 {
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, hasMore, nil
+}
+
+// SharedOrderVisible reports whether customerID is an ACTIVE member of the order's patient who
+// joined before the order was created (i.e. the order is visible to them read-only).
+func (r *Repo) SharedOrderVisible(ctx context.Context, customerID, orderID string) (bool, error) {
+	var n int
+	err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM orders o
+		JOIN patient_relations pr ON pr.patient_id = o.patient_id AND pr.customer_id = ?
+		     AND pr.status = 'ACTIVE' AND pr.deleted_at = 0 AND o.created_at >= pr.joined_at
+		WHERE o.id = ? AND o.deleted_at = 0 AND o.customer_id <> ?`, customerID, orderID, customerID).Scan(&n).Error
+	return n > 0, err
+}
+
+// VisibleOrderCounty returns the order's county (used for county scope on shared orders).
+func (r *Repo) VisibleOrderCounty(ctx context.Context, orderID string) (string, error) {
+	var rows []struct {
+		CountyID string `gorm:"column:county_id"`
+	}
+	if err := r.DB.WithContext(ctx).Raw(`SELECT county_id FROM orders WHERE id = ? AND deleted_at = 0 LIMIT 1`, orderID).Scan(&rows).Error; err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "", nil
+	}
+	return rows[0].CountyID, nil
+}
+
+// VoidAuthorization marks the per-order authorization letter VOID (order cancel / refund).
+func (r *Repo) VoidAuthorization(ctx context.Context, orderID string, now int64) error {
+	return r.DB.WithContext(ctx).Exec(
+		`UPDATE authorizations SET status = 'VOID', updated_at = ? WHERE order_id = ? AND status = 'SIGNED' AND deleted_at = 0`,
+		now, orderID).Error
+}
+
+// OrderAuthorization returns the order's authorization letter row (for shared-order owner checks).
+func (r *Repo) OrderAuthorization(ctx context.Context, orderID string) (*orderapp.AuthorizationRow, error) {
+	rows := make([]struct {
+		ID            string `gorm:"column:id"`
+		OrderID       string `gorm:"column:order_id"`
+		PatientID     string `gorm:"column:patient_id"`
+		CustomerID    string `gorm:"column:customer_id"`
+		RelationCode  string `gorm:"column:relation_code"`
+		RelationLabel string `gorm:"column:relation_label"`
+		ScopeJSON     string `gorm:"column:scope_json"`
+		Version       string `gorm:"column:version"`
+		EvidenceJSON  string `gorm:"column:evidence_json"`
+		Status        string `gorm:"column:status"`
+		SignedAt      int64  `gorm:"column:signed_at"`
+		ExpiresAt     int64  `gorm:"column:expires_at"`
+	}, 0, 1)
+	if err := r.DB.WithContext(ctx).Raw(`SELECT id, order_id, patient_id, customer_id, relation_code, relation_label,
+			COALESCE(scope::text, '[]') AS scope_json, version, COALESCE(evidence::text, '{}') AS evidence_json,
+			status, signed_at, expires_at
+		FROM authorizations WHERE order_id = ? AND deleted_at = 0 ORDER BY created_at DESC LIMIT 1`, orderID).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	v := rows[0]
+	return &orderapp.AuthorizationRow{ID: v.ID, OrderID: v.OrderID, PatientID: v.PatientID, CustomerID: v.CustomerID,
+		RelationCode: v.RelationCode, RelationLabel: v.RelationLabel, ScopeJSON: []byte(v.ScopeJSON),
+		Version: v.Version, EvidenceJSON: []byte(v.EvidenceJSON), Status: v.Status,
+		SignedAt: v.SignedAt, ExpiresAt: v.ExpiresAt}, nil
+}
+
+// ExpireOffers marks OFFERED assignments past expires_at as EXPIRED and returns the affected rows.
+func (r *Repo) ExpireOffers(ctx context.Context, now int64, limit int) ([]orderapp.OfferExpiry, error) {
+	var rows []orderapp.OfferExpiry
+	err := r.DB.WithContext(ctx).Raw(`WITH expired AS (
+			UPDATE order_assignments SET status = 'EXPIRED', updated_at = ?
+			WHERE id IN (
+				SELECT id FROM order_assignments
+				WHERE status = 'OFFERED' AND expires_at > 0 AND expires_at <= ?
+				ORDER BY expires_at ASC LIMIT ?
+			)
+			RETURNING id, order_id
+		)
+		SELECT id AS assignment_id, order_id FROM expired`, now, now, limit).Scan(&rows).Error
+	return rows, err
+}
+
+// PendingAutoConfirm lists PENDING_CONFIRM orders whose handover was submitted at or before cutoffMs.
+func (r *Repo) PendingAutoConfirm(ctx context.Context, cutoffMs int64, limit int) ([]orderapp.AutoConfirmCandidate, error) {
+	var rows []orderapp.AutoConfirmCandidate
+	err := r.DB.WithContext(ctx).Raw(`SELECT o.id AS order_id, o.version, o.order_no, sr.submitted_at AS submitted
+		FROM orders o
+		JOIN service_records sr ON sr.order_id = o.id AND sr.deleted_at = 0
+		WHERE o.deleted_at = 0 AND o.status = 'PENDING_CONFIRM'
+		  AND sr.submitted_at > 0 AND sr.submitted_at <= ?
+		ORDER BY sr.submitted_at ASC LIMIT ?`, cutoffMs, limit).Scan(&rows).Error
+	return rows, err
+}
+
+// AutoConfirm advances PENDING_CONFIRM -> COMPLETED under the optimistic version guard and writes
+// the SYSTEM status log in one transaction. ok=false means the guard did not match.
+func (r *Repo) AutoConfirm(ctx context.Context, orderID string, expectedVersion int, now int64) (bool, error) {
+	ok := false
+	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Exec(`UPDATE orders SET status = 'COMPLETED', updated_at = ?, version = version + 1
+			WHERE id = ? AND version = ? AND status = 'PENDING_CONFIRM' AND deleted_at = 0`,
+			now, orderID, expectedVersion)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return nil
+		}
+		if err := tx.Exec(`INSERT INTO order_status_logs
+			(id, order_id, from_status, to_status, operator_type, operator_id, operator_name, channel, reason, request_id, created_at)
+			VALUES (?, ?, 'PENDING_CONFIRM', 'COMPLETED', 'SYSTEM', 'sys.timeout', '系统超时', 'system', '24 小时未确认自动完成', '', ?)`,
+			id.New(), orderID, now).Error; err != nil {
+			return err
+		}
+		ok = true
+		return nil
+	})
+	return ok, err
 }

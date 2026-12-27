@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"os/signal"
@@ -15,7 +16,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("load config: %v", err)
 	}
-	_, sqlDB, err := bootstrap.OpenDatabase(cfg)
+	db, sqlDB, err := bootstrap.OpenDatabase(cfg)
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}
@@ -26,18 +27,35 @@ func main() {
 	}
 	defer rdb.Close()
 
-	log.Printf("guard-care worker started (env=%s); no background tasks are registered in this auth slice", cfg.App.Env)
+	deps := bootstrap.NewWorkerDeps(cfg, db, rdb)
+	log.Printf("guard-care worker started (env=%s): offer expiry + 24h auto-confirm + outbox relay sweeps every 30s", cfg.App.Env)
+
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	ticker := time.NewTicker(60 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
+
+	ctx := context.Background()
+	sweep := func() {
+		if _, err := deps.Orders.ExpireOffers(ctx); err != nil {
+			log.Printf("[worker] expire offers failed: %v", err)
+		}
+		if _, err := deps.Orders.AutoConfirm(ctx); err != nil {
+			log.Printf("[worker] auto confirm failed: %v", err)
+		}
+		if deps.Outbox != nil {
+			deps.Outbox.RunLoopLogging(ctx)
+		}
+	}
+	// one sweep right away so a restart does not wait a full tick
+	sweep()
 	for {
 		select {
 		case <-sigCh:
 			log.Printf("guard-care worker shutting down")
 			return
 		case <-ticker.C:
-			log.Printf("guard-care worker idle: outbox/stream consumers not implemented in this slice")
+			sweep()
 		}
 	}
 }

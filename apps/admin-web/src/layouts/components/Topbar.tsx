@@ -1,8 +1,8 @@
 import { useLocation, useMatches } from "react-router-dom";
-import { roleLabel } from "@guard-care/contracts";
 import { formatDateTime } from "@guard-care/domain-rules";
 import { useAuth } from "../../stores/auth";
 import type { RouteHandle } from "../../router/types";
+import { AccountMenu } from "./AccountMenu";
 
 export function Topbar() {
   const { user } = useAuth();
@@ -27,9 +27,7 @@ export function Topbar() {
       </div>
       <div className="wb-topbar-right">
         <span className="scope-pill">{user?.countyId ? `县区 ${user.countyId.slice(0, 8)}…` : "平台范围（*）"}</span>
-        <span className="identity-pill">
-          {user?.name} · {roleLabel(user?.roleCode ?? "")}
-        </span>
+        <AccountMenu />
       </div>
     </header>
   );

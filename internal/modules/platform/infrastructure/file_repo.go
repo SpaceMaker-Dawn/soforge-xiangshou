@@ -1,6 +1,6 @@
 // Package infrastructure is the persistence layer of the platform slices (files today).
 // Statements are written out (no AutoMigrate, no ORM entity) so the column list of every INSERT is
-// visible and lockable against migrations/000009_caregiver_files.up.sql.
+// visible and lockable against migrations/000001_init.up.sql.
 package infrastructure
 
 import (

@@ -55,9 +55,9 @@ guard-care/
 # 1. 依赖（仓库根）
 docker compose up -d postgres redis rustfs
 
-# 2. 迁移（仓库根，按序执行）
+# 2. 迁移（仓库根；2026-12-27 起 migrations/ 已合并为单一 000001_init 全量初始化，一次执行）
+#    亦可走迁移 runner：GC_CONFIG_DIR=config go run ./cmd/migrate up
 docker exec -i guard-care-postgres-1 psql -U guard_care -d guard_care -v ON_ERROR_STOP=1 < migrations/000001_init.up.sql
-docker exec -i guard-care-postgres-1 psql -U guard_care -d guard_care -v ON_ERROR_STOP=1 < migrations/000002_order_dispatch.up.sql
 
 # 3. 系统初始化（幂等；首次创建 system_actors 8 岗位 + 内置超管；已有超管时无需再传密码）
 GC_CONFIG_DIR=config GC_JWT_SECRET='<至少32字节随机串>' \
@@ -76,9 +76,8 @@ GC_CONFIG_DIR=config GC_JWT_SECRET='<至少32字节随机串>' go run ./cmd/api
 `GC_CONFIG_DIR` 默认就是 `config`，可不设）；迁移文件重定向改用 `Get-Content` 管道：
 
 ```powershell
-# 2) 迁移（PowerShell 版）
+# 2) 迁移（PowerShell 版；单一 000001_init 全量初始化）
 Get-Content -Raw -Encoding UTF8 migrations/000001_init.up.sql | docker exec -i guard-care-postgres-1 psql -U guard_care -d guard_care -v ON_ERROR_STOP=1
-Get-Content -Raw -Encoding UTF8 migrations/000002_order_dispatch.up.sql | docker exec -i guard-care-postgres-1 psql -U guard_care -d guard_care -v ON_ERROR_STOP=1
 
 # 3)~5) 初始化 / 种子 / 启动 API（同一会话内设置一次即可）
 $env:GC_JWT_SECRET = "<至少32字节随机串>"
@@ -104,7 +103,7 @@ npm run dev:website    # 构建：npm run build:website
 - 演示数据：青禾县 10 笔订单（含 2 笔待派单、1 笔超 5 分钟超时单）；陪护员「李桂芳」健康证已过期，用于演示指派被 `43001` 拒绝；运营账号可在「账号与权限」新建（县区填 `config.yaml`/种子县 ID）。
 - 权限：订单工作台只读对所有员工开放（县区数据范围）；指派/改派需运营（`dispatcher`，经理/超管继承）；强制完成仅经理（`county_manager`）与超管；账号与权限仅超管。
 - 验证命令：`go vet ./... && go test ./... && go build ./...`、`npm run build`、`npm run test:rules`。
-- 已知限制：客户下单/支付回调/接单签到/事故/结算/价目表管理等其余业务模块接口尚未实现（页面为占位视图或只读演示数据）；`cmd/worker` 仍为空转占位（90 秒邀约过期、超时改派、24h 自动确认未自动执行）；上岗资格校验已含证照/状态/县区，排班休息间隔与医院准入待排班/医院模块；短信通道仅 dev 可观测。
+- 已知限制（2026-12-27 治理批后更新）：客户下单/支付回调/接单签到/事故/结算/价目表管理等业务模块**已落码**（见 `docs/变更说明-后端治理与Casbin收口-2026-12-27.md`）；`cmd/worker` 已实现邀约过期、24h 自动确认与 Outbox 中继（证照到期扫描、Redis Streams 消费者与日终对账仍待落码）；上岗资格校验已改为**跨区接单**（`COUNTY_MISMATCH` 不再是拒绝理由）；排班休息间隔与医院准入待排班/医院模块；短信通道仅 dev 可观测；真实支付 SDK 与商户联调未接。
 
 ## 文档入口
 

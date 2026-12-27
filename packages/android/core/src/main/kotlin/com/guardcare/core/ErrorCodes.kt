@@ -21,6 +21,7 @@ object ErrorCodes {
     const val CHECKIN_OUT_OF_GEOFENCE = 43010
 
     const val SMS_TOO_FREQUENT = 20009
+    const val SMS_CODE_INVALID = 20008
     const val PASSWORD_RULE = 20010
 }
 
@@ -40,6 +41,7 @@ object ErrorMessages {
         ErrorCodes.OFFER_EXPIRED -> "邀约已过期或被释放"
         ErrorCodes.CHECKIN_OUT_OF_GEOFENCE -> "签到位置距离服务地点超过 500 米，请到院后重试或联系运营"
         ErrorCodes.SMS_TOO_FREQUENT -> "验证码发送过于频繁，请稍后再试"
+        ErrorCodes.SMS_CODE_INVALID -> "短信验证码错误或已过期"
         ErrorCodes.PASSWORD_RULE -> "密码需为 8–20 位且同时包含字母与数字"
         else -> "操作失败，请稍后重试"
     }

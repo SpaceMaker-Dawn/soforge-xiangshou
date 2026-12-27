@@ -29,6 +29,70 @@ func (h *CustomerHandler) RegisterProtected(g *gin.RouterGroup) {
 	g.POST("/orders", h.create)
 	g.POST("/orders/:id/confirm", h.confirm)
 	g.POST("/orders/:id/reviews", h.review)
+	g.POST("/orders/:id/cancel", h.cancel)
+	g.POST("/orders/:id/reschedule", h.reschedule)
+}
+
+// RegisterMiniAlias mounts the same customer order handlers under /api/v1/mini (契约 §2.4 的
+// /mini/orders* 与 /app/orders* 同口径、同一实现；会话仍为客户渠道访问令牌).
+func (h *CustomerHandler) RegisterMiniAlias(g *gin.RouterGroup) {
+	g.GET("/orders", h.list)
+	g.GET("/orders/:id", h.detail)
+	g.POST("/orders", h.create)
+	g.POST("/orders/:id/confirm", h.confirm)
+	g.POST("/orders/:id/reviews", h.review)
+	g.POST("/orders/:id/cancel", h.cancel)
+	g.POST("/orders/:id/reschedule", h.reschedule)
+}
+
+func (h *CustomerHandler) reschedule(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	raw, err := c.GetRawData()
+	if err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	var in orderapp.RescheduleInput
+	if err := json.Unmarshal(raw, &in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.svc.RescheduleOrder(c.Request.Context(), p, c.Param("id"),
+		c.GetHeader("Idempotency-Key"), requestHash(raw), in)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CustomerHandler) cancel(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	raw, err := c.GetRawData()
+	if err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	var in orderapp.CancelOrderInput
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &in); err != nil {
+			httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+			return
+		}
+	}
+	res, err := h.svc.CancelOrder(c.Request.Context(), p, c.Param("id"),
+		c.GetHeader("Idempotency-Key"), requestHash(raw), in)
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
 }
 
 // requestHash is the request fingerprint stored with an Idempotency-Key; the algorithm lives in

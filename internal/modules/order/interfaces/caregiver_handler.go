@@ -116,6 +116,7 @@ func (h *CaregiverHandler) RegisterFulfillment(g *gin.RouterGroup) {
 	g.POST("/orders/:id/checkin", h.checkin)
 	g.POST("/orders/:id/tasks/:taskId", h.updateTaskItem)
 	g.POST("/orders/:id/records", h.submitHandover)
+	g.POST("/orders/:id/records/note", h.updateServiceNote)
 	g.POST("/orders/:id/incidents", h.reportIncident)
 	g.POST("/orders/:id/locations", h.submitLocations)
 }
@@ -149,6 +150,24 @@ func (h *CaregiverHandler) updateTaskItem(c *gin.Context) {
 		return
 	}
 	res, err := h.fulfil.UpdateTaskItem(c.Request.Context(), p, c.Param("id"), c.Param("taskId"), in, h.meta(c))
+	if err != nil {
+		httptransport.FailErr(c, err)
+		return
+	}
+	httptransport.OK(c, res)
+}
+
+func (h *CaregiverHandler) updateServiceNote(c *gin.Context) {
+	p, ok := principalOrFail(c)
+	if !ok {
+		return
+	}
+	var in orderapp.ServiceNoteInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httptransport.Fail(c, http.StatusBadRequest, errs.CodeBadRequest, "请求格式或参数错误", nil)
+		return
+	}
+	res, err := h.fulfil.UpdateServiceNote(c.Request.Context(), p, c.Param("id"), in, h.meta(c))
 	if err != nil {
 		httptransport.FailErr(c, err)
 		return

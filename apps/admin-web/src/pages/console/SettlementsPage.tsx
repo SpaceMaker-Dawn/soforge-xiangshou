@@ -81,6 +81,10 @@ export function SettlementsPage() {
   const [feeSaving, setFeeSaving] = useState(false);
   // 一份草稿对应一把 Idempotency-Key：网络失败后原样重试会命中幂等回放，改数值即换新键。
   const feeKeyRef = useRef<{ draft: string; key: string }>({ draft: "", key: "" });
+  // 生成批次与手工对账同样要求 Idempotency-Key（《API契约》:610 / :667）。批次键与它冻结的结算窗口绑在
+  // 一起：窗口取点击时刻的 now，重试沿用同一报文，否则重放会因哈希不同而 409。
+  const batchIntentRef = useRef<{ body: { periodStart: number; periodEnd: number }; key: string } | null>(null);
+  const reconKeyRef = useRef<{ draft: string; key: string }>({ draft: "", key: "" });
   const { user } = useAuth();
   // Casbin（config/casbin/policy.csv）才是权限权威源，这里只把不可写的表单预置为只读。
   const canWriteFee = user?.roleCode === "platform_admin";
@@ -169,9 +173,19 @@ export function SettlementsPage() {
   }
 
   async function createBatch() {
+    if (!batchIntentRef.current) {
+      const periodEnd = Date.now();
+      batchIntentRef.current = {
+        body: { periodStart: periodEnd - 7 * 86400000, periodEnd },
+        key: newIdempotencyKey("batch"),
+      };
+    }
+    const intent = batchIntentRef.current;
     try {
-      const now = Date.now();
-      const detail = await api.post<BatchDetail>("/admin/settlements/batches", { periodStart: now - 7 * 86400000, periodEnd: now });
+      const detail = await api.post<BatchDetail>("/admin/settlements/batches", intent.body, {
+        headers: { "Idempotency-Key": intent.key },
+      });
+      batchIntentRef.current = null;
       message.success(`已生成批次 ${detail.batchNo}（${detail.itemCount} 名陪护员 / ${yuan(detail.totalCents)}）`);
       void load();
     } catch (e) {
@@ -222,8 +236,16 @@ export function SettlementsPage() {
   }
 
   async function runRecon() {
+    // 同一「账单日 + 渠道」的意图复用一把键：重放会直接返回首次对账结果，不会二次拉渠道账单覆盖当日行。
+    const draft = `${reconDate}|${reconChannel}`;
+    if (reconKeyRef.current.draft !== draft) {
+      reconKeyRef.current = { draft, key: newIdempotencyKey("recon") };
+    }
     try {
-      const res = await api.post<ReconItem>("/admin/payments/reconciliation/run", { billDate: reconDate, channel: reconChannel || undefined });
+      const res = await api.post<ReconItem>("/admin/payments/reconciliation/run",
+        { billDate: reconDate, channel: reconChannel || undefined },
+        { headers: { "Idempotency-Key": reconKeyRef.current.key } });
+      reconKeyRef.current = { draft: "", key: "" };
       message.success(`对账完成：${res.billDate} · ${res.channel} · ${labelOf(res.status)}`);
       void load();
     } catch (e) {

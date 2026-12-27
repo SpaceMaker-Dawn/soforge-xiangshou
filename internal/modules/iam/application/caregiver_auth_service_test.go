@@ -45,6 +45,35 @@ func (f *fakeCaregiverRepo) TouchLogin(_ context.Context, accountID string, nowM
 	return nil
 }
 
+func (f *fakeCaregiverRepo) IncrementLoginFailure(_ context.Context, accountID string, now, lockUntil int64) error {
+	if a, ok := f.accounts[accountID]; ok {
+		a.FailedAttempts++
+		if lockUntil > 0 {
+			a.LockedUntil = lockUntil
+		}
+	}
+	return nil
+}
+
+func (f *fakeCaregiverRepo) ResetLoginFailure(_ context.Context, accountID string, now int64) error {
+	if a, ok := f.accounts[accountID]; ok {
+		a.FailedAttempts = 0
+		a.LockedUntil = 0
+	}
+	return nil
+}
+
+func (f *fakeCaregiverRepo) SetPasswordAndActivate(_ context.Context, accountID, passwordHash string, now int64, activate bool) error {
+	if a, ok := f.accounts[accountID]; ok {
+		a.PasswordHash = passwordHash
+		if activate {
+			a.Status = domain.CaregiverAccountActive
+			a.ActivatedAt = now
+		}
+	}
+	return nil
+}
+
 func (f *fakeCaregiverRepo) FindProfile(_ context.Context, accountID string) (*domain.CaregiverProfile, error) {
 	if p, ok := f.profile[accountID]; ok {
 		c := *p
@@ -100,7 +129,7 @@ func newCaregiverFixture(t *testing.T, status string) *caregiverFixture {
 	logs := &fakeLoginLogs{}
 	roles := &fakeRoles{}
 	sms := newFakeSMS()
-	svc := NewCaregiverAuthService(accounts, refresh, logs, fakeCipher{}, &fakeTokens{}, roles, sms, 7*time.Hour)
+	svc := NewCaregiverAuthService(accounts, refresh, logs, fakeCipher{}, fakeHasher{}, &fakeTokens{}, roles, sms, 7*time.Hour)
 	return &caregiverFixture{svc: svc, accounts: accounts, refresh: refresh, logs: logs, roles: roles, sms: sms}
 }
 

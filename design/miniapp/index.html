@@ -421,9 +421,11 @@
 
                 <div class="wx-field-label">去哪家医院</div>
                 <div class="wx-chips" data-chipgroup="hospital">
-                  <button type="button" class="chip" aria-pressed="true">青禾县人民医院</button>
-                  <button type="button" class="chip" aria-pressed="false">青禾县中医院</button>
+                  <button type="button" class="chip" aria-pressed="true" data-hospital-id="h-qinghe-1">青禾县人民医院</button>
+                  <button type="button" class="chip" aria-pressed="false" data-hospital-id="h-qinghe-2">青禾县中医院</button>
+                  <button type="button" class="chip" aria-pressed="false" data-hospital-id="h-linxian-1">邻县中心医院</button>
                 </div>
+                <p class="wx-footnote" style="text-align:left;padding:0 4px">由下单人选定就诊医院（可跨县区）；订单归属仍按被服务人所在县区，服务开始前可在订单详情里改医院。</p>
 
                 <div class="wx-field-label">服务日期与时段</div>
                 <div class="wx-chips" data-chipgroup="date" style="margin-bottom:7px">
@@ -543,7 +545,7 @@
                     <dl>
                       <div class="wx-kv"><dt>单号</dt><dd class="num">GC2612250142</dd></div>
                       <div class="wx-kv"><dt>患者</dt><dd>李桂兰（母亲 · 68 岁）</dd></div>
-                      <div class="wx-kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼</dd></div>
+                      <div class="wx-kv"><dt>医院</dt><dd>青禾县人民医院 · 门诊楼 <button type="button" class="link-btn" data-toast="改医院：进入服务前可改（仅下单人）">改医院</button></dd></div>
                       <div class="wx-kv"><dt>合同 / 同意书</dt><dd>v2026-12 已签署</dd></div>
                       <div class="wx-kv"><dt>实付</dt><dd class="num">¥128.00 · 微信支付</dd></div>
                     </dl>

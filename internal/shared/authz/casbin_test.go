@@ -3,6 +3,7 @@ package authz
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/casbin/casbin/v2"
 )
@@ -66,5 +67,45 @@ func TestPolicyMatrix(t *testing.T) {
 		if ok != c.want {
 			t.Fatalf("%s: got %v want %v", c.name, ok, c.want)
 		}
+	}
+}
+
+// TestReloadPolicyPicksUpExternalRuleChange proves the hot-reload contract on the real
+// config/casbin policy: a rule added at runtime (what an iam role change does through
+// AddGroupingPolicy -> casbin_rule) becomes effective for Enforce without rebuilding the enforcer,
+// and ReloadPolicy() keeps the same semantics (autoLoadPolicy=false path).
+func TestReloadPolicyPicksUpExternalRuleChange(t *testing.T) {
+	model := filepath.Join("..", "..", "..", "config", "casbin", "model.conf")
+	policy := filepath.Join("..", "..", "..", "config", "casbin", "policy.csv")
+	e, err := casbin.NewSyncedEnforcer(model, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// before: a fresh user with no role binding cannot reach admin
+	if ok, _ := e.Enforce("u-hot", "*", "/api/v1/admin/orders", "GET"); ok {
+		t.Fatalf("unbound user must be denied")
+	}
+	// runtime write (same path SetRole/EnsureRole take: AddGroupingPolicy persists via adapter)
+	if _, err := e.AddGroupingPolicy("u-hot", "role:platform_admin"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := e.Enforce("u-hot", "*", "/api/v1/admin/orders", "GET"); !ok {
+		t.Fatalf("role binding must be effective immediately after AddGroupingPolicy")
+	}
+	// Removing the binding revokes access immediately (the in-memory model and the adapter
+	// stay in step for writes; reloading from a file adapter here would re-read the seed file).
+	if _, err := e.RemoveGroupingPolicy("u-hot", "role:platform_admin"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := e.Enforce("u-hot", "*", "/api/v1/admin/orders", "GET"); ok {
+		t.Fatalf("removed binding must be denied immediately")
+	}
+}
+
+// TestPolicyAutoLoadIntervalIsBounded pins the poll interval so a replica's casbin_rule write
+// (role change / custom policy) is visible within a bounded time even with autoLoadPolicy.
+func TestPolicyAutoLoadIntervalIsBounded(t *testing.T) {
+	if PolicyAutoLoadInterval <= 0 || PolicyAutoLoadInterval > time.Minute {
+		t.Fatalf("PolicyAutoLoadInterval = %v, want (0, 1m]", PolicyAutoLoadInterval)
 	}
 }

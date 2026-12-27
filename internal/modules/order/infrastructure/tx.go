@@ -29,7 +29,8 @@ func (t *txStore) LockOrder(ctx context.Context, id string) (*domain.Order, erro
 	err := t.DB.WithContext(ctx).
 		Raw(`SELECT id, order_no, customer_id, county_id, sku_code, category, status, payment_status,
 		            total_cents, paid_cents, refunded_cents, scheduled_start_at, scheduled_end_at,
-		            actual_checkin_at, actual_checkout_at, version, review_stars, created_at, updated_at, deleted_at
+		            actual_checkin_at, actual_checkout_at, hospital_id, hospital_county_id, hospital_name,
+		            version, review_stars, created_at, updated_at, deleted_at
 		     FROM orders WHERE id = ? AND deleted_at = 0 FOR UPDATE`, id).
 		Scan(&rows).Error
 	if err != nil {
@@ -78,27 +79,25 @@ func (t *txStore) InsertAssignment(ctx context.Context, a *orderapp.AssignmentRo
 		a.ID, a.OrderID, a.CaregiverID, a.Status, a.OfferedAt, a.ExpiresAt, a.AcceptedAt, a.CreatedAt, a.UpdatedAt).Error
 }
 
+// NextOrderNo draws the next per-day sequence number from order_no_counters in one atomic upsert.
+// It replaces the previous advisory-lock + MAX(CAST(SUBSTRING(order_no ...))) scan, which serialized
+// every order creation for a day behind a lock and recomputed the max over all of that day's rows
+// (O(n²) per day, unindexable because of the CAST/SUBSTRING).
 func (t *txStore) NextOrderNo(ctx context.Context, prefix string) (string, error) {
-	if err := t.DB.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtext(?))", prefix).Error; err != nil {
-		return "", err
-	}
 	rows := make([]struct {
 		Seq int64 `gorm:"column:seq"`
 	}, 0, 1)
 	err := t.DB.WithContext(ctx).Raw(
-		`SELECT COALESCE(MAX(CAST(SUBSTRING(order_no FROM LENGTH(?) + 1) AS INTEGER)), 0) AS seq
-		 FROM orders
-		 WHERE order_no LIKE ? || '%'
-		   AND SUBSTRING(order_no FROM LENGTH(?) + 1) ~ '^[0-9]+$'`,
-		prefix, prefix, prefix).Scan(&rows).Error
+		`INSERT INTO order_no_counters (prefix, last_seq) VALUES (?, 1)
+		 ON CONFLICT (prefix) DO UPDATE SET last_seq = order_no_counters.last_seq + 1
+		 RETURNING last_seq AS seq`, prefix).Scan(&rows).Error
 	if err != nil {
 		return "", err
 	}
-	var seq int64
-	if len(rows) > 0 {
-		seq = rows[0].Seq
+	if len(rows) == 0 {
+		return "", fmt.Errorf("order_no_counters returned no sequence for prefix %s", prefix)
 	}
-	return fmt.Sprintf("%s%04d", prefix, seq+1), nil
+	return fmt.Sprintf("%s%04d", prefix, rows[0].Seq), nil
 }
 
 func (t *txStore) InsertCustomerOrder(ctx context.Context, row *orderapp.CreateOrderTxRow) error {
@@ -114,13 +113,14 @@ func (t *txStore) InsertCustomerOrder(ctx context.Context, row *orderapp.CreateO
 		`INSERT INTO orders
 		 (id, order_no, customer_id, county_id, sku_code, category, status, payment_status,
 		  total_cents, paid_cents, refunded_cents, scheduled_start_at, scheduled_end_at,
-		  actual_checkin_at, actual_checkout_at, version, patient_id, hospital_name, campus, remark,
+		  actual_checkin_at, actual_checkout_at, version, patient_id, hospital_id, hospital_county_id,
+		  hospital_name, campus, remark,
 		  consent_version, contract_version, review_stars, review_text, review_tags, checkin_distance_m,
 		  created_at, updated_at, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?, 0, '', '[]'::jsonb, 0, ?, ?, 0)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', '[]'::jsonb, 0, ?, ?, 0)`,
 		row.OrderID, row.OrderNo, row.CustomerID, row.CountyID, row.SkuCode, row.Category, row.Status, row.PaymentStatus,
 		row.TotalCents, row.ScheduledStartAt, row.ScheduledEndAt,
-		row.PatientID, row.HospitalName, row.Campus, row.Remark,
+		row.PatientID, row.HospitalID, row.HospitalCountyID, row.HospitalName, row.Campus, row.Remark,
 		row.ConsentVersion, row.ContractVersion, row.CreatedAt, row.UpdatedAt).Error; err != nil {
 		return err
 	}
@@ -141,10 +141,82 @@ func (t *txStore) InsertCustomerOrder(ctx context.Context, row *orderapp.CreateO
 		row.OrderID, row.PriceBookID, row.PriceBookVersion, priceSnap, row.CreatedAt).Error; err != nil {
 		return err
 	}
+	if row.Authorizer != nil {
+		scope := "[]"
+		if len(row.Authorizer.ScopeJSON) > 0 {
+			scope = string(row.Authorizer.ScopeJSON)
+		}
+		evidence := "{}"
+		if len(row.Authorizer.EvidenceJSON) > 0 {
+			evidence = string(row.Authorizer.EvidenceJSON)
+		}
+		if err := t.DB.WithContext(ctx).Exec(
+			`INSERT INTO authorizations
+			 (id, order_id, patient_id, customer_id, relation_code, relation_label, scope, version, evidence, status, signed_at, expires_at, created_at, updated_at, deleted_at)
+			 VALUES (?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, CAST(? AS JSONB), ?, ?, ?, ?, ?, 0)`,
+			row.Authorizer.ID, row.Authorizer.OrderID, row.Authorizer.PatientID, row.Authorizer.CustomerID,
+			row.Authorizer.RelationCode, row.Authorizer.RelationLabel, scope, row.Authorizer.Version, evidence,
+			row.Authorizer.Status, row.Authorizer.SignedAt, row.Authorizer.ExpiresAt, row.Authorizer.CreatedAt, row.Authorizer.UpdatedAt).Error; err != nil {
+			return err
+		}
+	}
 	if row.StatusLog != nil {
 		return t.InsertStatusLog(ctx, row.StatusLog)
 	}
 	return nil
+}
+
+// InsertAuthorization writes a new per-order authorization letter row (reschedule re-issue).
+func (t *txStore) InsertAuthorization(ctx context.Context, a *orderapp.AuthorizationRow) error {
+	scope := "[]"
+	if len(a.ScopeJSON) > 0 {
+		scope = string(a.ScopeJSON)
+	}
+	evidence := "{}"
+	if len(a.EvidenceJSON) > 0 {
+		evidence = string(a.EvidenceJSON)
+	}
+	return t.DB.WithContext(ctx).Exec(
+		`INSERT INTO authorizations
+		 (id, order_id, patient_id, customer_id, relation_code, relation_label, scope, version, evidence, status, signed_at, expires_at, created_at, updated_at, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, CAST(? AS JSONB), ?, ?, ?, ?, ?, 0)`,
+		a.ID, a.OrderID, a.PatientID, a.CustomerID, a.RelationCode, a.RelationLabel, scope, a.Version, evidence,
+		a.Status, a.SignedAt, a.ExpiresAt, a.CreatedAt, a.UpdatedAt).Error
+}
+
+// RescheduleOrder moves the order's scheduled window under the optimistic version guard; status is
+// unchanged (the status log records the same-status move).
+func (t *txStore) RescheduleOrder(ctx context.Context, orderID string, expectedVersion int, startAt, endAt, now int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE orders SET scheduled_start_at = ?, scheduled_end_at = ?, updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND deleted_at = 0`, startAt, endAt, now, orderID, expectedVersion)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// UpdateOrderHospital replaces the chosen hospital under the optimistic version guard (reschedule with
+// hospitalId): hospital_id / hospital_county_id / hospital_name only; orders.county_id (patient
+// county, ownership) is never touched here.
+func (t *txStore) UpdateOrderHospital(ctx context.Context, orderID string, expectedVersion int, hospitalID, hospitalCountyID, hospitalName string, now int64) (bool, error) {
+	res := t.DB.WithContext(ctx).Exec(
+		`UPDATE orders SET hospital_id = ?, hospital_county_id = ?, hospital_name = ?,
+		     updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND deleted_at = 0`,
+		hospitalID, hospitalCountyID, hospitalName, now, orderID, expectedVersion)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// VoidAuthorization marks the order's per-order authorization letter VOID (order cancel / full refund).
+// It is a no-op when the order has no authorizations row (orders created before 2026-12-27).
+func (t *txStore) VoidAuthorization(ctx context.Context, orderID string, now int64) error {
+	return t.DB.WithContext(ctx).Exec(
+		`UPDATE authorizations SET status = 'VOID', updated_at = ? WHERE order_id = ? AND status = 'SIGNED' AND deleted_at = 0`,
+		now, orderID).Error
 }
 
 func (t *txStore) MarkOrderReviewed(ctx context.Context, orderID string, stars int, text string, tagsJSON []byte, now int64) (bool, error) {

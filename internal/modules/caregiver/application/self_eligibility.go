@@ -7,7 +7,7 @@ import (
 
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/errs"
-	httptransport "guard-care/internal/shared/transport/http"
+	appctx "guard-care/internal/shared/kernel/appctx"
 )
 
 var caregiverCST = time.FixedZone("CST", 8*60*60)
@@ -74,7 +74,7 @@ func credentialStatusLabel(item CredentialItem, nowMs int64, exists bool) (label
 // missing-reason vocabulary that makes POST /caregiver/offers/:id/accept return 422 / 43001.
 // Unlike CheckAssignable it has no order context, so it skips the county match and the SKU-specific
 // care-aide requirement, and it lists every credential instead of only the failing ones.
-func (s *EligibilityService) Me(ctx context.Context, p httptransport.Principal) (*SelfEligibility, error) {
+func (s *EligibilityService) Me(ctx context.Context, p appctx.Principal) (*SelfEligibility, error) {
 	caregiverID := strings.TrimSpace(p.CaregiverID)
 	if caregiverID == "" {
 		// Same rule as the order module: the isolation key comes from the resolved session only,
