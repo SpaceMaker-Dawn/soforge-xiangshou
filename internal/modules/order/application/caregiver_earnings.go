@@ -242,6 +242,17 @@ func earningTitle(row LedgerEarning) string {
 
 // earningNote explains the ledger snapshot instead of describing a 试算: what the caregiver sees now
 // always matches what 后台 accrued, including the incident deduction that only the ledger knows.
+//
+// M-1 (2026-12-27 评审): 账本里的 SETTLED 有两种成因，此前一律被说成批次已打款。
+//   - settlement/infrastructure/repo.go 的 UnfreezeOrDeduct 在扣满应得时直接把行置为 SETTLED，
+//     既不建批次，也不回写 settlement_item_id / paid_at；
+//   - 只有 ConfirmPaid 会写 settlement_items.paid_at（且 paidAt<=0 时由服务层回落成当前时钟），
+//     投影再经 si.deleted_at = 0 join 读出 paid_at。
+//
+// 所以「已打款」只能由 row.PaidAt > 0 来说，另外两种 SETTLED 形态各有自己的说法，且不编日期。
+//
+// M-2 (同批): amount_cents 是每人每批的合计（000014 的 uq_settlement_item_batch_caregiver），
+// 账本里不存在「这一单的实付额」，因此文案不再承诺逐单数字，改为指向后台结算批次。
 func earningNote(row LedgerEarning) string {
 	switch {
 	case row.Status == EarningFrozen:
@@ -249,8 +260,12 @@ func earningNote(row LedgerEarning) string {
 			return fmt.Sprintf("该订单因「%s」被冻结，应得 %s 暂停结算（不影响继续接单）；结案后由后台解冻或扣减", reason, centsLabel(row.PayableCents))
 		}
 		return "该订单有未结案的异常/投诉，应得 " + centsLabel(row.PayableCents) + " 暂停结算（不影响继续接单）"
+	case row.Status == EarningSettled && row.PaidAt > 0:
+		return fmt.Sprintf("结算批次已确认打款，打款日 %s；打款按陪护员在批次内合并出账，本单无逐单实付额。平台服务费按计提时点快照，不随后续费率调整回溯", dayLabel(row.PaidAt))
+	case row.Status == EarningSettled && row.NetCents > 0 && row.DeductedCents >= row.NetCents:
+		return fmt.Sprintf("事故结案已扣减 %s，扣满应得 %s，本单结清、无应付出账（未进入结算批次）", centsLabel(row.DeductedCents), centsLabel(row.NetCents))
 	case row.Status == EarningSettled:
-		return fmt.Sprintf("结算批次已确认打款，到账金额 %s；平台服务费按计提时点快照，不随后续费率调整回溯", centsLabel(row.PayableCents))
+		return "本单已标记结清（SETTLED），但结算账本里没有批次到账时刻，到账进度以后台结算批次为准"
 	case row.DeductedCents > 0:
 		return fmt.Sprintf("事故结案已扣减 %s，扣减后应得 %s；打款由后台结算批次确认", centsLabel(row.DeductedCents), centsLabel(row.PayableCents))
 	case row.RefundedCents > 0:
@@ -273,7 +288,10 @@ func holdDays(row LedgerEarning) int64 {
 
 // earningTimeline narrates the ledger's own state machine（ACCRUED ↔ FROZEN → SETTLED）: the accrual,
 // the deduction/freeze the 后台 wrote, and the payout once a batch has been confirmed. Steps that have
-// not happened are marked 待办 rather than dated — only settlement_items.paid_at carries a payout date.
+// not happened are marked 待办 rather than dated — settlement_items.paid_at is the only payout date the
+// ledger has, so SETTLED rows without it get a word ("无出账" / "无到账时刻") instead of a day (M-1).
+// The payout step also names the batch as the record of what was wired, because a per-order payout
+// amount does not exist in the ledger (M-2).
 func earningTimeline(row LedgerEarning, now int64) []OrderTimelineItem {
 	out := []OrderTimelineItem{
 		{
@@ -312,20 +330,36 @@ func earningTimeline(row LedgerEarning, now int64) []OrderTimelineItem {
 		settleableLabel += "（T+" + fmt.Sprintf("%d", hold) + "）"
 	}
 	if row.Status == EarningSettled {
-		paidLabel := dayLabel(row.PaidAt)
-		if paidLabel == "" {
-			paidLabel = "已打款"
+		if row.PaidAt > 0 {
+			out = append(out, OrderTimelineItem{
+				TimeLabel: settleableLabel,
+				Title:     "可结算日进入结算批次",
+				Desc:      "应得已由后台并入结算批次（批次按陪护员合并出账）",
+				Done:      true,
+			})
+			return append(out, OrderTimelineItem{
+				TimeLabel: dayLabel(row.PaidAt),
+				Title:     "结算打款完成（" + EarningSettled + "）",
+				Desc:      "回单与出账金额登记在后台结算批次，批次按陪护员合并出账，本单无逐单实付额",
+				Done:      true,
+				Current:   true,
+			})
 		}
-		out = append(out, OrderTimelineItem{
-			TimeLabel: settleableLabel,
-			Title:     "可结算日进入结算批次",
-			Desc:      "应得已进入后台确认的结算批次",
-			Done:      true,
-		})
+		if row.NetCents > 0 && row.DeductedCents >= row.NetCents {
+			// 扣满结清的那一单从未进过批次：既没有到账日，也没有出账这件事（M-1）。
+			return append(out, OrderTimelineItem{
+				TimeLabel: "无出账",
+				Title:     "事故扣减结清（" + EarningSettled + "）",
+				Desc:      "扣满应得后本单结清，无应付出账，不进入结算批次",
+				Done:      true,
+				Current:   true,
+			})
+		}
+		// 已置 SETTLED 而账本读不到到账时刻（批次明细被软删，或 paid_at 尚未回填）。
 		return append(out, OrderTimelineItem{
-			TimeLabel: paidLabel,
-			Title:     "结算打款完成（" + EarningSettled + "）",
-			Desc:      "打款金额 " + centsLabel(row.PayableCents) + "，回单由后台结算批次登记",
+			TimeLabel: "无到账时刻",
+			Title:     "已标记结清（" + EarningSettled + "）",
+			Desc:      "结算账本里没有批次到账时刻，到账进度以后台结算批次为准",
 			Done:      true,
 			Current:   true,
 		})

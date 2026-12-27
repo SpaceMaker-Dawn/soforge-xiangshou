@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -286,5 +287,189 @@ func TestCaregiverEarningsDoesNotComputeCommission(t *testing.T) {
 	}
 	if !strings.Contains(src, "CaregiverEarnings(ctx, caregiverID, from, to, earningsLimit)") {
 		t.Error("the earnings list must read through the EarningLedger port")
+	}
+}
+
+// --- M-1 / M-2 (2026-12-27 评审) -------------------------------------------------------------
+//
+// 账本里的 SETTLED 有三种可观测形态，而 write 侧只有 ConfirmPaid 会写 settlement_items.paid_at：
+//   1) 批次确认打款（paid_at>0）；
+//   2) UnfreezeOrDeduct 扣满应得直接置 SETTLED（无批次、settlement_item_id 仍是空串）；
+//   3) SETTLED 但投影 join 不到到账时刻（settlement_items 被软删；仓内无该写路径，只有运维 SQL）。
+// 修复前这三种共用一句「结算批次已确认打款，…金额 ¥X」，其中 X 是读侧现算的 payable。
+//
+// 上一批用例被评审用两支注入验证是盲的：调换 switch 分支优先级、以及缺 paid_at 时回落到别的日期，
+// 都不改变任何一条断言。所以下面的夹具刻意让同一行同时满足多个分支条件（既 SETTLED 又有扣减、
+// 既扣减又被冻结、既扣减又退款），使相邻分支互换必然改变输出；无日期行则用形制断言封掉日期回落，
+// 而不是逐枚点名注入写法。
+// 已知例外：FROZEN↔SETTLED 互换在账本构造上分不出来（FreezeEarning 只收 status IN
+// ('ACCRUED','FROZEN')，已打款的行不可能再变 FROZEN），该臂注后无差异，回报里如实登记。
+
+func settledPaidRow() LedgerEarning {
+	row := accruedRow()
+	row.Status = EarningSettled
+	row.PaidAt = time.Date(2027, 1, 5, 9, 0, 0, 0, cstZone).UnixMilli()
+	return row
+}
+
+// settledDeductedOutRow 是形态 2：扣满应得即结清，payable 归零且没有批次。
+func settledDeductedOutRow() LedgerEarning {
+	row := accruedRow()
+	row.Status = EarningSettled
+	row.DeductedCents, row.PayableCents = row.NetCents, 0
+	return row
+}
+
+// settledNoStampRow 是形态 3：状态已 SETTLED，投影里却没有 paid_at。
+func settledNoStampRow() LedgerEarning {
+	row := accruedRow()
+	row.Status = EarningSettled
+	return row
+}
+
+func withDeduction(row LedgerEarning, deducted int64) LedgerEarning {
+	row.DeductedCents = deducted
+	row.PayableCents = row.NetCents - deducted
+	return row
+}
+
+func listOne(t *testing.T, row LedgerEarning) SelfEarning {
+	t.Helper()
+	items, err := NewCaregiverEarningService(&fakeLedger{rows: []LedgerEarning{row}}).
+		List(context.Background(), cgPrincipal(), "")
+	if err != nil {
+		t.Fatalf("list failed for %+v: %v", row, err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("want one item, got %d", len(items))
+	}
+	return items[0]
+}
+
+func TestCaregiverEarningsSettledShapesHaveDistinctCopy(t *testing.T) {
+	freezeRow := accruedRow()
+	freezeRow.Status, freezeRow.FrozenReason = EarningFrozen, "服务时长不足核实中"
+
+	refundRow := withDeduction(accruedRow(), 3000)
+	refundRow.RefundedCents = 500
+
+	for _, tc := range []struct {
+		name, wantNote, wantPaidOn, wantLastTitle, wantLastTimeLabel string
+		wantSteps                                                    int
+		row                                                          LedgerEarning
+	}{
+		{"批次打款到账",
+			"结算批次已确认打款，打款日 01-05；打款按陪护员在批次内合并出账，本单无逐单实付额。平台服务费按计提时点快照，不随后续费率调整回溯",
+			"01-05", "结算打款完成（SETTLED）", "01-05", 3, settledPaidRow()},
+		// 部分扣减后入批打款：到账分支必须先于「已扣减」分支，否则这条会被说成尚未打款。
+		{"批次打款且此前有扣减",
+			"结算批次已确认打款，打款日 01-05；打款按陪护员在批次内合并出账，本单无逐单实付额。平台服务费按计提时点快照，不随后续费率调整回溯",
+			"01-05", "结算打款完成（SETTLED）", "01-05", 4, withDeduction(settledPaidRow(), 4000)},
+		// 扣满减清：没有批次、没有出账，不得出现「进入结算批次 / 打款完成」。
+		{"扣满应得结清",
+			"事故结案已扣减 ¥199.00，扣满应得 ¥199.00，本单结清、无应付出账（未进入结算批次）",
+			"", "事故扣减结清（SETTLED）", "无出账", 3, settledDeductedOutRow()},
+		{"无到账时刻的结清",
+			"本单已标记结清（SETTLED），但结算账本里没有批次到账时刻，到账进度以后台结算批次为准",
+			"", "已标记结清（SETTLED）", "无到账时刻", 2, settledNoStampRow()},
+		// 无到账时刻 + 历史扣减：仍要说结清状态，不能退化成「打款由后台结算批次确认」。
+		{"无到账时刻且有扣减",
+			"本单已标记结清（SETTLED），但结算账本里没有批次到账时刻，到账进度以后台结算批次为准",
+			"", "已标记结清（SETTLED）", "无到账时刻", 3, withDeduction(settledNoStampRow(), 4000)},
+		// 冻结优先级最高：部分扣减结案后又被新工单冻住，文案必须仍是冻结口径。
+		{"冻结且有扣减",
+			"该订单因「服务时长不足核实中」被冻结，应得 ¥159.00 暂停结算（不影响继续接单）；结案后由后台解冻或扣减",
+			"", "异常/投诉建单 · 计提冻结（FROZEN）", "核实中", 3, withDeduction(freezeRow, 4000)},
+		// 未结清的扣减先于退款口径。
+		{"计提中且有扣减与退款",
+			"事故结案已扣减 ¥30.00，扣减后应得 ¥169.00；打款由后台结算批次确认",
+			"", "可结算日", "01-02（T+7）", 3, refundRow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := listOne(t, tc.row)
+			if item.Note != tc.wantNote {
+				t.Fatalf("note mismatch:\n got %q\nwant %q", item.Note, tc.wantNote)
+			}
+			if item.PaidOnLabel != tc.wantPaidOn {
+				t.Fatalf("paidOnLabel = %q, want %q", item.PaidOnLabel, tc.wantPaidOn)
+			}
+			if len(item.Timeline) != tc.wantSteps {
+				t.Fatalf("timeline = %+v, want %d steps", item.Timeline, tc.wantSteps)
+			}
+			last := item.Timeline[len(item.Timeline)-1]
+			if last.Title != tc.wantLastTitle || last.TimeLabel != tc.wantLastTimeLabel {
+				t.Fatalf("last step = %q / %q, want %q / %q", last.Title, last.TimeLabel,
+					tc.wantLastTitle, tc.wantLastTimeLabel)
+			}
+			if !last.Current {
+				t.Fatalf("the terminal step must be the current one: %+v", last)
+			}
+		})
+	}
+}
+
+var dayShape = regexp.MustCompile(`^\d{2}-\d{2}`)
+
+// dayInside is the same MM-DD shape without the anchor: a note is prose, so a borrowed day can sit
+// anywhere in it. (The settled-without-a-stamp note carries no free-text field, so nothing legitimate
+// inside it can match.)
+var dayInside = regexp.MustCompile(`\d{2}-\d{2}`)
+
+// TestCaregiverEarningsNeverInventsAPayoutDay 是 M-1 的形制锁：账本没有 paid_at 时，接单端不得从
+// completed_at / available_at / 当前时钟借一个日期，也不得把结论写成「打款完成」。逐字文案已经锁住
+// 了已知分支，这里再封掉「日期从别处来」这一整类写法——注入把 dayLabel 的参数换成任何别的字段都会红。
+func TestCaregiverEarningsNeverInventsAPayoutDay(t *testing.T) {
+	now := time.Date(2027, 1, 20, 8, 0, 0, 0, cstZone).UnixMilli()
+	for _, row := range []LedgerEarning{
+		settledDeductedOutRow(),
+		settledNoStampRow(),
+		withDeduction(settledNoStampRow(), 4000),
+	} {
+		item := listOne(t, row)
+		if row.PaidAt != 0 {
+			t.Fatalf("fixture must carry no payout stamp: %+v", row)
+		}
+		if item.PaidOnLabel != "" {
+			t.Fatalf("paidOnLabel must stay blank without settlement_items.paid_at: %+v", item)
+		}
+		last := item.Timeline[len(item.Timeline)-1]
+		if dayShape.MatchString(last.TimeLabel) {
+			t.Fatalf("a settled row without a payout stamp may not show a day: %q", last.TimeLabel)
+		}
+		for _, borrowed := range []string{dayLabel(row.CompletedAt), dayLabel(row.AvailableAt), dayLabel(now)} {
+			if strings.Contains(last.TimeLabel, borrowed) {
+				t.Fatalf("timeLabel %q borrows another timestamp (%q)", last.TimeLabel, borrowed)
+			}
+		}
+		if strings.Contains(last.Title, "打款完成") || strings.Contains(item.Note, "已确认打款") {
+			t.Fatalf("no payout may be claimed without a stamp: title=%q note=%q", last.Title, item.Note)
+		}
+		// 文案面上同样不得出现日期形制：note 是接单端最显眼的一行。
+		if d := dayInside.FindString(item.Note); d != "" {
+			t.Fatalf("note %q quotes a day the ledger never stored", item.Note)
+		}
+		if !strings.Contains(last.Title, EarningSettled) {
+			t.Fatalf("the ledger status must stay visible: %q", last.Title)
+		}
+	}
+}
+
+// TestCaregiverEarningsSourceDoesNotPromisePerOrderPayout is the copy half of M-2. The batch stores one
+// amount per caregiver (000014 uq_settlement_item_batch_caregiver), so 「这一单到账/打款多少钱」does not
+// exist in the ledger and cannot be joined in later — the read side must stop saying it at all. Static
+// because a fake-driven case can be rewritten together with the code it locks.
+func TestCaregiverEarningsSourceDoesNotPromisePerOrderPayout(t *testing.T) {
+	src := readSelfSource(t, "caregiver_earnings.go")
+	for _, banned := range []string{"到账金额", "打款金额"} {
+		if strings.Contains(src, banned) {
+			t.Errorf("caregiver_earnings.go must not quote a per-order payout figure (%s found); "+
+				"point the copy at the 结算批次 instead", banned)
+		}
+	}
+	// 正向锁：区分批次打款与扣满减清的两个谓词必须还在，退掉任何一个都会让形态 2/3 重新被说成已打款。
+	for _, want := range []string{"row.Status == EarningSettled && row.PaidAt > 0", "row.DeductedCents >= row.NetCents"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("the SETTLED dispatch must keep the predicate %q", want)
+		}
 	}
 }
