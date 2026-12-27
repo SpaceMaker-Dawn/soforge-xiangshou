@@ -357,7 +357,8 @@ private fun RouteMap(distanceM: Int, hospitalName: String, campus: String) {
         }
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             Text(hospitalName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF566860))
-            Text("$campus · 青禾县", fontSize = 9.5.sp, color = Color(0xFF6C7C76))
+            // 县域没有服务端字段可用（任务卡片只给 hospitalName/campus/addressLine），不再拼演示县名。
+            Text(campus.ifBlank { "院区未记录" }, fontSize = 9.5.sp, color = Color(0xFF6C7C76))
         }
     }
 }
@@ -668,7 +669,7 @@ fun CaregiverHandoverScreen(
             GuardCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        profile?.name ?: "周春梅",
+                        profile?.name?.takeIf { it.isNotBlank() } ?: "档案姓名未读取",
                         fontSize = 25.sp,
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.SemiBold,

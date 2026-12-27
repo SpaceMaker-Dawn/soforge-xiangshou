@@ -92,7 +92,6 @@ fun IncidentScreen(
     val types = listOf("患者跌倒", "身体不适", "走失", "冲突", "投诉", "其他")
     val levels = listOf("一般 · 客服跟进", "较大 · 值班负责人牵头", "重大 · 立即上报平台")
     val unread = messages.count { it.unread }
-    val frozen = order?.let { it.totalCents * 3 / 4 } ?: 0L
 
     Scaffold(
         containerColor = c.canvas,
@@ -165,7 +164,7 @@ fun IncidentScreen(
                         Text("已建立事故工单 ${ticket?.id ?: ""}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = c.ink, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "本单应得 ${GuardMoney.yuan(ticket?.frozenCents ?: 0L)} 已冻结；值班负责人与客服已收到通知。请继续跟进家属与陪护员，处理记录会同步到桌面工作台。",
+                            "本单应得 ${GuardMoney.yuan(ticket?.frozenCents ?: 0L)} 已冻结，工单已置为待处理；处理记录与桌面工作台同源。请继续跟进家属与陪护员。",
                             fontSize = 12.5.sp,
                             color = c.muted,
                             textAlign = TextAlign.Center,
@@ -274,7 +273,7 @@ fun IncidentScreen(
             Spacer(Modifier.height(14.dp))
             GuardAlert(tone = GuardTagTone.Amber) {
                 Text(
-                    "提交后立即建立事故工单，冻结本单陪护员应得 ${GuardMoney.yuan(frozen)}，并通知县站负责人、客服与平台值班。不私下承诺赔偿。",
+                    "提交后立即建立事故工单，并按结算台账冻结本单陪护员应得（金额以服务端返回的工单为准）。不私下承诺赔偿。",
                     fontSize = 12.sp,
                     color = c.amberInk,
                     lineHeight = 19.sp,

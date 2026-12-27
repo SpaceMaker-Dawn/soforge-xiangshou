@@ -246,10 +246,27 @@ fun OrderDetailScreen(
                     Text("订单信息", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
                     Spacer(Modifier.height(4.dp))
                     KeyValueRow("服务", "${order.skuName}（${order.scheduledSlotLabel}）", divider = false)
-                    KeyValueRow("患者", "${order.patientName}（${order.patientRelation} · ${order.patientAge} 岁）")
-                    KeyValueRow("医院", "${order.hospitalName} · ${order.campus}")
-                    KeyValueRow("合同 / 同意书", "${order.contractVersion} 已签署")
-                    KeyValueRow("实付", "${GuardMoney.yuan(order.paidCents.takeIf { it > 0 } ?: order.totalCents)} · 微信支付")
+                    // 年龄/关系可能未随快照下发（共享单只给脱敏姓名），缺字段就少拼一段而不是补假值。
+                    KeyValueRow(
+                        "患者",
+                        listOf(
+                            order.patientMaskedName.ifBlank { order.patientName },
+                            listOfNotNull(
+                                order.patientRelation.takeIf { it.isNotBlank() },
+                                order.patientAge.takeIf { it > 0 }?.let { "$it 岁" },
+                            ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { "（$it）" },
+                        ).joinToString("").ifBlank { "未记录" },
+                    )
+                    KeyValueRow("医院", listOf(order.hospitalName, order.campus).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未记录" })
+                    KeyValueRow(
+                        "合同 / 同意书",
+                        order.contractVersion.takeIf { it.isNotBlank() }?.let { "$it 已签署" } ?: "订单未回传版本",
+                    )
+                    // 支付渠道由服务端支付单记录决定，客户端不臆断「微信支付」已到账。
+                    KeyValueRow(
+                        "实付",
+                        "${GuardMoney.yuan(order.paidCents.takeIf { it > 0 } ?: order.totalCents)} · ${if (order.paymentStatus == "PAID") "已支付" else "支付状态 ${order.paymentStatus.ifBlank { "未回传" }}"}",
+                    )
                 }
             }
 

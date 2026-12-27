@@ -71,8 +71,12 @@ object OpsDisplay {
         else -> roleCode
     }
 
-    fun roleTitle(profile: OpsProfile): String =
-        "${roleLabel(profile.roleCode)}（${profile.roleCode}）· ${profile.countyName}站"
+    fun roleTitle(profile: OpsProfile): String {
+        val role = "${roleLabel(profile.roleCode)}（${profile.roleCode}）"
+        // 服务端 UserDTO 只有 countyId；县名由 meta/config 的 counties 映射补全，映射不到时不编造县站名。
+        val station = profile.countyName.ifBlank { return role }
+        return "$role· ${station}站"
+    }
 
     fun orderTitle(order: OpsOrder): String {
         val patient = order.displayPatientName
@@ -104,9 +108,14 @@ object OpsDisplay {
         return "$base · $tail"
     }
 
+    /**
+     * 服务地点行：GET /admin/orders 不下发 hospitalName / campus（只有县域与时间），
+     * 因此远程模式降级为县域名，不再拼「<县>医院」这类未核实的地点。
+     */
     fun hospitalLine(order: OpsOrder): String {
-        val hospital = order.hospitalName.ifBlank { order.countyName + "医院" }
-        val campus = order.campus.ifBlank { "" }
+        val hospital = order.hospitalName
+        if (hospital.isBlank()) return order.countyName.ifBlank { "服务地点待服务端下发" }
+        val campus = order.campus
         return if (campus.isBlank()) hospital else "$hospital $campus"
     }
 
@@ -155,10 +164,12 @@ object OpsEligibility {
     fun credentialValid(cred: OpsCredential, now: Long): Boolean =
         cred.verified && (cred.expiresAt == 0L || cred.expiresAt > now)
 
-    /** 返回不可派原因；null 表示可派。 */
+    /** 返回不可派原因；null 表示可派。服务端派单时仍会以 43001 复核，这里只做本地预校验。 */
     fun reason(order: OpsOrder, caregiver: OpsCaregiver, now: Long): String? {
         if (caregiver.status != "ACTIVE") return "不可派单：账号已暂停或非在岗"
-        if (caregiver.restHours < 8) return "不可派单：休息间隔仅 ${caregiver.restHours} 小时，未满 8 小时"
+        // restHours 只由演示稿赋值：列表接口不下发休息间隔，远程模式为 null，该项交由服务端 43001 校验。
+        val rest = caregiver.restHours
+        if (rest != null && rest < 8) return "不可派单：休息间隔仅 $rest 小时，未满 8 小时"
         for (type in requiredCredentialTypes(order)) {
             val cred = caregiver.credentials.firstOrNull { it.type == type }
             if (cred == null || !credentialValid(cred, now)) {
@@ -168,22 +179,45 @@ object OpsEligibility {
         return null
     }
 
+    /** 称谓来自凭证本身：持有效医疗护理员证记「医疗护理员」，否则按岗位通称「陪护员」。 */
+    fun caregiverTitle(caregiver: OpsCaregiver, now: Long): String {
+        val aide = caregiver.credentials.firstOrNull { it.type == "CARE_AIDE_LEVEL" }
+        return if (aide != null && credentialValid(aide, now)) "医疗护理员" else "陪护员"
+    }
+
+    /**
+     * 凭证行：逐项列出本单要求的证照状态，30 天内到期的附带日期（供 DutyScreen 的到期提醒命中）。
+     * 只使用 /admin/caregivers 下发的 credentials[].verified / expiresAt，不写死「资质有效」。
+     */
+    fun credentialSummary(caregiver: OpsCaregiver, order: OpsOrder, now: Long): String {
+        val parts = requiredCredentialTypes(order).map { type ->
+            val cred = caregiver.credentials.firstOrNull { it.type == type }
+            val label = credentialLabel(type)
+            when {
+                cred == null -> "${label}未提交"
+                !cred.verified -> "${label}待核验"
+                cred.expiresAt == 0L -> "${label}有效"
+                cred.expiresAt <= now -> "${label}已过期"
+                else -> {
+                    val days = ((cred.expiresAt - now) / 86_400_000L).toInt()
+                    if (days <= 30) "$label ${GuardTime.formatMonthDay(cred.expiresAt)} 到期" else "${label}有效"
+                }
+            }
+        }
+        return parts.joinToString(" · ")
+    }
+
     fun candidates(order: OpsOrder, caregivers: List<OpsCaregiver>, now: Long): List<com.guardcare.data.model.OpsCandidate> {
         return caregivers.map { cg ->
             val reason = reason(order, cg, now)
             com.guardcare.data.model.OpsCandidate(
                 caregiverId = cg.id,
                 name = cg.name,
-                title = cg.title,
+                title = cg.title.ifBlank { caregiverTitle(cg, now) },
                 ratingLabel = OpsDisplay.ratingLabel(cg.rating),
-                detailLine = cg.detailLine.ifBlank {
-                    "累计服务 ${cg.completedOrders} 单 · 距 ${cg.distanceKm}km"
-                },
-                credentialLine = if (reason == null) {
-                    cg.credentialLine.ifBlank { "资质有效 · 保险有效" }
-                } else {
-                    reason
-                },
+                // 演示稿给了整行文案时原样展示；远程模式只报服务端下发的累计单量（无距离字段）。
+                detailLine = cg.detailLine.ifBlank { "累计服务 ${cg.completedOrders} 单" },
+                credentialLine = reason ?: cg.credentialLine.ifBlank { credentialSummary(cg, order, now) },
                 distanceKm = cg.distanceKm,
                 eligible = reason == null,
                 reason = reason ?: "",

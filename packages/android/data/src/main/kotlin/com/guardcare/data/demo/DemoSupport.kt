@@ -16,6 +16,7 @@ internal object DemoSupport {
     const val SERVICE_PHONE = "400-000-0000"
     const val CONSENT_VERSION = "v2026-12"
     const val CONTRACT_VERSION = "v2026-12"
+    const val AUTHORIZATION_VERSION = "v2026-12"
     private val zone: ZoneId = ZoneId.of("Asia/Shanghai")
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 

@@ -31,6 +31,18 @@ object Validators {
         }
     }
 
+    /**
+     * 改密/重置类接口用的预校验，与服务端 internal/modules/iam/domain/password.go 同规则
+     * （8–64 位、同时含字母与数字、无空格）。上面的 passwordError 是注册与登录表单的设计稿口径（8–20 位），
+     * 改密用它会把 21–64 位的服务端合法密码提前拦掉；服务端拒绝码是 20010。
+     */
+    fun serverPasswordError(password: String): String? = when {
+        password.length < 8 || password.length > 64 -> "密码长度需为 8–64 位"
+        password.any { it.isWhitespace() } -> "密码不能包含空格"
+        password.none { it.isLetter() } || password.none { it.isDigit() } -> "密码需同时包含字母与数字"
+        else -> null
+    }
+
     fun confirmPasswordError(password: String, confirm: String): String? = when {
         confirm.isEmpty() -> "请再次输入密码"
         password != confirm -> "两次输入的密码不一致"

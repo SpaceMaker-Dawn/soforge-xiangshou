@@ -5,12 +5,16 @@ import com.guardcare.data.model.ApiMessage
 import com.guardcare.data.model.OpsAssignRequest
 import com.guardcare.data.model.OpsCaptcha
 import com.guardcare.data.model.OpsCaregiverPage
+import com.guardcare.data.model.OpsChangePasswordRequest
+import com.guardcare.data.model.OpsChangePasswordResult
 import com.guardcare.data.model.OpsForceCompleteRequest
 import com.guardcare.data.model.OpsForgotResetRequest
 import com.guardcare.data.model.OpsForgotSendRequest
 import com.guardcare.data.model.OpsForgotSendResult
 import com.guardcare.data.model.OpsForgotVerifyRequest
 import com.guardcare.data.model.OpsForgotVerifyResult
+import com.guardcare.data.model.OpsExpiringResult
+import com.guardcare.data.model.OpsIncidentPage
 import com.guardcare.data.model.OpsIncidentRequest
 import com.guardcare.data.model.OpsIncidentTicket
 import com.guardcare.data.model.OpsLoginRequest
@@ -23,6 +27,7 @@ import com.guardcare.data.model.OpsOverview
 import com.guardcare.data.model.OpsProfile
 import com.guardcare.data.model.OpsReassignRequest
 import com.guardcare.data.model.OpsRefreshRequest
+import com.guardcare.data.model.OpsRefundPage
 import com.guardcare.data.model.OpsResetResult
 import com.guardcare.data.model.OpsSession
 import com.guardcare.data.model.OpsStatusLogsResult
@@ -48,6 +53,13 @@ interface OpsApi {
 
     @POST("admin/auth/logout")
     suspend fun logout(@Body request: OpsLogoutRequest): ApiEnvelope<ApiMessage>
+
+    /**
+     * POST /admin/auth/password/change：自助改密与首登强制改密（20011）共用同一路由。
+     * 服务端在 mustChangePassword=true 时只放行本接口、/auth/logout 与 /me（shared/transport/http/auth.go）。
+     */
+    @POST("admin/auth/password/change")
+    suspend fun changePassword(@Body request: OpsChangePasswordRequest): ApiEnvelope<OpsChangePasswordResult>
 
     @POST("admin/auth/password/forgot/send")
     suspend fun forgotSend(@Body request: OpsForgotSendRequest): ApiEnvelope<OpsForgotSendResult>
@@ -94,4 +106,30 @@ interface OpsApi {
         @Query("countyId") countyId: String? = null,
         @Query("limit") limit: Int = 100,
     ): ApiEnvelope<OpsCaregiverPage>
+
+    /** GET /api/v1/admin/incidents：事故工单列表（OPEN / INVESTIGATING / CLOSED）。 */
+    @GET("admin/incidents")
+    suspend fun incidents(
+        @Query("status") status: String? = null,
+        @Query("severity") severity: String? = null,
+        @Query("limit") limit: Int = 50,
+    ): ApiEnvelope<OpsIncidentPage>
+
+    /** GET /api/v1/admin/compliance/expiring：证照与保险到期清单（days 由服务端钳到 1..180）。 */
+    @GET("admin/compliance/expiring")
+    suspend fun expiringCredentials(
+        @Query("days") days: Int = 30,
+        @Query("source") source: String? = null,
+    ): ApiEnvelope<OpsExpiringResult>
+
+    /** GET /api/v1/admin/refunds：退款单列表（PENDING → SUCCESS / FAILED）。 */
+    @GET("admin/refunds")
+    suspend fun refunds(
+        @Query("status") status: String? = null,
+        @Query("limit") limit: Int = 50,
+    ): ApiEnvelope<OpsRefundPage>
+
+    /** 公开配置（含 counties 县名映射）；后台用户表只有 countyId，县名靠这里补全。 */
+    @GET("meta/config")
+    suspend fun metaConfig(): ApiEnvelope<MetaConfig>
 }

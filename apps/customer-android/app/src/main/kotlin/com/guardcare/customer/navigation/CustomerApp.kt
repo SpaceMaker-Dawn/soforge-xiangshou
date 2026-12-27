@@ -221,7 +221,7 @@ fun CustomerApp(container: AppContainer) {
                     selectedOrderId = repo.activeOrder()?.id ?: ""
                     navController.navigate(Routes.AFTER_SALES)
                 },
-                onLogout = { repo.logout() },
+                onLogout = repo::logout,
             )
         }
         composable(Routes.PATIENT) {

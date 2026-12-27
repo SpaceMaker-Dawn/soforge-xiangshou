@@ -59,7 +59,10 @@ object TaskProgress {
         task.checkinAt == null && task.status in setOf(OrderStatus.ACCEPTED, OrderStatus.EN_ROUTE)
 }
 
-/** 收益汇总口径：待结算 / 已冻结 / 已结算；累计应得 = 待结算 + 已结算（冻结不计入）。 */
+/**
+ * 收益汇总口径：待结算 / 已冻结 / 已结算；累计应得 = 待结算 + 已结算（冻结不计入）。
+ * 金额取 payableCents（计提额 − 事故/客诉扣减），不是 amountCents 计提毛额（PRE-38 起账本口径）。
+ */
 object EarningsSummary {
     data class Summary(
         val accruedCents: Long,
@@ -69,9 +72,9 @@ object EarningsSummary {
     )
 
     fun from(items: List<EarningItem>): Summary {
-        val accrued = items.filter { it.status == "ACCRUED" }.sumOf { it.amountCents }
-        val frozen = items.filter { it.status == "FROZEN" }.sumOf { it.amountCents }
-        val settled = items.filter { it.status == "SETTLED" }.sumOf { it.amountCents }
+        val accrued = items.filter { it.status == "ACCRUED" }.sumOf { it.payableCents }
+        val frozen = items.filter { it.status == "FROZEN" }.sumOf { it.payableCents }
+        val settled = items.filter { it.status == "SETTLED" }.sumOf { it.payableCents }
         return Summary(
             accruedCents = accrued,
             frozenCents = frozen,

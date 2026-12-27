@@ -48,6 +48,7 @@ import com.guardcare.designsystem.GuardCard
 import com.guardcare.designsystem.GuardSwitch
 import com.guardcare.designsystem.GuardTheme
 import com.guardcare.designsystem.SectionHeader
+import com.guardcare.ops.BuildConfig
 import com.guardcare.ops.navigation.Routes
 import com.guardcare.ops.ui.OpsBottomBar
 import com.guardcare.ops.ui.showToast
@@ -99,16 +100,17 @@ fun MineScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GuardAvatar(
-                    text = profile?.avatarText?.ifBlank { profile?.name?.take(1) ?: "岚" } ?: "岚",
+                    // profile 为空只出现在会话刚失效、尚未跳回登录页的那一帧，不留演示人物名与头像字。
+                    text = profile?.avatarText?.ifBlank { profile?.name?.take(1) ?: "" } ?: "",
                     size = 46.dp,
                     tone = AvatarTone.Amber,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(profile?.name ?: "林岚", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
+                    Text(profile?.name ?: "未登录", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (profile != null) OpsDisplay.roleTitle(profile!!) else "运营调度（dispatcher）· 青禾县站",
+                        if (profile != null) OpsDisplay.roleTitle(profile!!) else "登录已失效，请重新登录",
                         fontSize = 12.5.sp,
                         color = Color(0xFFA9C2B9),
                     )
@@ -203,13 +205,13 @@ fun MineScreen(
                         title = "退出登录",
                         sub = "退出后本机不再接收派单推送",
                         danger = true,
-                        onClick = { repo.logout() },
+                        onClick = { scope.launch { repo.logout() } },
                     )
                 }
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                "守伴运营端 · ops-android v1.0.0（演示）",
+                "守伴运营端 · ops-android v${BuildConfig.VERSION_NAME}${if (BuildConfig.DEMO_MODE) "（演示）" else ""}",
                 fontSize = 11.5.sp,
                 color = c.faint,
                 textAlign = TextAlign.Center,

@@ -113,16 +113,36 @@ fun HallScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
-                    Text("${profile?.countyName ?: "青禾县"}站 · 陪护端", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.muted, letterSpacing = 1.sp)
+                    // 县名、姓名、头像字都取 /caregiver/me 真值，读不到时整段降级，不回落演示稿的「青禾县 / 春梅 / 梅」。
+                    val county = profile?.countyName.orEmpty()
+                    val givenName = profile?.name.orEmpty().trim().let { if (it.length >= 3) it.drop(1) else it }
+                    Text(if (county.isBlank()) "陪护接单端" else "${county}站 · 陪护端", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.muted, letterSpacing = 1.sp)
                     Spacer(Modifier.height(3.dp))
-                    Text("下午好，${profile?.name?.drop(1) ?: "春梅"}", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
+                    Text(if (givenName.isBlank()) "下午好" else "下午好，$givenName", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
                 }
-                GuardAvatar(text = profile?.avatarText ?: "梅", size = 42.dp, tone = AvatarTone.Ink)
+                GuardAvatar(
+                    text = profile?.avatarText.orEmpty().ifBlank { profile?.name.orEmpty().trim().take(1) }.ifBlank { "护" },
+                    size = 42.dp,
+                    tone = AvatarTone.Ink,
+                )
             }
 
+            // 资格结论、健康证到期日、保险状态都取 GET /caregiver/me/eligibility；未读到就明说「未读取」，
+            // 不再沿用演示稿的 2027-03-12 与「保险本单已生效」。
             EligibilityCard(
-                title = if (eligibility?.canAccept != false) "资质全部有效，可接单" else "资质校验未通过，暂不可接单",
-                subtitle = "健康证 ${eligibility?.healthCertExpiresOn ?: "2027-03-12"} 到期 · 保险本单已生效",
+                title = when (eligibility?.canAccept) {
+                    true -> "资质全部有效，可接单"
+                    false -> "资质校验未通过，暂不可接单"
+                    null -> "资格校验结果未读取"
+                },
+                subtitle = listOf(
+                    "健康证 " + (eligibility?.healthCertExpiresOn?.takeIf { it.isNotBlank() } ?: "未读取") + " 到期",
+                    when (eligibility?.insuranceEffective) {
+                        true -> "责任险已生效"
+                        false -> "责任险未生效"
+                        null -> "保险状态未读取"
+                    },
+                ).joinToString(" · "),
                 trailing = { LinkText(text = "明细", onClick = onOpenCredentials) },
             )
 
@@ -135,13 +155,14 @@ fun HallScreen(
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
-                    label = "本月到手",
+                    // earnings 默认不带 period，取的是全量近 100 条账本行，故写「累计」。
+                    label = "累计到手",
                     value = GuardMoney.yuanWithThousands(monthIncome),
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
                     label = "评分",
-                    value = (profile?.rating ?: 4.9).toString(),
+                    value = profile?.rating?.let { "%.1f".format(it) } ?: "未读取",
                     modifier = Modifier.weight(1f),
                 )
             }

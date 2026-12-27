@@ -55,6 +55,7 @@ import com.guardcare.designsystem.GuardColors
 import com.guardcare.designsystem.GuardTheme
 import com.guardcare.designsystem.SectionHeader
 import com.guardcare.designsystem.StatusTag
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(
@@ -70,12 +71,22 @@ fun HomeScreen(
     val profile by repo.profile.collectAsState()
     val orders by repo.orders.collectAsState()
     val patients by repo.patients.collectAsState()
-    val notifications by repo.notifications.collectAsState()
     val skus by repo.skus.collectAsState()
     val active = orders.firstOrNull { it.status == OrderStatus.IN_SERVICE || it.status == OrderStatus.PENDING_CONFIRM }
         ?: orders.firstOrNull { OrderStatus.isActive(it.status) }
-    val unread = notifications.count { !it.read }
+    // 未读数优先取服务端 unread-count（超过一页时本地列表会数少），取不到再数本地已加载列表。
+    // NavHost 只组合当前目的地，返回本页时重新求值，无需在此订阅 notifications 流。
+    val unread = repo.unreadNotificationCount()
     val patient = patients.firstOrNull()
+    // 问候语按真实时段取，不再写死「下午好」。
+    val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        in 5..10 -> "早上好"
+        in 11..13 -> "中午好"
+        in 14..18 -> "下午好"
+        else -> "晚上好"
+    }
+    // 名字去掉姓氏显示；服务端没给姓名时只留问候语，不编「晓燕」。
+    val helloName = profile?.name?.takeIf { it.isNotBlank() }?.let { it.drop(1).ifBlank { it } }
 
     Scaffold(
         containerColor = c.canvas,
@@ -111,8 +122,12 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = c.brand, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
+                    // 县 / 默认医院只拼服务端真下发的字段，未绑定就显示「未设置」而不是演示稿里的青禾县。
                     Text(
-                        "${profile?.countyName ?: "青禾县"} · ${profile?.defaultHospitalName ?: "青禾县人民医院"}",
+                        listOfNotNull(
+                            profile?.countyName?.takeIf { it.isNotBlank() },
+                            profile?.defaultHospitalName?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ").ifBlank { "未设置服务县区" },
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = c.ink,
@@ -138,16 +153,17 @@ fun HomeScreen(
             // 问候语
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 14.dp)) {
                 Text(
-                    "下午好，${profile?.name?.drop(1) ?: "晓燕"}",
+                    "$greeting${helloName?.let { "，$it" } ?: ""}",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = c.ink,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
+                    // 文案只取订单里真有的字段（就诊人 / 服务名 / 陪护员），不写死「母亲…春梅」。
                     when (active?.status) {
-                        OrderStatus.IN_SERVICE -> "母亲今天的陪诊，春梅已经到院了。"
-                        OrderStatus.PENDING_CONFIRM -> "母亲今天的陪诊已完成，交接单等你确认。"
+                        OrderStatus.IN_SERVICE -> "${active.patientName}的${active.skuName}进行中${active.caregiverName?.let { "，$it 已接单" } ?: "，正在安排陪护员"}。"
+                        OrderStatus.PENDING_CONFIRM -> "${active.patientName}的${active.skuName}已完成，交接单等你确认。"
                         null -> "今天还没有进行中的订单，需要帮忙随时下单。"
                         else -> "订单已支付，运营正在为你安排陪护员。"
                     },
@@ -212,16 +228,24 @@ fun HomeScreen(
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(patient.name, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
                                     Spacer(Modifier.width(5.dp))
-                                    Text("${patient.relation} · ${patient.age} 岁", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
+                                    Text(
+                                        listOf(patient.relation, patient.age.takeIf { it > 0 }?.let { "$it 岁" })
+                                            .filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "家人" },
+                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+                                    )
                                 }
                                 Spacer(Modifier.height(2.dp))
+                                // 列表接口不下发默认医院名，未读取时显示「未设置」而不是医院名。
                                 Text(
-                                    "默认医院：${patient.defaultHospital} · 备注：${patient.note.ifBlank { "无" }}",
+                                    "默认医院：${patient.defaultHospital.ifBlank { "未设置" }} · 备注：${patient.note.ifBlank { "无" }}",
                                     fontSize = 12.sp,
                                     color = c.muted,
                                 )
                             }
-                            StatusTag(text = if (patient.authorized) "已授权" else "未授权", tone = if (patient.authorized) com.guardcare.designsystem.GuardTagTone.Teal else com.guardcare.designsystem.GuardTagTone.Plain, dot = false)
+                            // 代办授权状态无按患者查询的端点，远程模式为未知即不打标签。
+                            if (patient.authorized != null) {
+                                StatusTag(text = if (patient.authorized == true) "已授权" else "未授权", tone = if (patient.authorized == true) com.guardcare.designsystem.GuardTagTone.Teal else com.guardcare.designsystem.GuardTagTone.Plain, dot = false)
+                            }
                         }
                     }
                 }
@@ -260,7 +284,15 @@ private fun ServiceCard(sku: ServiceSku, modifier: Modifier = Modifier, onClick:
         Spacer(Modifier.height(10.dp))
         Text(sku.name, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
         Spacer(Modifier.height(2.dp))
-        Text(sku.shortDesc, fontSize = 11.5.sp, color = c.muted, lineHeight = 16.sp, minLines = 2, maxLines = 3)
+        // 服务端目录没有「每 SKU 短简介」字段（complianceTips 是全站固定提示），缺省时用包含项前两条兜底。
+        Text(
+            sku.shortDesc.ifBlank {
+                sku.includes.takeIf { it.isNotBlank() }
+                    ?.split("、")?.take(2)?.joinToString("、")
+                    ?: sku.categoryLabel
+            },
+            fontSize = 11.5.sp, color = c.muted, lineHeight = 16.sp, minLines = 2, maxLines = 3,
+        )
         Spacer(Modifier.height(9.dp))
         Text(
             if (sku.priceSuffix.startsWith("起")) "调度费 ${com.guardcare.core.GuardMoney.yuan(sku.priceCents)} · 车费实报"

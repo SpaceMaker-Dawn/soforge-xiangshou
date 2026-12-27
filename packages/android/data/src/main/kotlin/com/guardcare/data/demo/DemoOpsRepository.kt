@@ -272,18 +272,26 @@ class DemoOpsRepository(
         return ApiResult.Success(Unit)
     }
 
+    /** 演示态没有凭据库：只按服务端同规则做形式校验，不改登录态也不持久化新密码。 */
+    override suspend fun changePassword(oldPassword: String, newPassword: String): ApiResult<Unit> {
+        if (oldPassword.isEmpty()) return fail(ErrorCodes.VALIDATION, "请输入原密码")
+        Validators.serverPasswordError(newPassword)?.let { return fail(ErrorCodes.PASSWORD_RULE, it) }
+        if (oldPassword == newPassword) return fail(ErrorCodes.PASSWORD_RULE, "新密码不能与原密码相同")
+        return ApiResult.Success(Unit)
+    }
+
     override suspend fun refresh(): ApiResult<Unit> {
         refreshOverview(now())
         return ApiResult.Success(Unit)
     }
 
     override suspend fun loadOrderDetail(orderId: String): ApiResult<OpsOrder> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         return ApiResult.Success(order)
     }
 
     override suspend fun assignOrder(orderId: String, caregiverId: String, reason: String, reassign: Boolean): ApiResult<OpsOrder> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (reassign) {
             if (!SlaRules.canReassign(order)) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED)
         } else {
@@ -329,7 +337,7 @@ class DemoOpsRepository(
     }
 
     override suspend fun forceComplete(orderId: String, reason: String): ApiResult<OpsOrder> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (!SlaRules.canForceComplete(order)) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED)
         if (reason.trim().isEmpty()) return fail(ErrorCodes.VALIDATION, "请填写强制完成原因")
         val t = now()
@@ -355,7 +363,7 @@ class DemoOpsRepository(
     }
 
     override suspend fun reportIncident(orderId: String, type: String, level: String, description: String): ApiResult<OpsIncidentTicket> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (description.trim().length < 5) return fail(ErrorCodes.VALIDATION, "请写清时间、经过与现状")
         val t = now()
         val ticket = OpsIncidentTicket(
@@ -397,7 +405,7 @@ class DemoOpsRepository(
         _messages.value = _messages.value.map { it.copy(unread = false) }
     }
 
-    override fun logout() {
+    override suspend fun logout() {
         _profile.value = null
         _lastTicket.value = null
     }

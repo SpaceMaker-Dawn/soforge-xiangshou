@@ -83,6 +83,10 @@ fun ConsentScreen(
     val sku = skus.firstOrNull { it.code == draft.skuCode }
     val patient = patients.firstOrNull { it.id == draft.patientId }
     val profile by repo.profile.collectAsState()
+    // 告知 / 合同 / 授权书版本取自 GET /app/compliance/consents/current，下单时服务端逐字比对这三个值。
+    val compliance by repo.compliance.collectAsState()
+    val consentVer = compliance.consentVersion.ifBlank { "版本读取中" }
+    val contractVer = compliance.contractVersion.ifBlank { "版本读取中" }
     var sheetDoc by remember { mutableStateOf<ContractDoc?>(null) }
     var loading by remember { mutableStateOf(false) }
     val remaining = listOf(draft.consentRisk, draft.consentPrivacy, draft.consentContract).count { !it }
@@ -131,12 +135,13 @@ fun ConsentScreen(
         ) {
             Text("签之前，\n把边界说清楚。", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.ink, lineHeight = 29.sp)
             Spacer(Modifier.height(6.dp))
-            Text("版本 ${draft.consentVersionLabel()} · 每次签署留存版本与时间，订单里随时可查。", fontSize = 12.5.sp, color = c.muted)
+            Text("版本 $consentVer · 每次签署留存版本与时间，订单里随时可查。", fontSize = 12.5.sp, color = c.muted)
             Spacer(Modifier.height(14.dp))
 
             ConsentCard(
                 checked = draft.consentRisk,
                 onCheckedChange = { repo.updateDraft { d -> d.copy(consentRisk = it) } },
+                version = consentVer,
                 title = "风险告知与应急预案",
                 desc = "老人跌倒、病情变化、物品遗失等情况的处置流程与联系人。",
                 linkText = "查看《风险告知书》摘录 ›",
@@ -146,6 +151,7 @@ fun ConsentScreen(
             ConsentCard(
                 checked = draft.consentPrivacy,
                 onCheckedChange = { repo.updateDraft { d -> d.copy(consentPrivacy = it) } },
+                version = consentVer,
                 title = "隐私政策与敏感个人信息单独同意",
                 desc = "健康信息、行踪轨迹属敏感个人信息，仅用于本次服务，单独同意。",
                 linkText = "查看敏感信息处理规则 ›",
@@ -155,6 +161,7 @@ fun ConsentScreen(
             ConsentCard(
                 checked = draft.consentContract,
                 onCheckedChange = { repo.updateDraft { d -> d.copy(consentContract = it) } },
+                version = contractVer,
                 title = "服务合同",
                 desc = "${sku?.name ?: "半天陪诊"} · ${patient?.name ?: "患者"} · ${draft.dateLabel} ${draft.slotLabel.take(2)} · ${GuardMoney.yuan(sku?.priceCents ?: 0L)}，含取消与退款规则。",
                 linkText = "查看合同要点 ›",
@@ -166,7 +173,11 @@ fun ConsentScreen(
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("代办授权与签名", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ink, modifier = Modifier.weight(1f))
-                        StatusTag(text = "${profile?.name ?: "陈晓燕"} · ${profile?.relationLabel ?: "女儿"}", tone = GuardTagTone.Plain, dot = false)
+                        // 签署人取自 /app/me；关系称谓服务端可能为空，此时只显示姓名。
+                        StatusTag(
+                            text = listOfNotNull(profile?.name?.takeIf { it.isNotBlank() }, profile?.relationLabel?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { "当前账号" },
+                            tone = GuardTagTone.Plain, dot = false,
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(
@@ -182,7 +193,7 @@ fun ConsentScreen(
                         Column {
                             Text("签署人", fontSize = 11.5.sp, color = c.faint)
                             Text(
-                                profile?.name ?: "陈晓燕",
+                                profile?.name?.takeIf { it.isNotBlank() } ?: "确认后为当前账号",
                                 fontSize = 25.sp,
                                 fontFamily = FontFamily.Serif,
                                 fontWeight = FontWeight.SemiBold,
@@ -190,7 +201,8 @@ fun ConsentScreen(
                                 modifier = Modifier.rotate(-3f),
                             )
                         }
-                        Text("2026-12-25 08:56\n已短信存证", fontSize = 11.5.sp, color = c.faint, textAlign = TextAlign.End, lineHeight = 17.sp)
+                        // 这一页在签署之前，不能显示一个不存在的时间戳，也不能宣称短信存证。
+                        Text("勾选同意并提交后签署\n版本与时间由服务端留存", fontSize = 11.5.sp, color = c.faint, textAlign = TextAlign.End, lineHeight = 17.sp)
                     }
                 }
             }
@@ -202,12 +214,11 @@ fun ConsentScreen(
     sheetDoc?.let { doc -> DocSheet(doc = doc, onDismiss = { sheetDoc = null }) }
 }
 
-private fun com.guardcare.data.model.OrderDraft.consentVersionLabel(): String = "v2026-12"
-
 @Composable
 private fun ConsentCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    version: String,
     title: String,
     desc: String,
     linkText: String,
@@ -218,7 +229,7 @@ private fun ConsentCard(
         Column {
             GuardCheckRow(checked = checked, onCheckedChange = onCheckedChange) {
                 Text(
-                    "${title}（v2026-12）\n$desc",
+                    "${title}（$version）\n$desc",
                     fontSize = 12.5.sp,
                     color = c.muted,
                     lineHeight = 19.sp,
@@ -327,13 +338,15 @@ fun PayScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("微信支付", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.ink)
-                                Text("推荐 · 支付结果 10 秒内同步", fontSize = 11.5.sp, color = c.faint)
+                                // 服务端建单即 PENDING，置 PAID 只由渠道回调写入，客户端无支付 SDK 可拉起。
+                                Text("支付结果以渠道回调为准，本页会自动回查", fontSize = 11.5.sp, color = c.faint)
                             }
                             GuardRadioDot(selected = true)
                         }
                         PayRow(label = "服务明细", value = GuardMoney.yuan(order.totalCents), valueMono = true)
                         PayRow(label = "平台服务费", value = "已包含")
-                        PayRow(label = "收款方", value = "青禾县守伴陪护服务有限公司", last = true)
+                        // 收款主体没有 app 侧可读来源（配置在运营端），不写死一个公司名。
+                        PayRow(label = "收款方", value = "平台自营收款", last = true)
                     }
                 }
 

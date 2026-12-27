@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,14 +77,17 @@ fun NotificationsScreen(
     onOpenTarget: (String) -> Unit,
 ) {
     val c = GuardTheme.colors
+    val scope = rememberCoroutineScope()
     val notifications by repo.notifications.collectAsState()
+    // 消息中心是服务端真接口（GET /app/notifications），进页面先回查一次。
+    LaunchedEffect(Unit) { repo.loadNotifications() }
     Scaffold(
         containerColor = c.canvas,
         topBar = {
             GuardTopBar(
                 title = "消息中心",
                 onBack = onBack,
-                trailing = { LinkText(text = "全部已读", onClick = { repo.markAllNotificationsRead() }) },
+                trailing = { LinkText(text = "全部已读", onClick = { scope.launch { repo.markAllNotificationsRead() } }) },
             )
         },
     ) { padding ->
@@ -104,7 +108,7 @@ fun NotificationsScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    repo.markNotificationRead(item.id)
+                                    scope.launch { repo.markNotificationRead(item.id) }
                                     if (item.target.isNotBlank()) onOpenTarget(item.target)
                                 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -144,6 +148,8 @@ fun ContractsScreen(
     val context = LocalContext.current
     val contracts by repo.contracts.collectAsState()
     val orders by repo.orders.collectAsState()
+    val profile by repo.profile.collectAsState()
+    val compliance by repo.compliance.collectAsState()
     var sheetDoc by remember { mutableStateOf<ContractDoc?>(null) }
     val latestOrder = orders.firstOrNull()
 
@@ -159,46 +165,43 @@ fun ContractsScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
-            SectionHeader(title = "本次订单已签署", trailing = latestOrder?.orderNo ?: "—")
-            MenuCard {
-                contracts.forEachIndexed { index, doc ->
-                    val value = when (doc.id) {
-                        "auth" -> "至 2027-06-30"
-                        "privacy" -> "${doc.version} · 单独同意"
-                        else -> "${doc.version} · 已签署"
+            SectionHeader(title = "当前生效文书", trailing = latestOrder?.orderNo ?: "—")
+            if (contracts.isEmpty()) {
+                // 清单来自 GET /app/compliance/consents/current 的已发布模板；未发布时直说，不沿用演示稿的四份文书。
+                Text("服务端尚未发布可展示的告知 / 合同文书，下单前请先联系县站确认。", fontSize = 12.sp, color = c.muted, lineHeight = 19.sp)
+            } else {
+                MenuCard {
+                    contracts.forEachIndexed { index, doc ->
+                        // 服务端无「按订单读我已签文书」的接口，这里只报版本，不断言签署态。
+                        MenuRow(
+                            icon = if (doc.id == "auth") com.guardcare.designsystem.GuardIcons.Doc else com.guardcare.designsystem.GuardIcons.Shield,
+                            title = doc.title,
+                            value = doc.version.ifBlank { "版本未读取" },
+                            onClick = { sheetDoc = doc },
+                        )
+                        if (index < contracts.lastIndex) MenuDivider()
                     }
-                    MenuRow(
-                        icon = if (doc.id == "auth") com.guardcare.designsystem.GuardIcons.Doc else com.guardcare.designsystem.GuardIcons.Shield,
-                        title = doc.title,
-                        value = value,
-                        onClick = { sheetDoc = doc },
-                    )
-                    if (index < contracts.lastIndex) MenuDivider()
                 }
             }
             Spacer(Modifier.height(14.dp))
             GuardCard {
                 Column {
-                    Text("签署信息", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
+                    Text("签署留痕", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = c.ink)
                     Spacer(Modifier.height(4.dp))
-                    KeyValueRow("签署人", "陈晓燕（女儿）", divider = false)
-                    KeyValueRow("签署时间", "2026-12-25 08:56")
-                    KeyValueRow("签署方式", "电子签名 + 短信存证")
-                    KeyValueRow("版本留存", "v2026-12（合同 / 风险告知 / 敏感信息单独同意）")
+                    KeyValueRow("签署人", profile?.name?.takeIf { it.isNotBlank() } ?: "当前账号", divider = false)
+                    KeyValueRow("签署方式", "App 内逐份勾选，服务端留存版本与时间")
+                    KeyValueRow(
+                        "版本留存",
+                        listOfNotNull(
+                            compliance.contractVersion.takeIf { it.isNotBlank() }?.let { "合同 $it" },
+                            compliance.consentVersion.takeIf { it.isNotBlank() }?.let { "告知 $it" },
+                            compliance.authorizationVersion.takeIf { it.isNotBlank() }?.let { "授权书 $it" },
+                        ).joinToString(" / ").ifBlank { "版本读取中" },
+                    )
                 }
             }
-            SectionHeader(title = "历史版本", trailing = "仅供已签署订单查验")
-            MenuCard {
-                MenuRow(com.guardcare.designsystem.GuardIcons.Doc, "服务合同 · v2026-09", value = "已归档", onClick = {
-                    showToast(context, "v2026-09 为归档版本，仅供历史订单查验（演示）")
-                })
-                MenuDivider()
-                MenuRow(com.guardcare.designsystem.GuardIcons.Shield, "风险告知 · v2026-09", value = "已归档", onClick = {
-                    showToast(context, "v2026-09 为归档版本，仅供历史订单查验（演示）")
-                })
-            }
             Spacer(Modifier.height(10.dp))
-            Text("四份文书均留存版本、签署时间与短信存证；可在订单详情与家人档案中随时查看。", fontSize = 11.5.sp, color = c.faint, lineHeight = 18.sp)
+            Text("下单确认时逐份勾选；文书版本与签署时间由服务端留存，可在订单详情中查看。", fontSize = 11.5.sp, color = c.faint, lineHeight = 18.sp)
         }
     }
     sheetDoc?.let { doc -> DocSheet(doc = doc, onDismiss = { sheetDoc = null }) }

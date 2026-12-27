@@ -105,7 +105,7 @@ fun EarningsScreen(
                 Column {
                     Text("我的收益", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.muted, letterSpacing = 1.sp)
                     Spacer(Modifier.height(3.dp))
-                    Text("这个月，\n挣得明明白白", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = c.ink, lineHeight = 29.sp)
+                    Text("累计收益，\n挣得明明白白", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = c.ink, lineHeight = 29.sp)
                 }
                 StatusTag(text = "T+7 结算", tone = GuardTagTone.Teal, dot = false, modifier = Modifier.padding(top = 6.dp))
             }
@@ -118,7 +118,8 @@ fun EarningsScreen(
                     .background(c.ink)
                     .padding(16.dp),
             ) {
-                Text("本月累计应得（元）", fontSize = 11.5.sp, color = Color(0xFFA9C2B9), fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
+                // GET /caregiver/earnings 不带 period 时返回全量近 100 条账本行，故口径写「累计」而不是「本月」。
+                Text("累计应得（元）", fontSize = 11.5.sp, color = Color(0xFFA9C2B9), fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(GuardMoney.yuan(total), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F6F3), style = GuardNumberStyle)
                 Spacer(Modifier.height(13.dp))
@@ -131,7 +132,7 @@ fun EarningsScreen(
                         Text(GuardMoney.yuan(summary.accruedCents), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F6F3), style = GuardNumberStyle)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("已结算 · 12 月", fontSize = 11.sp, color = Color(0xFFA9C2B9))
+                        Text("已结算 · ${settled.size} 笔", fontSize = 11.sp, color = Color(0xFFA9C2B9))
                         Spacer(Modifier.height(1.dp))
                         Text(GuardMoney.yuan(summary.settledCents), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F6F3), style = GuardNumberStyle)
                     }
@@ -176,7 +177,8 @@ private fun EarningRow(item: EarningItem, onOpen: () -> Unit) {
             Text(item.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.ink)
             Spacer(Modifier.height(2.dp))
             val sub = when (item.status) {
-                "SETTLED" -> "${item.orderNo} · ${item.dateLabel} · ${item.paidOnLabel ?: "已打款"}"
+                // 账本 SETTLED 可能是批次打款、扣满减结或后台直接结清；只有 paidOnLabel 非空才代表已打款。
+                "SETTLED" -> "${item.orderNo} · ${item.dateLabel} · ${item.paidOnLabel?.let { "打款日 $it" } ?: "已结清"}"
                 "FROZEN" -> "${item.orderNo} · ${item.dateLabel} · ${item.note.ifBlank { "核实中" }}"
                 else -> "${item.orderNo} · ${item.dateLabel} · 可结算日 ${item.settleableOn}"
             }
@@ -184,7 +186,8 @@ private fun EarningRow(item: EarningItem, onOpen: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(GuardMoney.yuan(item.amountCents), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.ink, style = GuardNumberStyle)
+            // amountCents 是计提基数（GrossCents），可支配的是扣服务费与扣减后的 payableCents。
+            Text(GuardMoney.yuan(item.payableCents), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.ink, style = GuardNumberStyle)
             Spacer(Modifier.height(3.dp))
             StatusTag(
                 text = when (item.status) {
@@ -256,7 +259,7 @@ fun EarnDetailScreen(
             ) {
                 Text("${item.title} · ${item.orderNo}", fontSize = 11.5.sp, color = Color(0xFFA9C2B9), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
-                Text(GuardMoney.yuan(item.amountCents), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F6F3), style = GuardNumberStyle)
+                Text(GuardMoney.yuan(item.payableCents), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F6F3), style = GuardNumberStyle)
                 Spacer(Modifier.height(13.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
                 Spacer(Modifier.height(12.dp))
@@ -275,7 +278,15 @@ fun EarnDetailScreen(
             Spacer(Modifier.height(12.dp))
             GuardCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
                 Column {
-                    DetailKv("到手收益", GuardMoney.yuan(item.amountCents), valueColor = c.brand)
+                    // PRE-38 起账本三态分离：计提基数 / 扣减 / 到手，端侧不再用 amountCents 冒充到手。
+                    DetailKv("到手收益", GuardMoney.yuan(item.payableCents), valueColor = c.brand)
+                    // 演示件的 amountCents 已是应得（与到手同值），此时不再重复一行；远程账本两者不同才并列展示。
+                    if (item.amountCents != item.payableCents) {
+                        DetailKv("计提基数", GuardMoney.yuan(item.amountCents))
+                    }
+                    if (item.deductedCents > 0) {
+                        DetailKv("事故/客诉扣减", "-${GuardMoney.yuan(item.deductedCents)}", valueColor = c.danger)
+                    }
                     DetailKvTag("计提状态", when (item.status) {
                         "FROZEN" -> "FROZEN · 已冻结"
                         "SETTLED" -> "SETTLED · 已结算"
@@ -311,6 +322,13 @@ fun EarnDetailScreen(
                 }
             }
 
+            // 账本口径由服务端 earningNote 说明（计提快照 / 扣减 / 批次成因），端侧只转述不试算。
+            if (item.note.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                GuardAlert(tone = GuardTagTone.Teal) {
+                    Text(item.note, fontSize = 12.sp, color = c.brandDeep, lineHeight = 19.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             GuardAlert(tone = GuardTagTone.Amber) {
                 Text("若本单发生投诉或事故，核实期间应得会转为 FROZEN 冻结；核实无责后解冻并顺延到下一批结算。", fontSize = 12.sp, color = c.amberInk, lineHeight = 19.sp)

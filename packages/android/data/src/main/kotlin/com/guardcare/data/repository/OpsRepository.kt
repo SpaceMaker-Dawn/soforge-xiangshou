@@ -40,7 +40,15 @@ interface OpsRepository {
     suspend fun setDuty(on: Boolean)
     fun markMessageRead(id: String)
     fun markAllMessagesRead()
-    fun logout()
+
+    /**
+     * 修改密码（POST /admin/auth/password/change）：首登强制改密（服务端 20011）与自助改密共用。
+     * 服务端改密成功会撤销该账号全部刷新令牌，因此成功后由仓库清本地会话、回登录页。
+     */
+    suspend fun changePassword(oldPassword: String, newPassword: String): ApiResult<Unit>
+
+    /** 退出需撤销服务端刷新凭证（POST /admin/auth/logout），因此是挂起函数。 */
+    suspend fun logout()
 
     fun orderById(id: String): OpsOrder?
     fun candidatesFor(order: OpsOrder): List<OpsCandidate>

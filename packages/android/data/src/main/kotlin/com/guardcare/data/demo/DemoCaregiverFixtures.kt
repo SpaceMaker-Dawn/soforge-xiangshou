@@ -210,6 +210,8 @@ internal object DemoCaregiverFixtures {
         ),
     )
 
+    // 演示件沿用设计稿口径：amountCents 已是「计提应得」（＝ orderPaidCents − platformFeeCents），
+    // 故 net/payable 与 amount 同值、deducted 为 0；远程模式三枚金额由账本分别下发（见 EarningItem 注释）。
     val earnings: List<EarningItem> = listOf(
         EarningItem(
             id = "01J9Z5X8K3M2N7P4Q6R8S0T7F1",
@@ -220,6 +222,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 9600,
             orderPaidCents = 12800,
             platformFeeCents = 3200,
+            netCents = 9600,
+            payableCents = 9600,
             settleableOn = "2027-01-01",
             timeline = listOf(
                 OrderTimelineItem("12:10", "交接单提交 · 家属确认完成", "当日 12:10 家属线上确认；订单进入 COMPLETED。"),
@@ -237,6 +241,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 14400,
             orderPaidCents = 18000,
             platformFeeCents = 3600,
+            netCents = 14400,
+            payableCents = 14400,
             settleableOn = "2026-12-30",
             timeline = listOf(
                 OrderTimelineItem("18:20", "交接单提交 · 家属确认完成", "订单进入 COMPLETED。"),
@@ -253,6 +259,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 9600,
             orderPaidCents = 12800,
             platformFeeCents = 3200,
+            netCents = 9600,
+            payableCents = 9600,
             settleableOn = "2026-12-29",
             timeline = listOf(
                 OrderTimelineItem("11:40", "交接单提交 · 家属确认完成", "订单进入 COMPLETED。"),
@@ -268,6 +276,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 2600,
             orderPaidCents = 4200,
             platformFeeCents = 1600,
+            netCents = 2600,
+            payableCents = 2600,
             settleableOn = "2026-12-27",
             note = "投诉核实中（家属反馈等候过久）",
             timeline = listOf(
@@ -284,6 +294,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 9600,
             orderPaidCents = 12800,
             platformFeeCents = 3200,
+            netCents = 9600,
+            payableCents = 9600,
             settleableOn = "2026-12-25",
             paidOnLabel = "12-25 已打款",
             timeline = listOf(
@@ -293,6 +305,7 @@ internal object DemoCaregiverFixtures {
         ),
         EarningItem(
             id = "01J9Z5X8K3M2N7P4Q6R8S0T7F6",
+            orderId = "01J9Z5X8K3M2N7P4Q6R8S0T4A6",
             orderNo = "GC2612140041",
             title = "住院陪护 · 夜班",
             dateLabel = "12-14",
@@ -300,6 +313,8 @@ internal object DemoCaregiverFixtures {
             amountCents = 22000,
             orderPaidCents = 30000,
             platformFeeCents = 8000,
+            netCents = 22000,
+            payableCents = 22000,
             settleableOn = "2026-12-21",
             paidOnLabel = "12-25 已打款",
             timeline = listOf(
@@ -318,6 +333,7 @@ internal object DemoCaregiverFixtures {
             statusLabel = "至 2027-03-12",
             valid = true,
             expiresOn = "2027-03-12",
+            submittedAt = 1786464000000, // 2026-08-12 健康证核验通过
         ),
         Credential(
             id = "TRAINING_PASS",
@@ -326,6 +342,7 @@ internal object DemoCaregiverFixtures {
             detail = "国标 12 项可做、7 条禁止 · 92 分 · 2026-10-18 通过",
             statusLabel = "通过",
             valid = true,
+            submittedAt = 1792252800000, // 2026-10-18 岗前培训考核通过
         ),
         Credential(
             id = "CARE_AIDE_LEVEL",
@@ -335,6 +352,7 @@ internal object DemoCaregiverFixtures {
             statusLabel = "至 2028-01-20",
             valid = true,
             expiresOn = "2028-01-20",
+            submittedAt = 1788537600000, // 2026-09-05 护理员等级证核验
         ),
         Credential(
             id = "INSURANCE",
@@ -343,6 +361,7 @@ internal object DemoCaregiverFixtures {
             detail = "平台统一投保 · 按单生效 · 本单保单尾号 7726",
             statusLabel = "生效中",
             valid = true,
+            submittedAt = 1796054400000, // 2026-12-01 本单投保生效
         ),
     )
 

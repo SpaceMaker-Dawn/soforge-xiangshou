@@ -215,7 +215,7 @@ fun CaregiverApp(container: AppContainer) {
                 onOpenEarnings = { navigateTab(Routes.EARNINGS) },
                 onOpenCredentials = { navController.navigate(Routes.CREDENTIALS) },
                 onOpenSchedule = { navController.navigate(Routes.SCHEDULE) },
-                onLogout = { repo.logout() },
+                onLogout = repo::logout,
             )
         }
         composable(Routes.CREDENTIALS) {

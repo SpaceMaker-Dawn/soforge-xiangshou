@@ -174,7 +174,10 @@ fun OfferCard(offer: Offer, onOpen: () -> Unit, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusTag(text = "距你 ${offer.distanceKm} km", tone = GuardTagTone.Outline, dot = false)
+            // distanceKm 服务端恒 0（caregiver_service.go 的 offer DTO 写死），没有真实距离就不显示「距你 x km」。
+            if (offer.distanceKm > 0) {
+                StatusTag(text = "距你 ${offer.distanceKm} km", tone = GuardTagTone.Outline, dot = false)
+            }
             offer.tags.firstOrNull()?.let { StatusTag(text = it, tone = GuardTagTone.Outline, dot = false) }
             offer.urgentTag?.let { StatusTag(text = it, tone = GuardTagTone.Amber, dot = false) }
         }

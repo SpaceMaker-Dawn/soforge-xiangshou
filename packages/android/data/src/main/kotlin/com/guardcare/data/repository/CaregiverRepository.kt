@@ -29,7 +29,8 @@ interface CaregiverRepository {
     suspend fun loginByPassword(phone: String, password: String): ApiResult<CaregiverProfile>
     suspend fun activateAccount(phone: String, code: String, password: String): ApiResult<CaregiverProfile>
     suspend fun resetPassword(phone: String, code: String, newPassword: String): ApiResult<Unit>
-    fun logout()
+    /** 退出登录：远程模式要先请服务端撤销刷新令牌（POST /caregiver/auth/logout），因此是挂起函数。 */
+    suspend fun logout()
 
     suspend fun acceptOffer(offerId: String): ApiResult<CaregiverTask>
     suspend fun rejectOffer(offerId: String, reason: String): ApiResult<Unit>

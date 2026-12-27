@@ -61,6 +61,7 @@ fun OrderCreateScreen(
     val skus by repo.skus.collectAsState()
     val patients by repo.patients.collectAsState()
     val hospitals by repo.hospitals.collectAsState()
+    val profile by repo.profile.collectAsState()
     val selectedSku = skus.firstOrNull { it.code == draft.skuCode } ?: skus.firstOrNull()
     val selectedPatient = patients.firstOrNull { it.id == draft.patientId } ?: patients.firstOrNull()
     val dateOptions = repo.currentDraftDateOptions()
@@ -98,7 +99,8 @@ fun OrderCreateScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
         ) {
-            LabeledFieldLabel(label = "选服务", trailing = "${selectedPatient?.countyName ?: "青禾县"} · 价目表 v2026.12")
+            // 报价接口不下发价目表版本号，客户端无从求证，故不再显示「v2026.12」。
+            LabeledFieldLabel(label = "选服务", trailing = "${selectedPatient?.countyName ?: profile?.countyName ?: "未设置县区"} · 价格以报价为准")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 skus.forEach { sku ->
                     val selected = sku.code == draft.skuCode
@@ -119,7 +121,15 @@ fun OrderCreateScreen(
                         Column(Modifier.weight(1f)) {
                             Text(sku.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.ink)
                             Spacer(Modifier.height(2.dp))
-                            Text(sku.shortDesc, fontSize = 12.sp, color = c.muted, lineHeight = 17.sp)
+                            // 目录接口无「每 SKU 短简介」，缺省时用包含项前两条兜底。
+                            Text(
+                                sku.shortDesc.ifBlank {
+                                    sku.includes.takeIf { it.isNotBlank() }
+                                        ?.split("、")?.take(2)?.joinToString("、")
+                                        ?: sku.categoryLabel
+                                },
+                                fontSize = 12.sp, color = c.muted, lineHeight = 17.sp,
+                            )
                         }
                         Text(
                             GuardMoney.yuan(sku.priceCents) + if (sku.priceSuffix.startsWith("起")) " 起" else "",
@@ -149,11 +159,19 @@ fun OrderCreateScreen(
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(patient.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.ink)
                                 Spacer(Modifier.width(5.dp))
-                                Text("${patient.relation} · ${patient.age} 岁", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
+                                Text(
+                                    listOf(patient.relation, patient.age.takeIf { it > 0 }?.let { "$it 岁" })
+                                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "家人" },
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+                                )
                             }
                             Spacer(Modifier.height(2.dp))
+                            // 授权状态服务端无按患者查询的端点：未知时只写备注，不断言签没签。
                             Text(
-                                "${patient.note.ifBlank { "无特殊备注" }} · ${if (patient.authorized) "已签署代办授权" else "未签署代办授权"}",
+                                listOfNotNull(
+                                    patient.note.ifBlank { null } ?: "无特殊备注",
+                                    patient.authorized?.let { if (it) "已签署代办授权" else "未签署代办授权" },
+                                ).joinToString(" · "),
                                 fontSize = 12.sp,
                                 color = c.muted,
                                 lineHeight = 17.sp,
@@ -211,31 +229,40 @@ fun OrderCreateScreen(
             )
 
             if (selectedSku != null) {
-                Spacer(Modifier.height(16.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.surfaceAlt)
-                        .border(1.dp, c.lineStrong.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 13.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.ink)) {
-                                append("${selectedSku.name}包含：")
-                            }
-                            append(selectedSku.includes)
-                            append("\n")
-                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.danger)) {
-                                append("不包含：")
-                            }
-                            append(selectedSku.excludes)
-                        },
-                        fontSize = 12.sp,
-                        lineHeight = 20.sp,
-                        color = c.muted,
-                    )
+                // 包含/不包含明细取自价目表 JSONB，某县未配置时整块不渲染，而不是留一个空标题。
+                if (selectedSku.includes.isNotBlank() || selectedSku.excludes.isNotBlank()) {
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.surfaceAlt)
+                            .border(1.dp, c.lineStrong.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 13.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            buildAnnotatedString {
+                                if (selectedSku.includes.isNotBlank()) {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.ink)) {
+                                        append("${selectedSku.name}包含：")
+                                    }
+                                    append(selectedSku.includes)
+                                }
+                                if (selectedSku.includes.isNotBlank() && selectedSku.excludes.isNotBlank()) {
+                                    append("\n")
+                                }
+                                if (selectedSku.excludes.isNotBlank()) {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = c.danger)) {
+                                        append("不包含：")
+                                    }
+                                    append(selectedSku.excludes)
+                                }
+                            },
+                            fontSize = 12.sp,
+                            lineHeight = 20.sp,
+                            color = c.muted,
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))

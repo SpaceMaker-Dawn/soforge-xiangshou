@@ -7,6 +7,7 @@ import com.guardcare.core.ErrorMessages
 import com.guardcare.core.GuardMask
 import com.guardcare.core.Idempotency
 import com.guardcare.core.safeApiCall
+import com.guardcare.data.model.AuthSession
 import com.guardcare.data.model.CaregiverProfile
 import com.guardcare.data.model.CaregiverSchedule
 import com.guardcare.data.model.CaregiverTask
@@ -25,6 +26,7 @@ import com.guardcare.data.model.SendSmsRequest
 import com.guardcare.data.model.SmsCodeResult
 import com.guardcare.data.model.SmsVerifyRequest
 import com.guardcare.data.repository.CaregiverRepository
+import com.guardcare.data.validation.Validators
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,22 +86,34 @@ class RemoteCaregiverRepository(
         val session = safeApiCall { api.verifySms(SmsVerifyRequest(GuardMask.normalizePhone(phone), code.trim())) }
         return when (session) {
             is ApiResult.Failure -> session
-            is ApiResult.Success -> {
-                tokens.save(session.data)
-                refreshAll()
-                val base = CaregiverProfile(
-                    id = "",
-                    name = "陪护员",
-                    phoneMasked = GuardMask.phone(phone),
-                    registeredPhoneMasked = GuardMask.phone(phone),
-                )
-                _profile.value = base
-                ApiResult.Success(base)
-            }
+            is ApiResult.Success -> completeLogin(session.data, phone)
         }
     }
 
+    /**
+     * 会话落地统一收口：存令牌 → 用登录输入的脱敏号占位 → refreshAll（第一步即 GET /caregiver/me，
+     * ISS-07 之后档案字段全部来自服务端）。档案读不到时会话仍然有效，姓名/评分留空由页面显示
+     * 「未读取」，不再编一个「陪护员」顶上去。
+     */
+    private suspend fun completeLogin(session: AuthSession, loginPhone: String): ApiResult<CaregiverProfile> {
+        tokens.save(session)
+        val masked = GuardMask.phone(GuardMask.normalizePhone(loginPhone))
+        val placeholder = CaregiverProfile(id = "", name = "", phoneMasked = masked, registeredPhoneMasked = masked)
+        _profile.value = placeholder
+        refreshAll()
+        return ApiResult.Success(_profile.value ?: placeholder)
+    }
+
+    /** 登录后/进入首页的尽力装载：任一失败只让对应列表保持原状，不推翻已建立的会话。 */
     private suspend fun refreshAll() {
+        (safeApiCall { api.me() } as? ApiResult.Success)?.let { fresh ->
+            // /caregiver/me 不下发登录号，registeredPhoneMasked 沿用端侧从登录输入推导的值。
+            _profile.value = fresh.data.copy(
+                registeredPhoneMasked = fresh.data.registeredPhoneMasked.ifBlank {
+                    _profile.value?.registeredPhoneMasked.orEmpty()
+                },
+            )
+        }
         (safeApiCall { api.eligibility() } as? ApiResult.Success)?.let { _eligibility.value = it.data }
         (safeApiCall { api.offers() } as? ApiResult.Success)?.let { _offers.value = it.data }
         (safeApiCall { api.orders() } as? ApiResult.Success)?.let { _tasks.value = it.data.items }
@@ -107,19 +121,64 @@ class RemoteCaregiverRepository(
         (safeApiCall { api.credentials() } as? ApiResult.Success)?.let { _credentials.value = it.data }
     }
 
-    /** 接单端密码面三端点（password/login|activate|password/reset）后端尚未实现（PRE-17），保留占位提示。 */
-    override suspend fun loginByPassword(phone: String, password: String): ApiResult<CaregiverProfile> =
-        notImplemented("接单端密码登录")
+    override suspend fun loginByPassword(phone: String, password: String): ApiResult<CaregiverProfile> {
+        val normalized = GuardMask.normalizePhone(phone)
+        if (password.isEmpty()) return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "请输入密码"))
+        val session = safeApiCall { api.passwordLogin(PasswordLoginRequest(normalized, password)) }
+        return when (session) {
+            is ApiResult.Failure -> session
+            is ApiResult.Success -> completeLogin(session.data, normalized)
+        }
+    }
 
-    override suspend fun activateAccount(phone: String, code: String, password: String): ApiResult<CaregiverProfile> =
-        notImplemented("接单端激活账号")
+    /** 激活即登录：服务端在 PENDING_ACTIVATION→ACTIVE 的同一事务里发会话，无需再走一次短信校验。 */
+    override suspend fun activateAccount(phone: String, code: String, password: String): ApiResult<CaregiverProfile> {
+        val normalized = GuardMask.normalizePhone(phone)
+        val passwordError = Validators.serverPasswordError(password)
+        if (passwordError != null) return ApiResult.Failure(ApiException(ErrorCodes.PASSWORD_RULE, passwordError))
+        val session = safeApiCall {
+            api.activate(CaregiverActivateRequest(normalized, code.trim(), password))
+        }
+        return when (session) {
+            is ApiResult.Failure -> session
+            is ApiResult.Success -> completeLogin(session.data, normalized)
+        }
+    }
 
-    override suspend fun resetPassword(phone: String, code: String, newPassword: String): ApiResult<Unit> =
-        notImplemented("接单端找回密码")
+    /**
+     * 找回密码：服务端入参字段叫 password（不是委托人端的 newPassword），
+     * 成功后该账号全部刷新令牌会话族被撤销，需要重新登录。
+     */
+    override suspend fun resetPassword(phone: String, code: String, newPassword: String): ApiResult<Unit> {
+        val passwordError = Validators.serverPasswordError(newPassword)
+        if (passwordError != null) return ApiResult.Failure(ApiException(ErrorCodes.PASSWORD_RULE, passwordError))
+        if (code.trim().isEmpty()) return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "请输入验证码"))
+        val result = safeApiCall {
+            api.passwordReset(CaregiverResetRequest(GuardMask.normalizePhone(phone), code.trim(), newPassword))
+        }
+        return when (result) {
+            is ApiResult.Failure -> result
+            // 改密已撤销服务端会话，本地令牌同步清掉，避免带着失效刷新令牌继续请求。
+            is ApiResult.Success -> {
+                tokens.clear()
+                _profile.value = null
+                ApiResult.Success(Unit)
+            }
+        }
+    }
 
-    override fun logout() {
+    /** 退出登录：先请服务端撤销刷新令牌（revokeAll=true 撤该账号全部会话），再清本地状态。 */
+    override suspend fun logout() {
+        val refresh = tokens.refreshToken().orEmpty()
+        safeApiCall { api.logout(CaregiverLogoutRequest(refreshToken = refresh, revokeAll = true)) }
         tokens.clear()
         _profile.value = null
+        _offers.value = emptyList()
+        _tasks.value = emptyList()
+        _earnings.value = emptyList()
+        _credentials.value = emptyList()
+        _eligibility.value = null
+        _incidents.value = emptyList()
     }
 
     override suspend fun acceptOffer(offerId: String): ApiResult<CaregiverTask> {
@@ -159,7 +218,7 @@ class RemoteCaregiverRepository(
     }
 
     override suspend fun toggleTaskItem(orderId: String, taskId: String): ApiResult<CaregiverTask> {
-        val task = taskById(orderId) ?: return ApiResult.Failure(ApiException(ErrorCodes.ORDER_NOT_FOUND))
+        val task = taskById(orderId) ?: return ApiResult.Failure(ApiException(ErrorCodes.NOT_FOUND, "任务不存在或已刷新"))
         val item = task.tasks.firstOrNull { it.id == taskId } ?: return ApiResult.Failure(ApiException(ErrorCodes.NOT_FOUND))
         val result = safeApiCall { api.updateTaskItem(orderId, taskId, TaskItemUpdateRequest(done = !item.done)) }
         if (result is ApiResult.Success) replaceTask(result.data)
@@ -178,20 +237,16 @@ class RemoteCaregiverRepository(
         notImplemented("记录照片上传")
 
     /**
-     * 服务备注落到整单 `service_records.note`，但服务端唯一写入口是
-     * `POST caregiver/orders/{id}/tasks/{taskId}`（note 非空覆盖、缺省不覆盖；taskId 必须是清单内一项）。
-     * 这里取清单首项作为写入口并原样带回它的 done 状态，其余清单状态由服务端返回后覆盖本地。
+     * 整单服务备注走独立写口 `POST caregiver/orders/{id}/records/note`（ISS-15 已落码）：
+     * 服务端按全量覆盖写 `service_records.note`（空串＝清空，上限 500 字），签到后即可用，
+     * 且状态窗口比 `tasks/:taskId` 更宽（IN_SERVICE 与 PENDING_CONFIRM 都允许）。
      */
     override suspend fun updateTaskNote(orderId: String, note: String): ApiResult<CaregiverTask> {
-        val task = taskById(orderId) ?: when (val detail = safeApiCall { api.order(orderId) }) {
-            is ApiResult.Success -> detail.data
-            is ApiResult.Failure -> return detail
+        val trimmed = note.trim()
+        if (trimmed.length > SERVICE_NOTE_MAX_CHARS) {
+            return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "服务备注最多 $SERVICE_NOTE_MAX_CHARS 字"))
         }
-        val item = task.tasks.firstOrNull()
-            ?: return ApiResult.Failure(ApiException(ErrorCodes.VALIDATION, "请先完成到院签到并生成任务清单"))
-        val result = safeApiCall {
-            api.updateTaskItem(orderId, item.id, TaskItemUpdateRequest(done = item.done, note = note.trim()))
-        }
+        val result = safeApiCall { api.updateServiceNote(orderId, ServiceNoteRequest(trimmed)) }
         if (result is ApiResult.Success) replaceTask(result.data)
         return result
     }
@@ -314,7 +369,14 @@ class RemoteCaregiverRepository(
         }
     }
 
-    /** 排班只写本地：/caregiver 下没有排班接口，库表也未建（docs 未登记该切片），保持演示态不落库。 */
+    /**
+     * 排班只写本地：现 `HEAD`（`c1198d1`）的入库态里 `internal/modules/caregiver/` 没有 GET/POST /caregiver/schedule
+     * 的 handler、service 或仓储（`migrations/` 入库面只有 `000001_init`，`caregiver_availability` 只出现在文档与
+     * 未跟踪的 `000026` 工作区文件里），《API契约与接口清单》记的「B14 已落码」
+     * 在入库态不成立，已按文档漂移登记。工作区另有并发批次正在写这一片（未跟踪的 `application/schedule.go`、
+     * `infrastructure/schedule_repo.go` 与 handler 里的两条路由注册）；契约未入库前端侧不发请求，
+     * 待其合入后把本方法切到 POST /caregiver/schedule。
+     */
     override suspend fun saveSchedule(schedule: CaregiverSchedule): ApiResult<Unit> {
         _schedule.value = schedule
         return ApiResult.Success(Unit)
@@ -331,6 +393,11 @@ class RemoteCaregiverRepository(
     override fun credentialByType(type: String): Credential? = _credentials.value.firstOrNull { it.type == type }
 
     override fun earningById(id: String): EarningItem? = _earnings.value.firstOrNull { it.id == id }
+
+    private companion object {
+        /** 服务端 maxFulfillmentNoteRunes = 500（caregiver_fulfillment.go），端侧同上限先拦一次。 */
+        const val SERVICE_NOTE_MAX_CHARS = 500
+    }
 
     private fun replaceTask(task: CaregiverTask) {
         val known = _tasks.value.any { it.id == task.id }

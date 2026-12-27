@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.guardcare.caregiver.BuildConfig
 import com.guardcare.caregiver.navigation.Routes
 import com.guardcare.caregiver.ui.CaregiverBottomBar
 import com.guardcare.caregiver.ui.MenuDivider
@@ -49,6 +50,7 @@ import com.guardcare.caregiver.ui.showToast
 import com.guardcare.core.ApiResult
 import com.guardcare.core.ErrorMessages
 import com.guardcare.core.GuardMoney
+import com.guardcare.core.GuardTime
 import com.guardcare.data.model.CaregiverSchedule
 import com.guardcare.data.model.Credential
 import com.guardcare.data.model.ScheduleDay
@@ -82,15 +84,23 @@ fun MineScreen(
     onOpenEarnings: () -> Unit,
     onOpenCredentials: () -> Unit,
     onOpenSchedule: () -> Unit,
-    onLogout: () -> Unit,
+    onLogout: suspend () -> Unit,
 ) {
     val c = GuardTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val profile by repo.profile.collectAsState()
     val credentials by repo.credentials.collectAsState()
     val earnings by repo.earnings.collectAsState()
     val schedule by repo.schedule.collectAsState()
-    val accrued = earnings.filter { it.status == "ACCRUED" }.sumOf { it.amountCents }
+    // 累计应得按 payableCents（计提 − 扣减）汇总，与收益页同口径，见 EarningsSummary。
+    val accrued = earnings.filter { it.status == "ACCRUED" }.sumOf { it.payableCents }
+    val ratingText = profile?.rating?.let { "%.1f".format(it) } ?: "未读取"
+    val completedText = profile?.completedOrders?.toString() ?: "未读取"
+    // 准时率 /caregiver/me 没有数据源，只有演示模式填充，远程模式这一格显示「未接入」。
+    val onTimeText = profile?.onTimeRate?.toString() ?: "未接入"
+    val identityLine = listOf(profile?.title.orEmpty(), profile?.locationLine.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "岗位信息未读取" }
+    val countyLine = profile?.countyName.orEmpty()
     val availableDays = schedule?.days?.count { ScheduleRules.isAvailable(it.value) } ?: 0
 
     Scaffold(
@@ -121,13 +131,15 @@ fun MineScreen(
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GuardAvatar(text = profile?.avatarText ?: "梅", size = 48.dp, tone = AvatarTone.Amber)
+                // 头像字：服务端不下发 avatarText，取真实姓名首字，读不到时只给中性「护」。
+                val avatar = profile?.avatarText.orEmpty().ifBlank { profile?.name.orEmpty().trim().take(1) }.ifBlank { "护" }
+                GuardAvatar(text = avatar, size = 48.dp, tone = AvatarTone.Amber)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(profile?.name ?: "周春梅", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
+                    Text(profile?.name?.takeIf { it.isNotBlank() } ?: "未读取", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "${profile?.title ?: "陪诊员 · 护理员"} · ${profile?.locationLine ?: "青禾县本地"}",
+                        identityLine,
                         fontSize = 12.sp,
                         color = Color(0xFFA9C2B9),
                     )
@@ -137,9 +149,9 @@ fun MineScreen(
 
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.guardcare.designsystem.StatTile("评分", "${profile?.rating ?: 4.9}", modifier = Modifier.weight(1f))
-                com.guardcare.designsystem.StatTile("累计服务", "${profile?.completedOrders ?: 128}", unit = "单", modifier = Modifier.weight(1f))
-                com.guardcare.designsystem.StatTile("准时率", "${profile?.onTimeRate ?: 99}", unit = "%", modifier = Modifier.weight(1f))
+                com.guardcare.designsystem.StatTile("评分", ratingText, modifier = Modifier.weight(1f))
+                com.guardcare.designsystem.StatTile("累计服务", completedText, unit = if (completedText == "未读取") null else "单", modifier = Modifier.weight(1f))
+                com.guardcare.designsystem.StatTile("准时率", onTimeText, unit = if (onTimeText == "未接入") null else "%", modifier = Modifier.weight(1f))
             }
 
             SectionHeader(title = "我的资质", trailing = "到期自动停派单")
@@ -161,18 +173,27 @@ fun MineScreen(
             MenuList {
                 MenuRow(Icons.Default.Star, "我的收益", value = "待结算 ${GuardMoney.yuan(accrued)}", onClick = onOpenEarnings)
                 MenuDivider()
-                MenuRow(Icons.Default.DateRange, "可接单时段", value = "本周 $availableDays 天可接", onClick = onOpenSchedule)
+                // 可接单时段没有读写接口（见 saveSchedule 说明），远程模式读不到时不显示「本周 0 天可接」。
+                MenuRow(Icons.Default.DateRange, "可接单时段", value = if (schedule == null) null else "本周 $availableDays 天可接", onClick = onOpenSchedule)
                 MenuDivider()
-                MenuRow(Icons.Default.List, "培训与考试", value = "已通过", onClick = onOpenCredentials)
+                // 培训与考试记录不在 /caregiver 契约内（无对应接口），值位留空，不写「已通过」。
+                MenuRow(Icons.Default.List, "培训与考试", onClick = onOpenCredentials)
                 MenuDivider()
-                MenuRow(Icons.Default.Phone, "联系县站", value = "值班中", onClick = {
-                    showToast(context, "演示：正在接通青禾县站 400-000-0000 转 2")
+                MenuRow(Icons.Default.Phone, "联系县站", onClick = {
+                    showToast(context, "演示：正在接通${countyLine}县站值班电话（号码未在契约中下发）")
                 })
                 MenuDivider()
-                MenuRow(Icons.Default.ExitToApp, "退出登录", danger = true, onClick = onLogout)
+                MenuRow(Icons.Default.ExitToApp, "退出登录", danger = true, onClick = { scope.launch { onLogout() } })
             }
             Spacer(Modifier.height(14.dp))
-            Text("守伴 GuardCare · 陪护接单端 v1.0.0（演示）", fontSize = 11.5.sp, color = c.faint, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            // 版本号取构建值，只在演示模式标注「演示」，远程模式不再自称演示端。
+            Text(
+                "守伴 GuardCare · 陪护接单端 v${BuildConfig.VERSION_NAME}${if (BuildConfig.DEMO_MODE) "（演示）" else ""}",
+                fontSize = 11.5.sp,
+                color = c.faint,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
@@ -239,8 +260,18 @@ fun CredentialsScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
-            GuardAlert(tone = GuardTagTone.Teal) {
-                Text("四项资质当前全部有效。任一项过期，系统会自动停止派单与接单；更新并人工核验通过后恢复。", fontSize = 12.sp, color = c.brandDeep, lineHeight = 19.sp)
+            // 概览句按 GET /caregiver/credentials 的实际条数与有效数生成，不写死「四项全部有效」。
+            GuardAlert(tone = if (credentials.isNotEmpty() && credentials.all { it.valid }) GuardTagTone.Teal else GuardTagTone.Amber) {
+                Text(
+                    if (credentials.isEmpty()) {
+                        "资质记录未读取（接口无返回或尚未提交）。任一项过期，系统会自动停止派单与接单。"
+                    } else {
+                        "已读取 ${credentials.size} 项资质，其中 ${credentials.count { it.valid }} 项有效。"
+                    },
+                    fontSize = 12.sp,
+                    color = c.brandDeep,
+                    lineHeight = 19.sp,
+                )
             }
             SectionHeader(title = "当前资质", trailing = "服务端硬校验")
             MenuList {
@@ -250,31 +281,40 @@ fun CredentialsScreen(
                 }
             }
 
-            SectionHeader(title = "培训与考核", trailing = "下次复训 2027-06")
+            // 培训/复训没有查询接口（/caregiver 契约里只有 credential 记录），只展示 TRAINING_PASS 那条真实记录。
+            val training = credentials.firstOrNull { it.type == "TRAINING_PASS" }
+            SectionHeader(title = "培训与考核")
             MenuList {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("岗前培训", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.ink)
-                        Text("陪诊流程、生活照护、沟通话术、应急上报", fontSize = 11.5.sp, color = c.faint)
-                    }
-                    StatusTag(text = "92 分", tone = GuardTagTone.Teal, dot = false)
-                }
-                MenuDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("年度复训", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.ink)
-                        Text("计划 2027-06 · 未完成复训将暂停接单", fontSize = 11.5.sp, color = c.faint)
-                    }
-                    StatusTag(text = "未开始", tone = GuardTagTone.Plain, dot = false)
+                if (training == null) {
+                    Text(
+                        "暂无培训合格证记录；分数与复训计划由县站人工维护，端上不再展示演示值。",
+                        fontSize = 12.sp,
+                        color = c.faint,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+                    )
+                } else {
+                    CredentialRow(training)
                 }
             }
 
+            // 「最近更新」取资质的 submittedAt（Unix 毫秒）倒序前三条；服务端没返回时刻的记录不编日期。
+            val recent = credentials.filter { it.submittedAt > 0 }.sortedByDescending { it.submittedAt }.take(3)
             SectionHeader(title = "最近更新")
             GuardCard {
-                Column {
-                    GuardTimelineItem("12-01", "月度证照巡检通过", "四项资质均有效；系统提示健康证将于 2027-03-12 到期。")
-                    GuardTimelineItem("10-18", "岗前培训考核通过 · 92 分", "成绩与培训证明由县站人工核验。")
-                    GuardTimelineItem("08-12", "健康证核验通过", "上传原件后由县站审核，有效期至 2027-03-12。", isLast = true)
+                if (recent.isEmpty()) {
+                    Text("暂无带提交时刻的资质更新记录", fontSize = 12.5.sp, color = c.faint)
+                } else {
+                    Column {
+                        recent.forEachIndexed { index, cred ->
+                            GuardTimelineItem(
+                                GuardTime.formatMonthDay(cred.submittedAt),
+                                "${cred.title} · ${cred.statusLabel}",
+                                cred.detail.ifBlank { "县站人工核验" },
+                                isLast = index == recent.lastIndex,
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))

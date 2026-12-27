@@ -7,6 +7,7 @@ import com.guardcare.core.ErrorMessages
 import com.guardcare.core.GuardMask
 import com.guardcare.core.GuardTime
 import com.guardcare.data.model.AfterSalesRequest
+import com.guardcare.data.model.ComplianceVersions
 import com.guardcare.data.model.ContractDoc
 import com.guardcare.data.model.CustomerNotification
 import com.guardcare.data.model.CustomerOrder
@@ -42,6 +43,13 @@ class DemoCustomerRepository(
     private val _skus = MutableStateFlow(DemoCustomerFixtures.skus)
     private val _hospitals = MutableStateFlow(DemoCustomerFixtures.hospitals)
     private val _draft = MutableStateFlow(OrderDraft())
+    private val _compliance = MutableStateFlow(
+        ComplianceVersions(
+            consentVersion = DemoSupport.CONSENT_VERSION,
+            contractVersion = DemoSupport.CONTRACT_VERSION,
+            authorizationVersion = DemoSupport.AUTHORIZATION_VERSION,
+        ),
+    )
     private var draftDayOffset: Int = 0
     private var draftSlotIndex: Int = 0
     private var orderSequence: Int = 143
@@ -54,6 +62,7 @@ class DemoCustomerRepository(
     override val skus: StateFlow<List<ServiceSku>> = _skus.asStateFlow()
     override val hospitals: StateFlow<List<Hospital>> = _hospitals.asStateFlow()
     override val draft: StateFlow<OrderDraft> = _draft.asStateFlow()
+    override val compliance: StateFlow<ComplianceVersions> = _compliance.asStateFlow()
 
     override suspend fun sendSmsCode(phone: String): ApiResult<SmsCodeResult> {
         if (Validators.phoneError(phone) != null) return fail(ErrorCodes.VALIDATION, Validators.phoneError(phone) ?: "手机号有误")
@@ -104,7 +113,7 @@ class DemoCustomerRepository(
         return ApiResult.Success(user)
     }
 
-    override fun logout() {
+    override suspend fun logout() {
         _profile.value = null
     }
 
@@ -199,7 +208,7 @@ class DemoCustomerRepository(
     }
 
     override suspend fun payOrder(orderId: String): ApiResult<CustomerOrder> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (order.status != OrderStatus.PENDING_PAY && order.status != OrderStatus.DRAFT) {
             return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED)
         }
@@ -221,7 +230,7 @@ class DemoCustomerRepository(
     }
 
     override suspend fun confirmComplete(orderId: String): ApiResult<CustomerOrder> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (order.status != OrderStatus.IN_SERVICE && order.status != OrderStatus.PENDING_CONFIRM) {
             return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED)
         }
@@ -241,8 +250,79 @@ class DemoCustomerRepository(
         return ApiResult.Success(updated)
     }
 
+    /** 演示稿的取消口径与服务端一致：未支付直接取消，已支付且未开工转退款中。 */
+    override suspend fun cancelOrder(orderId: String, reason: String): ApiResult<CustomerOrder> {
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
+        if (reason.trim().length > 200) return fail(ErrorCodes.VALIDATION, "取消原因过长（最多 200 字）")
+        val target = when (order.status) {
+            OrderStatus.DRAFT, OrderStatus.PENDING_PAY -> OrderStatus.CANCELLED
+            OrderStatus.PAID, OrderStatus.DISPATCHING, OrderStatus.ASSIGNED, OrderStatus.ACCEPTED -> OrderStatus.REFUNDING
+            else -> return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED)
+        }
+        val t = now()
+        val updated = order.copy(
+            status = target,
+            dutyTitle = if (target == OrderStatus.CANCELLED) "已取消" else "退款中",
+            dutyFoot = if (target == OrderStatus.CANCELLED) "未支付订单已取消，授权书同步作废" else "已提交取消，款项按退款单原路退回",
+            dutyTimeLabel = GuardTime.formatClock(t),
+            timeline = order.timeline.map { it.copy(done = true, current = false) } + OrderTimelineItem(
+                GuardTime.formatClock(t),
+                if (target == OrderStatus.CANCELLED) "订单已取消" else "已提交取消，转入退款",
+                if (reason.isBlank()) "未填写原因" else "原因：${reason.trim()}",
+                done = true,
+                current = false,
+            ),
+            updatedAt = t,
+        )
+        replaceOrder(updated)
+        addNotification(
+            title = if (target == OrderStatus.CANCELLED) "订单已取消" else "取消申请已提交",
+            body = "订单 ${order.orderNo} ${if (target == OrderStatus.CANCELLED) "已取消" else "进入退款流程"}，款项按退款单原路退回。",
+            target = "order",
+        )
+        return ApiResult.Success(updated)
+    }
+
+    /** 演示稿的改期口径：仅未开工状态可改，改期后原派单作废需重新派单。 */
+    override suspend fun rescheduleOrder(
+        orderId: String,
+        scheduledStartAt: Long,
+        scheduledEndAt: Long,
+        reason: String,
+        hospitalId: String,
+    ): ApiResult<CustomerOrder> {
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
+        if (order.status !in setOf(OrderStatus.PAID, OrderStatus.DISPATCHING, OrderStatus.ASSIGNED, OrderStatus.ACCEPTED)) {
+            return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED, "服务已开始或已退款，无法改期")
+        }
+        if (scheduledEndAt <= scheduledStartAt) return fail(ErrorCodes.VALIDATION, "结束时间必须晚于开始时间")
+        val t = now()
+        val updated = order.copy(
+            scheduledStartAt = scheduledStartAt,
+            scheduledEndAt = scheduledEndAt,
+            dutyFoot = "已改期，运营需按新时段重新派单",
+            dutyTimeLabel = GuardTime.formatClock(t),
+            timeline = order.timeline.map { it.copy(done = true, current = false) } + OrderTimelineItem(
+                GuardTime.formatClock(t),
+                "已改期",
+                "${GuardTime.formatDateTime(scheduledStartAt)} 起；授权书窗口同步顺延至服务结束后 24 小时。",
+                done = false,
+                current = true,
+            ),
+            updatedAt = t,
+        )
+        replaceOrder(updated)
+        return ApiResult.Success(updated)
+    }
+
+    override suspend fun signContract(orderId: String): ApiResult<Unit> {
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
+        replaceOrder(order.copy(contractVersion = DemoSupport.CONTRACT_VERSION, updatedAt = now()))
+        return ApiResult.Success(Unit)
+    }
+
     override suspend fun raiseObjection(orderId: String): ApiResult<Unit> {
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         val t = now()
         val updated = order.copy(
             timeline = order.timeline.map { it.copy(done = true, current = false) } + OrderTimelineItem(
@@ -261,7 +341,7 @@ class DemoCustomerRepository(
 
     override suspend fun submitReview(orderId: String, stars: Int, tags: List<String>, text: String): ApiResult<CustomerOrder> {
         if (stars !in 1..5) return fail(ErrorCodes.VALIDATION, "请选择 1–5 星评分")
-        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         val updated = order.copy(
             reviewStars = stars,
             reviewTags = tags,
@@ -270,6 +350,12 @@ class DemoCustomerRepository(
         )
         replaceOrder(updated)
         return ApiResult.Success(updated)
+    }
+
+    /** 演示稿的列表数据本就含全名与出生年，详情读取直接回指列表项。 */
+    override suspend fun loadPatientDetail(id: String): ApiResult<Patient> {
+        val patient = _patients.value.firstOrNull { it.id == id } ?: return fail(ErrorCodes.NOT_FOUND, "家人档案不存在")
+        return ApiResult.Success(patient)
     }
 
     override suspend fun savePatient(patient: Patient): ApiResult<Unit> {
@@ -283,16 +369,18 @@ class DemoCustomerRepository(
         return ApiResult.Success(Unit)
     }
 
-    override fun markNotificationRead(id: String) {
+    override suspend fun markNotificationRead(id: String) {
         _notifications.value = _notifications.value.map { if (it.id == id) it.copy(read = true) else it }
     }
 
-    override fun markAllNotificationsRead() {
+    override suspend fun loadNotifications(): ApiResult<Unit> = ApiResult.Success(Unit)
+
+    override suspend fun markAllNotificationsRead() {
         _notifications.value = _notifications.value.map { it.copy(read = true) }
     }
 
     override suspend fun submitInvoice(request: InvoiceRequest): ApiResult<Unit> {
-        val order = _orders.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (request.title.isBlank()) return fail(ErrorCodes.VALIDATION, "请填写发票抬头")
         Validators.emailError(request.email)?.let { return fail(ErrorCodes.VALIDATION, it) }
         if (order.status != OrderStatus.COMPLETED) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED, "仅已完成订单可申请开票")
@@ -301,7 +389,7 @@ class DemoCustomerRepository(
     }
 
     override suspend fun submitAfterSales(request: AfterSalesRequest): ApiResult<Unit> {
-        val order = _orders.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val order = _orders.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (request.description.trim().length < 5) return fail(ErrorCodes.VALIDATION, "请写清时间、发生了什么与希望的处理方式")
         addNotification("售后工单已建立", "订单 ${order.orderNo} 的售后已受理，核实期间结算已暂缓，客服会在 2 小时内回复。", "order")
         return ApiResult.Success(Unit)

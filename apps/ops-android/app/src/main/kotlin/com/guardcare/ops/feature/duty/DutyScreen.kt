@@ -144,15 +144,17 @@ fun DutyScreen(
                 )
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 18.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        // 县名来自服务端（profile.countyName 或 meta/config 映射），取不到就只写端别，不预设县域。
+                        val station = profile?.countyName.orEmpty()
                         Text(
-                            "${profile?.countyName ?: "青禾县"}站 · 运营客服端",
+                            if (station.isBlank()) "运营客服端" else "${station}站 · 运营客服端",
                             color = Color(0xFF9FB8AF),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
                         )
                         GuardAvatar(
-                            text = profile?.avatarText?.ifBlank { profile?.name?.take(1) ?: "岚" } ?: "岚",
+                            text = profile?.avatarText?.ifBlank { profile?.name?.take(1) ?: "" } ?: "",
                             size = 34.dp,
                             tone = AvatarTone.Amber,
                         )
@@ -169,7 +171,7 @@ fun DutyScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         HeadCount("待派单", pending.size, hot = false)
                         HeadCount("超 5 分钟", overdue.size, hot = true)
-                        HeadCount("今日已指派", overview?.todayAssigned ?: 0, hot = false)
+                        HeadCount("今日已指派", overview?.todayAssigned, hot = false)
                     }
                 }
             }
@@ -220,14 +222,14 @@ fun DutyScreen(
 }
 
 @Composable
-private fun HeadCount(label: String, value: Int, hot: Boolean) {
+private fun HeadCount(label: String, value: Int?, hot: Boolean) {
     val c = GuardTheme.colors
     Column {
         Text(label, color = Color(0xFFA9C2B9), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                value.toString(),
+                value?.toString() ?: "—",
                 color = if (hot) c.amber else Color(0xFFF2F6F3),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -317,7 +319,7 @@ private fun SlaCard(
                         withStyle(SpanStyle(color = c.danger, fontWeight = FontWeight.Bold)) {
                             append(SlaRules.remainingLabel(order.createdAt, nowMs))
                         }
-                        append(" 到 15 分钟改派 / 退款线；已推送 ${candidates.size} 名陪护员，等待响应")
+                        append(" 到 15 分钟改派 / 退款线；当前可派 ${candidates.size} 名陪护员，尚未指派")
                     },
                     fontSize = 11.5.sp,
                     color = c.muted,
@@ -326,7 +328,7 @@ private fun SlaCard(
             } else if (elapsed < 120) {
                 val left = (SlaRules.WARN_SECONDS - elapsed).coerceAtLeast(0L)
                 Text(
-                    "抢单池已推送 ${candidates.size} 人，暂无响应；距 5 分钟告警线还有 ${SlaRules.elapsedClock(left)}",
+                    "可派 ${candidates.size} 人，尚未指派；距 5 分钟告警线还有 ${SlaRules.elapsedClock(left)}",
                     fontSize = 11.5.sp,
                     color = c.muted,
                     lineHeight = 17.sp,

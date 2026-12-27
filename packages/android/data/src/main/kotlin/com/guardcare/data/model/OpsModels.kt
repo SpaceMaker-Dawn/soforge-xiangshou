@@ -13,7 +13,8 @@ data class OpsProfile(
     val roleCode: String = "dispatcher",
     val roleName: String = "运营调度",
     val countyId: String = "",
-    val countyName: String = "青禾县",
+    // 服务端 UserDTO 只下发 countyId，县名由 GET meta/config 的 counties 映射补全（未命中即空串）。
+    val countyName: String = "",
     val phoneMasked: String = "",
     val avatarText: String = "",
     val mfaEnabled: Boolean = true,
@@ -89,6 +90,14 @@ data class OpsForgotResetRequest(val resetToken: String, val newPassword: String
 @Serializable
 data class OpsResetResult(val reset: Boolean = true)
 
+/** POST /admin/auth/password/change 入参（服务端 ChangePasswordInput 只有这两枚字段）。 */
+@Serializable
+data class OpsChangePasswordRequest(val oldPassword: String, val newPassword: String)
+
+/** 服务端成功体是 {changed:true}；缺字段即按「未确认改密成功」处理，故默认 false。 */
+@Serializable
+data class OpsChangePasswordResult(val changed: Boolean = false)
+
 @Serializable
 data class OpsPatientSnapshot(
     val patientId: String = "",
@@ -144,7 +153,8 @@ data class OpsOrder(
     val id: String,
     val orderNo: String,
     val countyId: String = "",
-    val countyName: String = "青禾县",
+    // GET /admin/orders 的 OrderListItem 下发 countyName；默认空串，缺值时页面按县域降级展示。
+    val countyName: String = "",
     val skuCode: String = "",
     val skuName: String = "",
     val category: String = "",
@@ -225,6 +235,74 @@ data class OpsIncidentTicket(
     val createdAt: Long = 0,
 )
 
+/** GET /admin/incidents 的行（AdminIncidentItem）：与上报返回的 OpsIncidentTicket 字段口径不同。 */
+@Serializable
+data class OpsIncidentItem(
+    val id: String = "",
+    val orderId: String = "",
+    val orderNo: String = "",
+    val patientName: String = "",
+    val skuName: String = "",
+    val caregiverName: String = "",
+    val type: String = "",
+    val severity: String = "",
+    val description: String = "",
+    val status: String = "",
+    val sos: Boolean = false,
+    val frozenCents: Long = 0,
+    val createdAt: Long = 0,
+    val closedAt: Long = 0,
+    val closeResult: String = "",
+    val countyId: String = "",
+)
+
+@Serializable
+data class OpsIncidentPage(
+    val items: List<OpsIncidentItem> = emptyList(),
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false,
+)
+
+/** GET /admin/compliance/expiring 的行（ExpiringItem）：source 取 CAREGIVER / PARTNER / VEHICLE。 */
+@Serializable
+data class OpsExpiringItem(
+    val source: String = "",
+    val ownerType: String = "",
+    val ownerId: String = "",
+    val ownerName: String = "",
+    val countyId: String = "",
+    val type: String = "",
+    val expiresAt: Long = 0,
+    val daysLeft: Int = 0,
+    val expired: Boolean = false,
+)
+
+@Serializable
+data class OpsExpiringResult(val items: List<OpsExpiringItem> = emptyList())
+
+/** GET /admin/refunds 的行（RefundItem）：status PENDING → SUCCESS / FAILED。 */
+@Serializable
+data class OpsRefundItem(
+    val id: String = "",
+    val refundNo: String = "",
+    val orderId: String = "",
+    val orderNo: String = "",
+    val channel: String = "",
+    val amountCents: Long = 0,
+    val reason: String = "",
+    val status: String = "",
+    val refundId: String = "",
+    val refundedAt: Long = 0,
+    val createdAt: Long = 0,
+)
+
+@Serializable
+data class OpsRefundPage(
+    val items: List<OpsRefundItem> = emptyList(),
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false,
+)
+
 @Serializable
 data class OpsCredential(
     val type: String = "",
@@ -241,13 +319,17 @@ data class OpsCaregiver(
     val rating: Int = 0,
     val completedOrders: Int = 0,
     val credentials: List<OpsCredential> = emptyList(),
-    // 演示展示字段（远程模式由凭证与状态推导）
-    val title: String = "护理员",
+    // 以下三项只服务演示稿；GET /admin/caregivers 不下发，远程模式留空由 OpsEligibility 按凭证推导。
+    val title: String = "",
     val detailLine: String = "",
     val credentialLine: String = "",
+    /** 距服务地点公里数：服务端无此字段，仅演示稿赋值。 */
     val distanceKm: Double = 0.0,
-    val careAideLevel: Boolean = true,
-    val restHours: Int = 12,
+    /**
+     * 距上次班次的休息小时数：服务端休息间隔校验只在派单时以 43001 拒绝，列表接口不下发该值，
+     * 因此远程模式为 null（不做本地预判），演示稿显式赋值以复现「休息不足不可派单」的展示口径。
+     */
+    val restHours: Int? = null,
 )
 
 @Serializable
@@ -271,9 +353,10 @@ data class OpsOverview(
     val todayOrders: Int = 0,
     val todayGmvCents: Long = 0,
     val generatedAt: Long = 0,
-    // 演示/派生指标
+    /** 待派超时数：GET /admin/dashboard/overview 不下发，由订单列表按 SlaRules 现算（两端同源）。 */
     val overdueDispatch: Int = 0,
-    val todayAssigned: Int = 0,
+    /** 今日已指派数：服务端无该指标；远程模式为 null（页面显示占位符），仅演示稿赋值。 */
+    val todayAssigned: Int? = null,
 )
 
 @Serializable

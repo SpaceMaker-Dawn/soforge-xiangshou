@@ -78,7 +78,7 @@ fun OrderHistoryScreen(
             GuardActionBar {
                 GuardButton(
                     text = "再次预约",
-                    onClick = { showToast(context, "已记录：再次预约将优先为你匹配 ${order.caregiverName ?: "原陪护员"}（演示）") },
+                    onClick = { showToast(context, "请在首页重新选择服务与时段下单") },
                     variant = GuardButtonVariant.Ghost,
                 )
                 GuardButton(
@@ -105,14 +105,14 @@ fun OrderHistoryScreen(
                     .padding(16.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    StatusTag(text = "已完成 · 家属已确认", tone = GuardTagTone.Teal, dot = false)
+                    StatusTag(text = OrderStatus.label(order.status), tone = if (order.isCompleted) GuardTagTone.Teal else GuardTagTone.Info, dot = false)
                     Text(order.orderNo, fontSize = 11.5.sp, color = Color(0xFFC5D5CF), style = GuardNumberStyle)
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("${order.skuName} · ${order.patientName}", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
+                Text("${order.skuName} · ${order.patientMaskedName.ifBlank { order.patientName }}", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF2F6F3))
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "${order.scheduledDateLabel} ${order.scheduledSlotLabel} · ${order.hospitalName} ${order.campus}",
+                    listOf("${order.scheduledDateLabel} ${order.scheduledSlotLabel}".trim(), listOf(order.hospitalName, order.campus).filter { it.isNotBlank() }.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" · "),
                     fontSize = 12.5.sp,
                     color = Color(0xFFC5D5CF),
                     style = GuardNumberStyle,
@@ -192,9 +192,18 @@ fun OrderHistoryScreen(
                     Spacer(Modifier.height(4.dp))
                     KeyValueRow("订单实付", GuardMoney.yuan(order.paidCents), divider = false)
                     KeyValueRow("平台服务费", "已包含")
-                    KeyValueRow("合同版本", "${order.contractVersion} 已签署")
-                    KeyValueRow("患者", "${order.patientName}（${order.patientRelation} · ${order.patientAge} 岁）")
-                    KeyValueRow("医院", "${order.hospitalName} · ${order.campus}")
+                    KeyValueRow("合同版本", order.contractVersion.takeIf { it.isNotBlank() }?.let { "$it 已签署" } ?: "订单未回传版本")
+                    KeyValueRow(
+                        "患者",
+                        listOf(
+                            order.patientMaskedName.ifBlank { order.patientName },
+                            listOfNotNull(
+                                order.patientRelation.takeIf { it.isNotBlank() },
+                                order.patientAge.takeIf { it > 0 }?.let { "$it 岁" },
+                            ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { "（$it）" },
+                        ).joinToString("").ifBlank { "未记录" },
+                    )
+                    KeyValueRow("医院", listOf(order.hospitalName, order.campus).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "未记录" })
                 }
             }
 

@@ -97,7 +97,7 @@ class DemoCaregiverRepository(
         return ApiResult.Success(user)
     }
 
-    override fun logout() {
+    override suspend fun logout() {
         _profile.value = null
     }
 
@@ -183,7 +183,7 @@ class DemoCaregiverRepository(
     }
 
     override suspend fun checkin(orderId: String, distanceM: Int): ApiResult<CaregiverTask> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         return when (val gate = LocationPolicy.evaluateCheckin(task.status, distanceM)) {
             is CheckinGate.OutOfGeofence -> fail(
                 ErrorCodes.CHECKIN_OUT_OF_GEOFENCE,
@@ -212,7 +212,7 @@ class DemoCaregiverRepository(
     }
 
     override suspend fun toggleTaskItem(orderId: String, taskId: String): ApiResult<CaregiverTask> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (task.status != OrderStatus.IN_SERVICE) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED, "服务开始后才能更新任务清单")
         val t = now()
         val updated = task.copy(
@@ -230,7 +230,7 @@ class DemoCaregiverRepository(
     }
 
     override suspend fun addPhoto(orderId: String, label: String): ApiResult<CaregiverTask> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (task.status != OrderStatus.IN_SERVICE) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED, "服务开始后才能上传记录照片")
         val t = now()
         val updated = task.copy(
@@ -241,14 +241,14 @@ class DemoCaregiverRepository(
     }
 
     override suspend fun updateTaskNote(orderId: String, note: String): ApiResult<CaregiverTask> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         val updated = task.copy(note = note)
         replaceTask(updated)
         return ApiResult.Success(updated)
     }
 
     override suspend fun submitHandover(orderId: String, note: String, notifyWay: String): ApiResult<CaregiverTask> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (task.status != OrderStatus.IN_SERVICE) return fail(ErrorCodes.ORDER_STATUS_NOT_ALLOWED, "仅服务中任务可提交交接单")
         if (note.trim().length < 5) return fail(ErrorCodes.VALIDATION, "请填写给家属的交接说明")
         val t = now()
@@ -285,6 +285,9 @@ class DemoCaregiverRepository(
             amountCents = task.payCents,
             orderPaidCents = task.orderPaidCents,
             platformFeeCents = task.platformFeeCents,
+            // 演示件按「计提即应得」简化：net/payable 与 amount 同值；远程模式三者由账本分别下发。
+            netCents = task.payCents,
+            payableCents = task.payCents,
             settleableOn = settleable,
             timeline = listOf(
                 OrderTimelineItem(
@@ -311,7 +314,7 @@ class DemoCaregiverRepository(
 
     override suspend fun reportIncident(request: IncidentRequest): ApiResult<IncidentTicket> {
         if (request.description.trim().length < 5) return fail(ErrorCodes.VALIDATION, "请写清时间、地点、现状与已做的处理")
-        val task = _tasks.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == request.orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         val t = now()
         val ticket = IncidentTicket(
             id = DemoSupport.newUlid(t),
@@ -343,7 +346,7 @@ class DemoCaregiverRepository(
     }
 
     override suspend fun submitLocations(orderId: String, points: List<LocationPoint>): ApiResult<Int> {
-        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.ORDER_NOT_FOUND)
+        val task = _tasks.value.firstOrNull { it.id == orderId } ?: return fail(ErrorCodes.NOT_FOUND, "订单不存在或已取消")
         if (!LocationPolicy.shouldCollect(task.status)) {
             return fail(ErrorCodes.FORBIDDEN, "当前状态不在定位采集窗口内，已停止上报")
         }

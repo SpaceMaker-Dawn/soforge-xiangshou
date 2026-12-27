@@ -71,36 +71,67 @@ data class EmailLoginRequest(val email: String, val password: String)
 
 // ---------------- 委托人端（customer-android） ----------------
 
+/**
+ * 委托人档案（GET /app/me → CustomerProfileDTO）。
+ *
+ * ISS-20：服务端对无 customer_profiles 记录的用户返回 `relationLabel="家属"`、`cityLine`/`defaultHospitalName`
+ * 为空串，因此这里不再保留演示默认值——缺字段就是空串，由页面显式处理，不让演示值冒充生产数据。
+ */
 @Serializable
 data class CustomerProfile(
     val id: String,
     val name: String,
     val phoneMasked: String,
     val emailMasked: String = "",
-    val relationLabel: String = "女儿",
-    val cityLine: String = "在杭州工作",
+    /** 与患者的关系称谓；服务端无档案时给「家属」。 */
+    val relationLabel: String = "",
+    /** 服务端不下发常驻城市描述，空串表示无该信息。 */
+    val cityLine: String = "",
     val countyId: String = "",
-    val countyName: String = "青禾县",
-    val defaultHospitalName: String = "青禾县人民医院",
-    val avatarText: String = "燕",
+    val countyName: String = "",
+    val defaultHospitalName: String = "",
+    val avatarText: String = "",
 )
 
+/**
+ * 被服务人档案。列表接口（GET /app/patients）只下发脱敏姓名与关系，
+ * 敏感字段（证件号、默认医院名、授权状态）不在列表内，故不再给演示默认值。
+ */
 @Serializable
 data class Patient(
     val id: String,
+    /** 服务端列表给脱敏姓名（`nameMasked`），详情才给全名；本页展示以脱敏值为准。 */
     val name: String,
+    /** 展示用关系文本（服务端 relationText = 自定义称谓优先，其次枚举中文名）。 */
     val relation: String,
-    val gender: String = "女",
-    val birthYear: Int = 1958,
-    val age: Int = 68,
-    val countyName: String = "青禾县",
-    val defaultHospital: String = "青禾县人民医院",
+    /** 关系枚举码（FATHER/MOTHER/SPOUSE/CHILD/…）：POST /app/patients 必填。 */
+    val relationCode: String = "",
+    val gender: String = "",
+    val birthYear: Int = 0,
+    val age: Int = 0,
+    /** 县区 id：建档（POST /app/patients）必填，来自 /app/me，无档案县区时回落到 GET /app/meta/config 的县列表。 */
+    val countyId: String = "",
+    val countyName: String = "",
+    /** 列表接口不下发默认医院名（只有 defaultHospitalId），空串由页面显示「未设置」。 */
+    val defaultHospital: String = "",
+    /** 默认医院 id：详情接口 `patient.defaultHospitalId` 下发，建档/编辑要回传该 id 而非医院名。 */
+    val defaultHospitalId: String = "",
     val note: String = "",
+    /** 证件号脱敏值只在详情 `sensitiveMasked.idCardMasked` 中，列表为空串。 */
     val idCardMasked: String = "",
-    val authorized: Boolean = true,
-    val authorizationScope: String = "下单、取号、陪同检查、取药、取报告",
-    val authorizationValidUntil: String = "2027-06-30",
-    val isDefault: Boolean = true,
+    /**
+     * 代办授权状态：服务端没有「按患者读授权态」的端点（授权书按单签署，§3.9.6），
+     * 因此远程模式为 null=未知，仅演示稿显式赋值。
+     */
+    val authorized: Boolean? = null,
+    val authorizationScope: String = "",
+    val authorizationValidUntil: String = "",
+    /** 服务端 `isDefault`：列表与详情都下发，未读到前不宣称「默认就诊人」。 */
+    val isDefault: Boolean = false,
+    /** OWNER / MEMBER（服务端 `myRole`）；空串表示未知。 */
+    val myRole: String = "",
+    /** 共享成员数（不含本人）。 */
+    val sharedMemberCount: Int = 0,
 )
 
 @Serializable
@@ -120,7 +151,8 @@ data class ServiceSku(
 data class Hospital(
     val id: String,
     val name: String,
-    val campus: String = "门诊楼",
+    /** 院区/楼栋：`GET /app/catalog/hospitals` 不下发该字段，空串由页面省略。 */
+    val campus: String = "",
 )
 
 @Serializable
@@ -186,6 +218,13 @@ data class HandoverSheet(
     val retainYears: Int = 5,
 )
 
+/**
+ * 订单（GET /app/orders、/app/orders/{id} → CustomerOrder）。
+ *
+ * ISS-20：`paymentStatus`/`campus`/`contractVersion` 原默认值是演示稿的脏值（一律 PAID、一律「门诊楼」、
+ * 一律 v2026-12），服务端缺字段时会被 Kotlin 默认值冒充，现改为空串由页面显式处理。
+ * 共享单可见性（§3.9.7）字段与服务端同名，服务端在每个订单载荷上都下发。
+ */
 @Serializable
 data class CustomerOrder(
     val id: String,
@@ -194,14 +233,18 @@ data class CustomerOrder(
     val skuName: String,
     val category: String = "ESCORT",
     val status: String,
-    val paymentStatus: String = "PAID",
+    val paymentStatus: String = "",
     val patientId: String,
     val patientName: String,
     val patientRelation: String,
     val patientAge: Int,
     val patientGender: String = "女",
     val hospitalName: String,
-    val campus: String = "门诊楼",
+    /** 下单必填的医院 id；改期（reschedule）也要回传，故随订单一并下发。 */
+    val hospitalId: String = "",
+    /** 医院所属县域 id：服务端据此校验县域边界，客户端只透传展示。 */
+    val hospitalCountyId: String = "",
+    val campus: String = "",
     val scheduledDateLabel: String,
     val scheduledSlotLabel: String,
     val scheduledStartAt: Long,
@@ -226,12 +269,26 @@ data class CustomerOrder(
     val reviewStars: Int? = null,
     val reviewText: String? = null,
     val reviewTags: List<String> = emptyList(),
-    val contractVersion: String = "v2026-12",
+    val contractVersion: String = "",
+    /** 假单主（共享患者的非下单人）看到该单为只读：不可支付、确认、评价、取消、改期。 */
+    val isOwnOrder: Boolean = false,
+    val readOnly: Boolean = false,
+    /** 下单人脱敏信息（共享单场景展示「由 xx 下单」）；本人下单时服务端也可能省略。 */
+    val orderedBy: OrderedByInfo? = null,
+    /** 患者脱敏姓名：共享视图下以此为准展示，`patientName` 可能是全名。 */
+    val patientMaskedName: String = "",
     val createdAt: Long,
     val updatedAt: Long,
 ) {
     val isCompleted: Boolean get() = status == OrderStatus.COMPLETED
 }
+
+/** 下单人信息（服务端 OrderedByInfo）。 */
+@Serializable
+data class OrderedByInfo(
+    val nameMasked: String = "",
+    val relationLabel: String = "",
+)
 
 @Serializable
 data class CustomerNotification(
@@ -271,16 +328,36 @@ data class AfterSalesRequest(
     val description: String,
 )
 
+/**
+ * POST /app/orders 请求体（服务端 CreateCustomerOrderInput）。
+ *
+ * ISS-11：三个版本串（告知 / 合同 / 授权书）由服务端在下单时硬比对，来源是
+ * `GET /app/compliance/consents/current`，因此这里不再写死 `*-2026-12` 默认值，
+ * 由仓库层在下单前取到当前版本再填入（取不到版本就拒单，不发脏值）。
+ */
 @Serializable
 data class CreateOrderRequest(
     val skuCode: String,
     val patientId: String,
+    val hospitalId: String,
     val hospitalName: String,
     val scheduledStartAt: Long,
     val scheduledEndAt: Long,
     val remark: String,
-    val consentVersion: String = "consent-2026-12",
-    val contractVersion: String = "contract-2026-12",
+    val consentVersion: String,
+    val contractVersion: String,
+    val authorizationVersion: String,
+)
+
+/**
+ * 合规文书的当前版本（GET /app/compliance/consents/current）。
+ * 授权书版本只在订单提交与改期时使用（服务端 ensureRescheduledAuthorization 续签窗口）。
+ */
+@Serializable
+data class ComplianceVersions(
+    val consentVersion: String = "",
+    val contractVersion: String = "",
+    val authorizationVersion: String = "",
 )
 
 @Serializable
@@ -288,19 +365,34 @@ data class ReviewRequest(val stars: Int, val tags: List<String> = emptyList(), v
 
 // ---------------- 接单端（caregiver-android） ----------------
 
+/**
+ * 接单端档案（GET /caregiver/me）。字段默认值一律中性：服务端缺字段时页面显示「未读取」，
+ * 不再把演示值（青禾县 / 4.9 / 128 / 99%）带进远程模式（ISS-20）。
+ */
 @Serializable
 data class CaregiverProfile(
     val id: String,
     val name: String,
     val phoneMasked: String,
+    /** 登录手机号脱敏值：/caregiver/me 只回 phoneMasked，该值由端侧按输入号码推导。 */
     val registeredPhoneMasked: String = "",
-    val countyName: String = "青禾县",
-    val title: String = "陪诊员 · 护理员",
-    val locationLine: String = "青禾县本地",
-    val rating: Double = 4.9,
-    val completedOrders: Int = 128,
-    val onTimeRate: Int = 99,
-    val avatarText: String = "梅",
+    val countyId: String = "",
+    val countyName: String = "",
+    /** 档案状态：ONBOARDING / ACTIVE / SUSPENDED / BLACKLISTED（服务端词表）。 */
+    val status: String = "",
+    /** 服务端下发的岗位名快照，无档案时为「陪诊员 · 护理员」。 */
+    val title: String = "",
+    /** 评分按 x10 存库、下发时 /10；0 分与「无评分」在服务端同形，故用可空区分演示与远程。 */
+    val rating: Double? = null,
+    val completedOrders: Int? = null,
+    /** /caregiver/me 无「位置描述」与「准时率」数据源，仅演示模式填充。 */
+    val locationLine: String = "",
+    val onTimeRate: Int? = null,
+    val avatarText: String = "",
+    /** 服务端当前恒回空数组（self_profile.go），保留字段以便后续接入技能标签。 */
+    val skills: List<String> = emptyList(),
+    /** 建档时刻（Unix 毫秒，取 caregivers.created_at）。 */
+    val joinedAt: Long = 0,
 )
 
 @Serializable
@@ -312,17 +404,23 @@ data class EligibilityCheck(
     val passed: Boolean,
 )
 
+/**
+ * 接单端资格自检（GET /caregiver/me/eligibility）。
+ * 服务端只发 canAccept / missingReasons / insuranceEffective / healthCertExpiresOn / checks，
+ * 休息间隔、医院准入、保单尾号没有服务端数据源（self_eligibility.go 明确省略），因此这些字段默认值取中性值，
+ * 只在演示夹具里显式赋值（ISS-20）。
+ */
 @Serializable
 data class Eligibility(
     val canAccept: Boolean,
     val missingReasons: List<String> = emptyList(),
-    val insuranceEffective: Boolean = true,
-    val insurancePolicyTail: String = "7726",
-    val healthCertExpiresOn: String = "2027-03-12",
-    val restHoursSinceLast24hShift: Int = 16,
-    val restHoursRequired: Int = 8,
-    val hospitalAdmissionValid: Boolean = true,
-    val hospitalName: String = "青禾县人民医院",
+    val insuranceEffective: Boolean = false,
+    val insurancePolicyTail: String = "",
+    val healthCertExpiresOn: String = "",
+    val restHoursSinceLast24hShift: Int = 0,
+    val restHoursRequired: Int = 0,
+    val hospitalAdmissionValid: Boolean = false,
+    val hospitalName: String = "",
     val checks: List<EligibilityCheck> = emptyList(),
 )
 
@@ -401,9 +499,15 @@ data class CaregiverTask(
     val totalCount: Int get() = tasks.size
 }
 
+/**
+ * 接单端收益行（GET /caregiver/earnings）。`amountCents` 是账本 gross_cents＝计提基数，
+ * 到手金额取 `payableCents`（＝ netCents - deductedCents，服务端算好），端侧不再自己减费率。
+ */
 @Serializable
 data class EarningItem(
     val id: String,
+    /** 账本行 ULID；订单标识由 orderId/orderNo 给出（PRE-28 起 id 不再等于订单 id）。 */
+    val orderId: String = "",
     val orderNo: String,
     val title: String,
     val dateLabel: String,
@@ -411,6 +515,14 @@ data class EarningItem(
     val amountCents: Long,
     val orderPaidCents: Long,
     val platformFeeCents: Long,
+    /** net_cents 快照（计提时点费率），费率调整不回溯。 */
+    val netCents: Long = 0,
+    /** 事故/退款扣减，SETTLED 前可能发生。 */
+    val deductedCents: Long = 0,
+    /** 到手应得＝netCents - deductedCents，由服务端给出。 */
+    val payableCents: Long = 0,
+    /** 可结算时刻（completed_at + holdDays），Unix 毫秒。 */
+    val availableAt: Long = 0,
     val settleableOn: String = "",
     val paidOnLabel: String? = null,
     val note: String = "",
@@ -426,6 +538,8 @@ data class Credential(
     val statusLabel: String,
     val valid: Boolean,
     val expiresOn: String? = null,
+    /** 提交/更新时刻（Unix 毫秒，取 caregiver_credentials.created_at）；演示件显式赋值，远程缺值为 0。 */
+    val submittedAt: Long = 0,
 )
 
 @Serializable
