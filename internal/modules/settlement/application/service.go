@@ -489,9 +489,9 @@ func (s *Service) ListEarnings(ctx context.Context, p httptransport.Principal, c
 // no county selector and no pagination, and passing them through would let a client filter another
 // caregiver's rows by status.
 //
-// from/to are the half-open window [from, to) required by AGENTS.md §6. Repo.ListEarnings keeps its
-// inclusive upper bound (the 后台 page is filtered that way and that endpoint's contract is unchanged),
-// so the mapping happens here, in the one place that has to respect both.
+// from/to are the half-open window [from, to) of AGENTS.md §6 and are handed to Repo.ListEarnings as they
+// are: the shared read applies completed_at >= from AND completed_at < to for both ends (J-5, 2026-12-27),
+// so no boundary translation is needed here anymore.
 func (s *Service) CaregiverEarnings(ctx context.Context, caregiverID string, from, to int64, limit int) ([]EarningItem, error) {
 	caregiverID = strings.TrimSpace(caregiverID)
 	if caregiverID == "" {
@@ -503,11 +503,7 @@ func (s *Service) CaregiverEarnings(ctx context.Context, caregiverID string, fro
 	if limit > 100 {
 		limit = 100
 	}
-	upper := int64(0)
-	if to > 0 {
-		upper = to - 1
-	}
-	rows, _, _, err := s.repo.ListEarnings(ctx, "", "", caregiverID, from, upper, "", limit)
+	rows, _, _, err := s.repo.ListEarnings(ctx, "", "", caregiverID, from, to, "", limit)
 	if err != nil {
 		return nil, err
 	}

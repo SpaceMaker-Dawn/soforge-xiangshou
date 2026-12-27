@@ -149,9 +149,15 @@ type IncidentRow struct {
 	UpdatedAt    int64
 }
 
-// IncidentStore persists incident tickets created by ops staff.
+// IncidentStore persists incident tickets. One producer serves both report endpoints (ops console and
+// the caregiver app), so the incident surface has a single write shape (§2.4).
 type IncidentStore interface {
 	InsertIncident(ctx context.Context, row *IncidentRow) error
+	// HasOtherOpenIncident reports whether orderID still carries an unclosed ticket other than
+	// exceptID. It is the guard of the PRE-37 compensation: reverting a freeze must never release the
+	// freeze another open incident is relying on. The predicate is the same one the settlement accrual
+	// uses for has_open_incident (deleted_at = 0 AND status <> 'CLOSED'), so "open" has one meaning.
+	HasOtherOpenIncident(ctx context.Context, orderID, exceptID string) (bool, error)
 }
 
 // CatalogPrice is the order module's view of a published price book entry.

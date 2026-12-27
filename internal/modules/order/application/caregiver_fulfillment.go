@@ -614,8 +614,9 @@ type handoverTxResult struct {
 }
 
 // ReportIncident implements POST /api/v1/caregiver/orders/:id/incidents. It delegates to the single
-// incident producer (shared with the ops endpoint) after the caregiver ownership check, and per
-// PRE-7 writes only the record + freeze marker: no settlement table is touched.
+// incident producer (shared with the ops endpoint) after the caregiver ownership check. Since PRE-37 that
+// producer freezes the order's settlement earning before it writes the ticket, so a ledger failure fails
+// the report instead of leaving a ticket with an unbacked frozen_cents=0.
 func (s *CaregiverFulfillmentService) ReportIncident(
 	ctx context.Context, p httptransport.Principal, orderID string, in IncidentInput, meta RequestMeta,
 ) (*IncidentTicket, error) {

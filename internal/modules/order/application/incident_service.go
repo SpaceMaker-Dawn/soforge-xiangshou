@@ -31,10 +31,19 @@ var incidentReporterTypes = map[actor.Type]bool{
 	actor.TypeSystem:    true,
 }
 
-// EarningFreezer freezes the real caregiver earning of an order when an incident opens. Wired in
-// bootstrap to the settlement service; nil falls back to the legacy estimate (unit tests / legacy).
+// EarningFreezer is the order module's whole write surface on the settlement ledger for one incident:
+// freeze when the ticket opens, release when a ticket is rolled back. Wired in bootstrap to the
+// settlement service (internal/bootstrap/app.go:161); nil keeps the legacy provisional estimate for
+// unit wiring and pre-ledger deployments.
 type EarningFreezer interface {
+	// FreezeForIncident freezes the order's unsettled earning and returns the frozen amount.
+	// An error means the ledger could not be written, which per PRE-37 (2026-12-27 裁决) fails the whole
+	// report. A zero amount with no error is NOT a failure: the order has no earning row yet (it accrues
+	// as FROZEN once it reaches COMPLETED, see settlement Service.Accrue) or nothing is left to freeze.
 	FreezeForIncident(ctx context.Context, orderID string) (int64, error)
+	// ReleaseForIncident applies a closing verdict. The report path only ever calls it with
+	// ("UNFREEZE", 0) to undo its own freeze; deductCents stays 0 so no ledger line is written.
+	ReleaseForIncident(ctx context.Context, orderID, result string, deductCents int64, incidentID string) error
 }
 
 type IncidentService struct {
@@ -82,8 +91,10 @@ func validateIncidentInput(in IncidentInput) (typ, level, desc string, err error
 	return typ, level, desc, nil
 }
 
-// incidentFrozenCents is the provisional frozen caregiver earning (75% of order total)
-// shown on the incident ticket; the settlement ledger will supersede it once payment/settlement lands.
+// incidentFrozenCents is the provisional frozen caregiver earning (75% of order total). Since PRE-37 it
+// is only used when no ledger freezer is wired at all: with the settlement ledger available the ticket
+// carries the amount the ledger actually froze, because a 暂估 that the ledger never backed leaves the
+// close gate (incident_admin.go `deduct > cur.FrozenCents`) unable to deduct anything.
 func incidentFrozenCents(totalCents int64) int64 {
 	if totalCents <= 0 {
 		return 0
@@ -111,10 +122,17 @@ func (s *IncidentService) Create(ctx context.Context, p httptransport.Principal,
 	}, staffActor(p), in, meta)
 }
 
-// report is the only incident writer in the codebase: validation, the incidents row, the provisional
-// freeze amount and the ORDER_INCIDENT audit shape. The caregiver endpoint reaches it through its own
-// ownership check with a CAREGIVER actor, so no second implementation of the incident surface exists.
-// Per PRE-7 it writes the record + freeze marker only: no settlement table is touched (unbuilt).
+// report is the only incident writer in the codebase: validation, the ledger freeze, the incidents row
+// and the ORDER_INCIDENT audit shape. The caregiver endpoint reaches it through its own ownership check
+// with a CAREGIVER actor, so no second implementation of the incident surface exists.
+//
+// PRE-37 (2026-12-27 裁决) closed the PRE-7 wording: the settlement ledger does exist (migrations/000014)
+// and this function writes it. Freezing and ticketing are one unit of work in the order the money needs:
+// a freeze that fails aborts the report before anything is written, and a ticket insert that fails after
+// a successful freeze rolls that freeze back. Both directions exist because the alternative — a ticket
+// whose frozen_cents stayed 0 — is not a cosmetic defect: the close gate refuses every deduction above
+// the recorded freeze (incident_admin.go `deduct > cur.FrozenCents`), so such a ticket can only ever be
+// closed as 无责全额放行, i.e. the freeze silently never protected the platform's money.
 func (s *IncidentService) report(
 	ctx context.Context, target incidentTarget, who actor.Actor, in IncidentInput, meta RequestMeta,
 ) (*IncidentTicket, error) {
@@ -129,14 +147,18 @@ func (s *IncidentService) report(
 		return nil, errs.Internal("上报身份不在 actor 值域内")
 	}
 	now := clock.NowMillis()
+	// The freeze runs first: it is the side effect the ticket exists to justify, and a ticket without it
+	// can never be adjudicated with a deduction. With no ledger row for the order the amount is 0 and
+	// that is legitimate — the accrual marks the earning FROZEN on completion (settlement Accrue reads
+	// has_open_incident), so reporting during service must keep working, SOS included.
 	frozen := incidentFrozenCents(target.TotalCents)
 	if s.freezer != nil {
-		if amt, ferr := s.freezer.FreezeForIncident(ctx, target.OrderID); ferr == nil {
-			frozen = amt
-		} else {
+		amt, ferr := s.freezer.FreezeForIncident(ctx, target.OrderID)
+		if ferr != nil {
 			log.Printf("[incident] freeze earning failed order=%s: %v", target.OrderID, ferr)
-			frozen = 0
+			return nil, errs.Internal("结算账本冻结失败，事故工单未提交，请稍后重试")
 		}
+		frozen = amt
 	}
 	row := &IncidentRow{
 		ID: id.New(), OrderID: target.OrderID, ReporterID: who.ID, ReporterType: string(who.Type),
@@ -144,6 +166,7 @@ func (s *IncidentService) report(
 		Sos: in.Sos, FrozenCents: frozen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.store.InsertIncident(ctx, row); err != nil {
+		s.compensateFreeze(ctx, target.OrderID, row.ID, err)
 		return nil, err
 	}
 	if s.audit != nil {
@@ -163,4 +186,39 @@ func (s *IncidentService) report(
 		Type: typ, Level: level, Description: desc,
 		FrozenCents: frozen, CreatedAt: now,
 	}, nil
+}
+
+// compensateFreeze rolls back a freeze whose ticket could not be written (PRE-37), mirroring the 裁决与
+// 落款同成同败 discipline the close path applies with AdminIncidentRepo.Reopen (review M6): the money move
+// and the record must succeed together or the request must fail.
+//
+// The ledger and the incidents row live in different modules and repositories, so the two writes cannot
+// share one SQL transaction without new cross-module machinery. Freezing first and compensating keeps the
+// invariant that a visible ticket never has an unbacked frozen_cents=0.
+//
+// Two guards make the rollback safe:
+//   - only roll back when no other unclosed ticket still needs the freeze, otherwise the compensation
+//     would release money an existing incident is holding;
+//   - when that check itself fails, keep the freeze. A stuck FROZEN earning is visible on the 后台应得
+//     list and reversible by hand, while a wrongly released earning is the same silent money leak PRE-37
+//     is fixing.
+func (s *IncidentService) compensateFreeze(ctx context.Context, orderID, incidentID string, cause error) {
+	if s.freezer == nil {
+		return // no freeze was written, only the provisional estimate was computed
+	}
+	open, err := s.store.HasOtherOpenIncident(ctx, orderID, incidentID)
+	if err != nil {
+		log.Printf("[incident] order=%s incident=%s: ticket insert failed (%v) and the open-ticket check "+
+			"failed (%v); the earning stays FROZEN and must be released by hand", orderID, incidentID, cause, err)
+		return
+	}
+	if open {
+		log.Printf("[incident] order=%s incident=%s: ticket insert failed (%v); the freeze stays because "+
+			"another unclosed ticket still holds it", orderID, incidentID, cause)
+		return
+	}
+	if err := s.freezer.ReleaseForIncident(ctx, orderID, "UNFREEZE", 0, incidentID); err != nil {
+		log.Printf("[incident] order=%s incident=%s: unfreeze compensation failed after insert error (%v): %v",
+			orderID, incidentID, cause, err)
+	}
 }

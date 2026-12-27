@@ -108,6 +108,21 @@ func (r *Repo) InsertIncident(ctx context.Context, row *orderapp.IncidentRow) er
 		row.FrozenCents, row.ReporterType, row.CreatedAt, row.UpdatedAt).Error
 }
 
+// HasOtherOpenIncident is the PRE-37 compensation guard. It uses the same "open" predicate as the
+// settlement accrual's has_open_incident (settlement/infrastructure/repo.go) so one word has one meaning;
+// exceptID keeps our own row out of the count, which matters when the insert timed out after Postgres had
+// already committed it.
+func (r *Repo) HasOtherOpenIncident(ctx context.Context, orderID, exceptID string) (bool, error) {
+	var rows []struct {
+		Found int `gorm:"column:found"`
+	}
+	err := r.DB.WithContext(ctx).
+		Raw(`SELECT 1 AS found FROM incidents
+		     WHERE order_id = ? AND deleted_at = 0 AND status <> 'CLOSED' AND id <> ? LIMIT 1`,
+			orderID, exceptID).Scan(&rows).Error
+	return len(rows) > 0, err
+}
+
 func (r *Repo) Items(ctx context.Context, orderID string) ([]orderapp.ItemRow, error) {
 	var rows []orderapp.ItemRow
 	err := r.DB.WithContext(ctx).

@@ -155,3 +155,28 @@ func TestLedgerProjectionIsShared(t *testing.T) {
 		t.Error("earningFrom must filter settlement_items.deleted_at when joining for paid_at")
 	}
 }
+
+// TestEarningsWindowIsHalfOpen locks J-5 (2026-12-27): the earnings list window must be 左闭右开 like the
+// rest of the codebase (AGENTS.md §6, 《工程规范与约定》§2.1, and the two existing SQL windows in
+// analytics/repository.go:53 and order/infrastructure/caregiver_earnings_repo.go:26). Before this fix the
+// upper bound was inclusive, which the caregiver read had to cancel with a `to - 1` mapping — two
+// half-fixes that only agreed as long as nobody changed either side, and which made the 后台 page include
+// the boundary millisecond the 接单端 excluded. The lock is textual because the application tests run
+// against a fake repository: only the SQL decides which rows a window returns.
+func TestEarningsWindowIsHalfOpen(t *testing.T) {
+	raw, err := os.ReadFile("repo.go")
+	if err != nil {
+		t.Fatalf("required file is missing/unreadable: repo.go (%v)", err)
+	}
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	for _, frag := range []string{"e.completed_at >= ?", "e.completed_at < ?"} {
+		if got := strings.Count(src, frag); got != 1 {
+			t.Errorf("%q must appear exactly once in ListEarnings, found %d", frag, got)
+		}
+	}
+	// Both window bounds must be placeholders, never an interpolated literal: the count above is on the
+	// exact `column <=> ?` fragment, so a hardcoded millisecond cannot satisfy it.
+	if got := strings.Count(src, "completed_at <="); got != 0 {
+		t.Errorf("an inclusive upper bound on completed_at is exactly the J-5 drift, found %d", got)
+	}
+}

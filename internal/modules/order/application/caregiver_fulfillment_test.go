@@ -269,6 +269,19 @@ func (f *fulfilFake) InsertIncident(_ context.Context, row *IncidentRow) error {
 	return nil
 }
 
+// HasOtherOpenIncident keeps the fake's view of incidents open-ended for the PRE-37 compensation guard.
+// No fixture here wires a freezer, so the compensation path never runs in these cases.
+func (f *fulfilFake) HasOtherOpenIncident(_ context.Context, orderID, exceptID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, row := range f.incidents {
+		if row != nil && row.OrderID == orderID && row.ID != exceptID && row.Status != "CLOSED" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (f *fulfilFake) Record(_ context.Context, e AuditEntry) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1002,7 +1015,8 @@ func TestCaregiverReportIncident(t *testing.T) {
 	if incidentAudit.CountyID != "county-1" {
 		t.Fatalf("the audit must stay in the caregiver's county scope: %+v", incidentAudit)
 	}
-	// PRE-7: reporting writes the record + marker only; the order state and the ledger stay alone.
+	// The report must not move the order state. This fixture wires no ledger freezer, so it is also the
+	// legacy branch: frozen_cents keeps the provisional estimate (see incidentFrozenCents, PRE-37).
 	if f.orders["ord-1"].Status != string(domain.StatusInService) || len(f.logs["ord-1"]) != 2 {
 		t.Fatalf("an incident report must not change the order state: %+v", f.orders["ord-1"])
 	}

@@ -5,7 +5,7 @@ package application
 // The caregiver list must be scoped by the session's caregiver id and nothing else: ResolveCountyScope
 // refuses actor_type=CAREGIVER (it is the STAFF data-scope helper), so this method is the caregiver-facing
 // door. These cases pin that the door cannot be widened by a county/status/cursor argument and that the
-// half-open window survives the mapping onto the shared read.
+// half-open window is handed to the shared read unchanged (J-5 moved the boundary into the SQL).
 
 import (
 	"context"
@@ -53,9 +53,9 @@ func TestCaregiverEarningsReadIsOwnerScopedAndHalfOpen(t *testing.T) {
 	if repo.county != "" || repo.status != "" || repo.cursor != "" {
 		t.Fatalf("caregiver read must not pass admin filters: county=%q status=%q cursor=%q", repo.county, repo.status, repo.cursor)
 	}
-	// 共享读的上界是闭区间（后台契约不变），这里映射成左闭右开（AGENTS.md §6）。
-	if repo.from != 1796054400000 || repo.to != 1798732800000-1 {
-		t.Fatalf("window must map [from,to) onto the inclusive shared read: got %d..%d", repo.from, repo.to)
+	// 共享读本身就是左闭右开（J-5 统一后），这里不再做闭区间换算：透传即语义。
+	if repo.from != 1796054400000 || repo.to != 1798732800000 {
+		t.Fatalf("the half-open window must reach the shared read unchanged: got %d..%d", repo.from, repo.to)
 	}
 	if repo.limit != 100 {
 		t.Fatalf("limit passthrough: %d", repo.limit)

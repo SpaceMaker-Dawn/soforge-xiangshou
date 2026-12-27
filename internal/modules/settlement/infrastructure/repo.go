@@ -431,7 +431,12 @@ func (r *Repo) ListEarnings(ctx context.Context, countyID, status, caregiverID s
 		args = append(args, from)
 	}
 	if to > 0 {
-		where += " AND e.completed_at <= ?"
+		// 左闭右开（AGENTS.md §6 与《工程规范与约定》§2.1 的统一区间约定；仓内同形制的窗口谓词见
+		// analytics repository.go:53 的 created_at >= ? AND created_at < ? 与
+		// order/infrastructure/caregiver_earnings_repo.go:26 的 submitted_at >= ? AND submitted_at < ?）。
+		// PRE-28 的 J-5 记录：这里曾把上界写成闭区间，与接单端 [from,to) 的 to-1 换算互相抵消。
+		// TestEarningsWindowIsHalfOpen 锁住本行比较符，注释里不要复述被禁形制（字面会让锁自污染）。
+		where += " AND e.completed_at < ?"
 		args = append(args, to)
 	}
 	if cursor != "" {

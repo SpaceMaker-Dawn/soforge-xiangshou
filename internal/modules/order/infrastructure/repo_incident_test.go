@@ -949,3 +949,53 @@ func TestMigrationPinsReporterTypeDomain(t *testing.T) {
 		t.Fatal("000018 down must drop exactly the constraint added by up")
 	}
 }
+
+// TestOpenIncidentPredicateIsOneDefinition locks the PRE-37 compensation guard (2026-12-27).
+//
+// HasOtherOpenIncident decides whether a failed ticket insert may roll the ledger freeze back. Getting
+// that predicate wrong cuts both ways: too wide and a deleted or CLOSED ticket blocks the release (money
+// stuck), too narrow and the release unfreezes an earning another live incident is holding (money out).
+// The repo already has one definition of "open" — has_open_incident in the settlement OrderFacts read,
+// which drives Accrue's FROZEN status — so the guard must reuse that exact shape instead of inventing a
+// second one (AGENTS.md §4 不造第二套). Static for the same reason as the INSERT locks above: the
+// application tests run on fakes, so only the SQL decides which rows count as open.
+func TestOpenIncidentPredicateIsOneDefinition(t *testing.T) {
+	root := repoRoot(t)
+	orderPath := filepath.Join(root, "internal", "modules", "order", "infrastructure", "repo.go")
+	settlePath := filepath.Join(root, "internal", "modules", "settlement", "infrastructure", "repo.go")
+
+	_, file := parseGoFile(t, orderPath)
+	fd := findFuncDecl(t, file, "HasOtherOpenIncident")
+	guard := normalizeSQL(strings.Join(stringLiteralsIn(fd), " "))
+	for _, frag := range []string{
+		"FROM incidents", "order_id = ?", "deleted_at = 0", "status <> 'CLOSED'", "id <> ?", "LIMIT 1",
+	} {
+		if !strings.Contains(guard, frag) {
+			t.Errorf("HasOtherOpenIncident (%s:%d) lost %q; statement is: %s", "repo.go", fd.Pos(), frag, guard)
+		}
+	}
+	if got := strings.Count(guard, "deleted_at"); got != 1 {
+		t.Errorf("the guard reads one table; %q appears %d times, so a second filter was added: %s", "deleted_at", got, guard)
+	}
+
+	settleSrc := normalizeSQL(readTracked(t, settlePath))
+	at := strings.Index(settleSrc, "AS has_open_incident")
+	if at < 0 {
+		t.Fatalf("the settlement OrderFacts read no longer defines has_open_incident in %s", settlePath)
+	}
+	start := strings.LastIndex(settleSrc[:at], "EXISTS(")
+	if start < 0 {
+		t.Fatalf("could not locate the has_open_incident EXISTS clause in %s", settlePath)
+	}
+	accrue := strings.ReplaceAll(settleSrc[start+len("EXISTS("):at], "i.", "")
+	const shared = "deleted_at = 0 AND status <> 'CLOSED'"
+	for _, stmt := range []struct{ label, sql string }{{"guard", guard}, {"has_open_incident", accrue}} {
+		if !strings.Contains(stmt.sql, shared) {
+			t.Errorf("%s must open incidents with %q, got: %s", stmt.label, shared, stmt.sql)
+		}
+	}
+	// 反向对照：值域写法（status IN ('OPEN','INVESTIGATING')）是 analytics 的另一种口径，不得混进这两处。
+	if strings.Contains(guard, "IN ('OPEN'") || strings.Contains(accrue, "IN ('OPEN'") {
+		t.Errorf("the open predicate drifted to the analytics value-list shape: guard=%s accrue=%s", guard, accrue)
+	}
+}
