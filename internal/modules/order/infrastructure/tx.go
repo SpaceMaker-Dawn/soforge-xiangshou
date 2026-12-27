@@ -166,7 +166,7 @@ func (t *txStore) InsertCustomerOrder(ctx context.Context, row *orderapp.CreateO
 	return nil
 }
 
-// InsertAuthorization writes a new per-order authorization letter row (reschedule re-issue).
+// InsertAuthorization writes a new per-order authorization letter row (建单事务内首签).
 func (t *txStore) InsertAuthorization(ctx context.Context, a *orderapp.AuthorizationRow) error {
 	scope := "[]"
 	if len(a.ScopeJSON) > 0 {
@@ -182,6 +182,14 @@ func (t *txStore) InsertAuthorization(ctx context.Context, a *orderapp.Authoriza
 		 VALUES (?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?, CAST(? AS JSONB), ?, ?, ?, ?, ?, 0)`,
 		a.ID, a.OrderID, a.PatientID, a.CustomerID, a.RelationCode, a.RelationLabel, scope, a.Version, evidence,
 		a.Status, a.SignedAt, a.ExpiresAt, a.CreatedAt, a.UpdatedAt).Error
+}
+
+// RenewAuthorization extends the order's existing authorization letter to the new rescheduled
+// window (每单一行、order_id 唯一：改期续签不走 VOID+重插；signed_at/evidence/version 不变).
+func (t *txStore) RenewAuthorization(ctx context.Context, orderID string, expiresAt, now int64) error {
+	return t.DB.WithContext(ctx).Exec(
+		`UPDATE authorizations SET expires_at = ?, updated_at = ? WHERE order_id = ? AND deleted_at = 0`,
+		expiresAt, now, orderID).Error
 }
 
 // RescheduleOrder moves the order's scheduled window under the optimistic version guard; status is

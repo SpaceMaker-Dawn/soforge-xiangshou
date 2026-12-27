@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	paymentapp "guard-care/internal/modules/payment/application"
+	"guard-care/internal/shared/integration/outbox"
 	"guard-care/internal/shared/kernel/clock"
 	"guard-care/internal/shared/kernel/id"
 )
@@ -244,8 +245,20 @@ func (r *Repo) MarkPaymentSuccess(ctx context.Context, paymentOrderID, transacti
 				return err
 			}
 			if err := tx.Exec(`INSERT INTO order_status_logs (id, order_id, from_status, to_status, operator_type, operator_id, operator_name, channel, reason, request_id, created_at)
-				VALUES (?, ?, ?, 'PAID', 'SYSTEM', 'sys.pay', 'ç³»ç»æ¯ä»', 'webhook', 'æ¯ä»æå', '', ?)`,
+				VALUES (?, ?, ?, 'PAID', 'SYSTEM', 'sys.pay', '系统支付', 'webhook', '支付成功', '', ?)`,
 				id.New(), orderID, orders[0].Status, now).Error; err != nil {
+				return err
+			}
+			// T8（2026-12-27）：支付回调事务内写 Outbox 事件（与订单置 PAID 原子），
+			// worker 中继投递到 Redis Streams（docs/后端DDD架构.md §7）。
+			ev, evErr := outbox.New("order", orderID, outbox.EventTypePaymentSucceeded, map[string]any{
+				"orderId": orderID, "paymentOrderId": paymentOrderID, "transactionId": transactionID,
+				"channel": po.Channel, "outTradeNo": po.OutTradeNo, "amountCents": po.AmountCents, "paidAt": now,
+			}, now)
+			if evErr != nil {
+				return evErr
+			}
+			if err := outbox.NewGormStore(nil).EnqueueTx(tx, ev); err != nil {
 				return err
 			}
 			totalCents = po.AmountCents

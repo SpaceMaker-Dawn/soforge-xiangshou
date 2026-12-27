@@ -27,7 +27,9 @@ func main() {
 	defer sqlDB.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	sum, err := devseed.Run(ctx, db)
+	// jwtSecret 透传给 devseed：caregiver_accounts.phone_hash 必须与 iam Security.PhoneHash 同
+	// HMAC key 派生（sha256("guard-care:phone-hash:"+GC_JWT_SECRET)），否则演示陪护员无法登录。
+	sum, err := devseed.Run(ctx, db, cfg.Auth.JWTSecret)
 	if err != nil {
 		log.Fatalf("seed failed: %v", err)
 	}

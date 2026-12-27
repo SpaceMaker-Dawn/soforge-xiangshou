@@ -111,7 +111,8 @@ func TestRescheduleOrderRules(t *testing.T) {
 		r.Status = "PAID"
 	}
 
-	// owner reschedules: window moved, authorization re-issued with the new expiry, status unchanged
+	// owner reschedules: window moved, authorization renewed in place (每单一行、order_id 唯一：
+	// 续签保留原行与 signed_at/evidence，仅 expires_at 延到新窗口 +24h，状态仍 SIGNED)
 	start2, end2 := oldAuth.ExpiresAt+1000, oldAuth.ExpiresAt+3600_000+1000
 	out, err := f.svc.RescheduleOrder(ctx, f.p, o.ID, "k-r4", "h-r4", RescheduleInput{ScheduledStartAt: start2, ScheduledEndAt: end2, Reason: "老人复诊改期"})
 	if err != nil {
@@ -123,8 +124,8 @@ func TestRescheduleOrderRules(t *testing.T) {
 		t.Fatalf("rescheduled order = %+v", rw.Order)
 	}
 	newAuth := f.store.authorizations[o.ID]
-	if newAuth.Status != "SIGNED" || newAuth.ID == oldAuth.ID || newAuth.ExpiresAt != end2+24*60*60*1000 {
-		t.Fatalf("re-issued authorization = %+v (old id %s)", newAuth, oldAuth.ID)
+	if newAuth.Status != "SIGNED" || newAuth.ID != oldAuth.ID || newAuth.ExpiresAt != end2+24*60*60*1000 {
+		t.Fatalf("renewed authorization = %+v (old id %s)", newAuth, oldAuth.ID)
 	}
 	if len(f.store.logs[o.ID]) != 2 {
 		t.Fatalf("status logs = %d, want 2", len(f.store.logs[o.ID]))

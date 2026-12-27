@@ -4,6 +4,7 @@ package devseed
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -37,6 +38,16 @@ func sid(tag string) string {
 func fakePhoneHash(tag string) string {
 	sum := sha256.Sum256([]byte("guard-care-seed:" + tag))
 	return hex.EncodeToString(sum[:])
+}
+
+// phoneHashOf mirrors iam/infrastructure Security.PhoneHash exactly (HMAC-SHA256 over the
+// normalized phone, keyed with sha256("guard-care:phone-hash:"+GC_JWT_SECRET)): it MUST stay in
+// sync with the production derivation or seeded caregivers cannot log in. devseed 只在 dev/staging。
+func phoneHashOf(jwtSecret, phone string) string {
+	key := sha256.Sum256([]byte("guard-care:phone-hash:" + jwtSecret))
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte(strings.TrimSpace(phone)))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 type skuSeed struct {
@@ -136,6 +147,9 @@ type seeder struct {
 	db      *gorm.DB
 	now     int64
 	inserts int
+	// jwtSecret 与 GC_JWT_SECRET 同值：caregiver_accounts.phone_hash 的 HMAC 派生需要它，
+	// 否则 seeded 陪护员无法登录（phoneHashOf 与 iam Security.PhoneHash 必须同 key）。
+	jwtSecret string
 	// staff operator (built-in super admin created by cmd/bootstrap)
 	staffID, staffName, staffRole string
 }
@@ -159,7 +173,7 @@ func (s *seeder) json(v any) string {
 
 // Run inserts demo counties, catalog, caregivers, customers/patients and orders.
 // It is idempotent: every row uses a deterministic ID and ON CONFLICT DO NOTHING.
-func Run(ctx context.Context, db *gorm.DB) (*Summary, error) {
+func Run(ctx context.Context, db *gorm.DB, jwtSecret string) (*Summary, error) {
 	var adminRows []struct {
 		ID   string `gorm:"column:id"`
 		Name string `gorm:"column:name"`
@@ -179,7 +193,7 @@ func Run(ctx context.Context, db *gorm.DB) (*Summary, error) {
 		return nil, fmt.Errorf("seed: backfill admin email: %w", err)
 	}
 	s := &seeder{
-		db: db, now: time.Now().UnixMilli(),
+		db: db, now: time.Now().UnixMilli(), jwtSecret: jwtSecret,
 		staffID: adminRows[0].ID, staffName: adminRows[0].Name, staffRole: "platform_admin",
 	}
 
@@ -247,6 +261,7 @@ func (s *seeder) seedCatalog() error {
 
 type caregiverSeed struct {
 	key, id, name, status string
+	phone                 string
 	rating, completed     int64
 	creds                 map[string]int64 // type -> expires offset from now (ms)
 	accountID             string
@@ -266,10 +281,13 @@ func (s *seeder) caregiverSeeds() []caregiverSeed {
 		"HEALTH_CERT": s.now - days(20), "TRAINING_PASS": s.now + days(100), "INSURANCE": s.now + days(10),
 	}
 	return []caregiverSeed{
-		{key: "zhang", id: sid("cg-zhang"), name: "张守兰", status: "ACTIVE", rating: 48, completed: 12, creds: valid, accountID: sid("cga-zhang"), hasAccount: true},
-		{key: "li", id: sid("cg-li"), name: "李桂芳", status: "ACTIVE", rating: 46, completed: 8, creds: liExpired, hasAccount: true, accountID: sid("cga-li")},
-		{key: "wang", id: sid("cg-wang"), name: "王秀英", status: "ACTIVE", rating: 49, completed: 15, creds: valid, accountID: sid("cga-wang"), hasAccount: true},
-		{key: "zhao", id: sid("cg-zhao"), name: "赵敏", status: "SUSPENDED", rating: 40, completed: 3, creds: zhaoExpired},
+		// phone：dev 可登录手机号（T4 补测 / Android 远程联调），phone_hash 与 iam Security.PhoneHash 同
+		// HMAC 派生（key = sha256("guard-care:phone-hash:"+GC_JWT_SECRET)），password = Guard1234（bcrypt）。
+		// 凭证与 GC_JWT_SECRET 绑定，换 secret 需重种（详见 docs/数据库设计.md §3.5）。
+		{key: "zhang", id: sid("cg-zhang"), name: "张守兰", status: "ACTIVE", phone: "13800000001", rating: 48, completed: 12, creds: valid, accountID: sid("cga-zhang"), hasAccount: true},
+		{key: "li", id: sid("cg-li"), name: "李桂芳", status: "ACTIVE", phone: "13800000002", rating: 46, completed: 8, creds: liExpired, hasAccount: true, accountID: sid("cga-li")},
+		{key: "wang", id: sid("cg-wang"), name: "王秀英", status: "ACTIVE", phone: "13800000003", rating: 49, completed: 15, creds: valid, accountID: sid("cga-wang"), hasAccount: true},
+		{key: "zhao", id: sid("cg-zhao"), name: "赵敏", status: "SUSPENDED", phone: "13800000004", rating: 40, completed: 3, creds: zhaoExpired},
 	}
 }
 
@@ -302,12 +320,22 @@ func (s *seeder) seedCaregivers(countyID string) ([]caregiverSeed, []string, err
 		}
 		if cg.hasAccount {
 			accounts[i] = cg.accountID
-			if err := s.insert("caregiver_accounts", map[string]any{
-				"id": cg.accountID, "caregiver_id": cg.id, "phone_hash": fakePhoneHash(cg.accountID),
-				"phone_enc": "", "password_hash": "", "status": "ACTIVE",
-				"activated_at": s.now - days(15), "last_login_at": s.now - hours(1),
-				"created_at": s.now - days(18), "updated_at": s.now - hours(1), "deleted_at": 0,
-			}); err != nil {
+			pwd, err := bcrypt.GenerateFromPassword([]byte("Guard1234"), bcrypt.DefaultCost)
+			if err != nil {
+				return nil, nil, fmt.Errorf("seed: hash caregiver password: %w", err)
+			}
+			// upsert 而非 insert-on-conflict-do-nothing：手机号哈希绑定 GC_JWT_SECRET，
+			// 换 secret 重种时必须覆盖旧行，否则演示陪护员永远无法登录（T4 补测实踩）。
+			if err := s.db.WithContext(context.Background()).Exec(`INSERT INTO caregiver_accounts
+				 (id, caregiver_id, phone_hash, phone_enc, password_hash, status, activated_at, last_login_at, created_at, updated_at, deleted_at)
+				 VALUES (?, ?, ?, '', ?, 'ACTIVE', ?, ?, ?, ?, 0)
+				 ON CONFLICT (id) DO UPDATE SET
+					 phone_hash = EXCLUDED.phone_hash,
+					 password_hash = EXCLUDED.password_hash,
+					 status = 'ACTIVE',
+					 updated_at = EXCLUDED.updated_at`,
+				cg.accountID, cg.id, phoneHashOf(s.jwtSecret, cg.phone), string(pwd),
+				s.now-days(15), s.now-hours(1), s.now-days(18), s.now-hours(1)).Error; err != nil {
 				return nil, nil, err
 			}
 		} else {
@@ -588,6 +616,16 @@ func (s *seeder) seedOrders(caregivers []caregiverSeed, accounts []string, custo
 				return err
 			}
 		}
+	}
+	// T4 真库冒烟修复（2026-12-27）：seed 直接写 GC+日期+0001..0010 的 order_no，但未初始化
+	// order_no_counters，导致 API 新单当日从 0001 起号必然撞 uq_orders_order_no_active → 50000。
+	// 这里把当日计数器推到已用序号数（GREATEST 保幂等：已更大的计数器不回退），与
+	// NextOrderNo 的 upsert 同形制（prefix = GC + yymmdd）。
+	if err := s.db.WithContext(context.Background()).Exec(
+		`INSERT INTO order_no_counters (prefix, last_seq) VALUES (?, ?)
+		 ON CONFLICT (prefix) DO UPDATE SET last_seq = GREATEST(order_no_counters.last_seq, EXCLUDED.last_seq)`,
+		"GC"+datePart, int64(len(orders))).Error; err != nil {
+		return fmt.Errorf("seed: align order_no_counters for prefix GC%s: %w", datePart, err)
 	}
 	_ = adminLog
 	return nil

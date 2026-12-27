@@ -337,11 +337,21 @@ func (f *fakeCustomerStore) RescheduleOrder(_ context.Context, orderID string, e
 	return true, nil
 }
 
-// InsertAuthorization replaces the order's authorization letter (reschedule re-issue: the old row
-// was VOID-ed first, so the fake keeps only the latest letter per order).
+// InsertAuthorization writes the order's authorization letter (建单事务内首签).
 func (f *fakeCustomerStore) InsertAuthorization(_ context.Context, a *AuthorizationRow) error {
 	cp := *a
 	f.authorizations[a.OrderID] = &cp
+	return nil
+}
+
+// RenewAuthorization extends the existing letter to the new rescheduled window (每单一行：续签不走 VOID+重插).
+func (f *fakeCustomerStore) RenewAuthorization(_ context.Context, orderID string, expiresAt, now int64) error {
+	a, ok := f.authorizations[orderID]
+	if !ok {
+		return nil
+	}
+	a.ExpiresAt = expiresAt
+	a.UpdatedAt = now
 	return nil
 }
 

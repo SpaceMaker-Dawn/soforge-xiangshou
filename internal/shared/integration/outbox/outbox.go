@@ -22,6 +22,13 @@ const (
 	StatusFailed    = "FAILED"
 )
 
+// Event types published on the stream (consumers route on these; unknown types are no-op acked).
+const (
+	// EventTypePaymentSucceeded is written in the payment webhook transaction (T8): the order just
+	// turned PAID. Consumers: notification (订单支付成功推送) / analytics.
+	EventTypePaymentSucceeded = "payment.succeeded"
+)
+
 // MaxAttempts is the delivery budget before an event moves to FAILED (operator-visible, never retried automatically).
 const MaxAttempts = 5
 

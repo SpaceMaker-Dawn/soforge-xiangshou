@@ -28,34 +28,24 @@ func main() {
 	defer rdb.Close()
 
 	deps := bootstrap.NewWorkerDeps(cfg, db, rdb)
-	log.Printf("guard-care worker started (env=%s): offer expiry + 24h auto-confirm + outbox relay sweeps every 30s", cfg.App.Env)
+	log.Printf("guard-care worker started (env=%s): offers/auto-confirm + expiry scan + outbox relay/streams + day-close reconcile, sweeps every 30s", cfg.App.Env)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 
-	ctx := context.Background()
-	sweep := func() {
-		if _, err := deps.Orders.ExpireOffers(ctx); err != nil {
-			log.Printf("[worker] expire offers failed: %v", err)
-		}
-		if _, err := deps.Orders.AutoConfirm(ctx); err != nil {
-			log.Printf("[worker] auto confirm failed: %v", err)
-		}
-		if deps.Outbox != nil {
-			deps.Outbox.RunLoopLogging(ctx)
-		}
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	// one sweep right away so a restart does not wait a full tick
-	sweep()
+	deps.RunAll(ctx)
 	for {
 		select {
 		case <-sigCh:
 			log.Printf("guard-care worker shutting down")
 			return
 		case <-ticker.C:
-			sweep()
+			deps.RunAll(ctx)
 		}
 	}
 }

@@ -680,11 +680,10 @@ func (s *CustomerService) RescheduleOrder(
 			if err := tx.CancelActiveAssignments(ctx, order.ID, now); err != nil {
 				return err
 			}
-			if err := tx.VoidAuthorization(ctx, order.ID, now); err != nil {
-				return err
-			}
 			// Re-issue the authorization letter for the new window (same signedAt, expiresAt moved
 			// to the new scheduled end + 24h). A no-op when the order predates per-order letters.
+			// 每单一行（order_id 唯一，§3.9.6）：改期是【原行续签】，不走 VOID+重插——VOID 只属于
+			// 取消/退款路径；先 VOID 再续签会把唯一一行留在 VOID 态且无法复活。
 			if err := s.ensureRescheduledAuthorization(ctx, tx, order, in.ScheduledEndAt, now); err != nil {
 				return err
 			}
@@ -705,8 +704,11 @@ func (s *CustomerService) RescheduleOrder(
 	})
 }
 
-// ensureRescheduledAuthorization re-issues the order's authorization letter for the new window:
-// the old SIGNED row is marked VOID (by VoidAuthorization just before) and a fresh row is inserted.
+// ensureRescheduledAuthorization renews the order's authorization letter for the new window.
+// T4 真库冒烟修复（2026-12-27）：authorizations 的唯一索引是 UNIQUE(order_id) WHERE deleted_at = 0
+// （000001_init.up.sql :2091；docs/数据库设计.md §3.9.6「order_id 唯一、每单一份授权书」），
+// 旧的「VOID + 插新行」必然撞 uq_authorizations_order —— 改期改为【原行续签窗口】：保留
+// signed_at/evidence/版本快照，仅把 expires_at 延到新服务窗 +24h（取消/退款路径仍走 VOID）。
 // Kept best-effort: an order that has no authorization row (created before per-order letters) is
 // left untouched, which preserves the legacy path.
 func (s *CustomerService) ensureRescheduledAuthorization(ctx context.Context, tx TxStore, order *domain.Order, newEndAt, now int64) error {
@@ -727,12 +729,7 @@ func (s *CustomerService) ensureRescheduledAuthorization(ctx context.Context, tx
 	if expires <= now+24*60*60*1000 {
 		expires = now + 24*60*60*1000
 	}
-	old.ID = id.New()
-	old.ExpiresAt = expires
-	old.Status = "SIGNED"
-	old.UpdatedAt = now
-	old.CreatedAt = now
-	return tx.InsertAuthorization(ctx, old)
+	return tx.RenewAuthorization(ctx, order.ID, expires, now)
 }
 
 func rescheduleReason(reason string) string {

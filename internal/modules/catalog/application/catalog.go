@@ -9,17 +9,19 @@ import (
 
 // CatalogHospital is one hospital option of GET /api/v1/app/catalog/hospitals.
 type CatalogHospital struct {
-	ID            string   `json:"id"`
-	CountyID      string   `json:"countyId"`
-	Name          string   `json:"name"`
-	Level         string   `json:"level"`
-	Address       string   `json:"address"`
-	LocationLat   float64  `json:"locationLat"`
-	LocationLng   float64  `json:"locationLng"`
-	FenceReady    bool     `json:"fenceReady"`
-	Status        string   `json:"status"`
-	AccessStatus  string   `json:"accessStatus"`
-	ServiceItems  []string `json:"serviceItems"`
+	ID           string  `json:"id"`
+	CountyID     string  `json:"countyId"`
+	Name         string  `json:"name"`
+	Level        string  `json:"level"`
+	Address      string  `json:"address"`
+	LocationLat  float64 `json:"locationLat"`
+	LocationLng  float64 `json:"locationLng"`
+	FenceReady   bool    `json:"fenceReady"`
+	Status       string  `json:"status"`
+	AccessStatus string  `json:"accessStatus"`
+	// ServiceItems 不落 SQL 列（ListHospitals 读后派生），必须 gorm:"-"：无标签时 gorm Scan 会
+	// 对 []string 字段报 "unsupported data type: &[]" 噪声错误（T4 冒烟 2026-12-27 发现）。
+	ServiceItems []string `json:"serviceItems" gorm:"-"`
 }
 
 // CatalogSku is one sellable SKU option of GET /api/v1/app/catalog/skus.

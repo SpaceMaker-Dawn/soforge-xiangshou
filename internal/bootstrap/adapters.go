@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"strings"
 
 	auditapp "guard-care/internal/modules/audit/application"
 	caregiverapp "guard-care/internal/modules/caregiver/application"
@@ -13,6 +14,7 @@ import (
 	paymentapp "guard-care/internal/modules/payment/application"
 	platformapp "guard-care/internal/modules/platform/application"
 	settlementapp "guard-care/internal/modules/settlement/application"
+	"guard-care/internal/shared/kernel/actor"
 )
 
 // priceProviderAdapter converts catalog price quotes into the order module's port type.
@@ -219,4 +221,24 @@ func (a *caregiverEarningLedgerAdapter) CaregiverEarnings(
 		})
 	}
 	return out, nil
+}
+
+// expiryAuditRecorder adapts the caregiver expiry scan (T7/PRE-32) to the audit module: one
+// CAREGIVER_CREDENTIAL_EXPIRED / PARTNER_LICENSE_EXPIRED entry per newly-expired compliance row,
+// written with the SYSTEM sys.expire actor (写入时快照; never via HTTP, AGENTS §6).
+type expiryAuditRecorder struct{ audit *auditapp.Service }
+
+func (r *expiryAuditRecorder) RecordExpired(ctx context.Context, item caregiverapp.ExpiringItem, action, requestID string, now int64) error {
+	return r.audit.Record(ctx, auditapp.Entry{
+		Actor:     actor.System(actor.SysExpire),
+		Action:    action,
+		Resource:  strings.ToLower(item.Source),
+		ResourceID: item.OwnerID + ":" + item.Type,
+		CountyID:  item.CountyID,
+		RequestID: requestID,
+		Detail: map[string]any{
+			"source": item.Source, "ownerType": item.OwnerType, "ownerId": item.OwnerID,
+			"ownerName": item.OwnerName, "type": item.Type, "expiresAt": item.ExpiresAt,
+		},
+	})
 }

@@ -28,7 +28,13 @@ func main() {
 	// GC_RESET_DEV=1 is the development/test "clean start": wipe casbin_rule and re-seed from
 	// config/casbin/policy.csv so every test run begins from a deterministic permission state.
 	// Production must never set it (cmd/bootstrap is not an API request path).
+	// T18（docs/待办清单 T18，2026-12-27）：部署规范之外的代码级硬保护——非 dev 环境强制忽略并告警，
+	// 防止误配的环境变量在生产清空 casbin_rule（权限态）后重种。
 	resetDev := os.Getenv("GC_RESET_DEV") == "1"
+	if resetDev && !cfg.IsDev() {
+		log.Printf("[warn] 环境非 dev（env=%s），已强制忽略 GC_RESET_DEV=1（T18 硬保护：生产禁止重置 Casbin 策略）", cfg.App.Env)
+		resetDev = false
+	}
 	res, err := svc.Run(context.Background(), iamapp.BootstrapOptions{
 		Username:      os.Getenv("GC_BOOTSTRAP_ADMIN_USERNAME"),
 		Email:         os.Getenv("GC_BOOTSTRAP_ADMIN_EMAIL"),

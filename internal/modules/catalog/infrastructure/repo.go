@@ -92,13 +92,16 @@ func (r *Repo) SKURequiresCareAide(ctx context.Context, skuCode string) (bool, e
 
 // ListHospitals lists county hospitals (status ACTIVE first) with fence readiness derived from
 // coordinates (missing 0/0 means check-in geofence is unavailable, matching 43011 semantics).
+// T4 真库冒烟修复（2026-12-27）：status 直接输出 hospitals.status 原文本（'ACTIVE' 等），
+// 不再用布尔表达式覆盖列名——原 `(status = 'ACTIVE') AS status` 扫进 string DTO 会变成
+// 字面量 "true"，客户端拿不到状态枚举；ACTIVE 优先排序改用显式表达式，不再借用输出别名。
 func (r *Repo) ListHospitals(ctx context.Context, countyID string) ([]catalogapp.CatalogHospital, error) {
 	var rows []catalogapp.CatalogHospital
 	err := r.DB.WithContext(ctx).Raw(`SELECT id, county_id, name, level, address,
 		location_lat AS location_lat, location_lng AS location_lng,
-		(status = 'ACTIVE') AS status, ''::text AS access_status
+		status, ''::text AS access_status
 		FROM hospitals WHERE county_id = ? AND deleted_at = 0
-		ORDER BY status ASC, name ASC`, countyID).Scan(&rows).Error
+		ORDER BY (status = 'ACTIVE') DESC, name ASC`, countyID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +131,10 @@ func (r *Repo) ListSkus(ctx context.Context, countyID string) ([]catalogapp.Cata
 		Included         string `gorm:"column:included"`
 		Excluded         string `gorm:"column:excluded"`
 	}
+	// T4 真库冒烟修复（2026-12-27）：service_skus 表没有 sort_order 列（见 000001_init.up.sql），
+	// 原 `ORDER BY s.sort_order ASC` 在真 PostgreSQL 上报 column does not exist，被应用层统一
+	// 映射成 40400「该县区暂未发布价目表」——假件单测全绿看不见，只有真库联调才暴露。
+	// 排序语义改为与 GetPublishedPrice 同源的 `category, code`。
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT s.code AS sku_code, s.name AS sku_name, s.category, s.unit,
 		       i.price_cents, s.requires_care_aide, i.included::text AS included, i.excluded::text AS excluded
@@ -137,7 +144,7 @@ func (r *Repo) ListSkus(ctx context.Context, countyID string) ([]catalogapp.Cata
 		WHERE pb.county_id = ? AND pb.status = 'PUBLISHED' AND pb.deleted_at = 0
 		  AND pb.id = (SELECT id FROM price_books WHERE county_id = ? AND status = 'PUBLISHED' AND deleted_at = 0
 		               ORDER BY published_at DESC, created_at DESC LIMIT 1)
-		ORDER BY s.sort_order ASC, s.code ASC`, countyID, countyID).Scan(&rows).Error
+		ORDER BY s.category ASC, s.code ASC`, countyID, countyID).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

@@ -1076,6 +1076,15 @@ func (s *Service) applyRunRecon(ctx context.Context, p appctx.Principal, billDat
 	if err := requirePlatformScope(p); err != nil {
 		return nil, err
 	}
+	return s.runReconciliation(ctx, billDate, channel, actor.Actor{
+		Type: actor.TypeStaff, ID: p.UserID, Name: p.Name, RoleCode: p.RoleCode, CountyID: p.CountyID,
+	}, meta.RequestID)
+}
+
+// runReconciliation is the shared day-close core (T9): validation, channel loop, recon rows and
+// audit. The admin endpoint wraps it with platform-scope + idempotency; the worker calls it with a
+// SYSTEM actor (sys.settle — 资金域日终批处理，无专属岗位码，岗位表取最近语义).
+func (s *Service) runReconciliation(ctx context.Context, billDate, channel string, act actor.Actor, requestID string) (*ReconItem, error) {
 	billDate = strings.TrimSpace(billDate)
 	if billDate == "" {
 		return nil, payValidation("请填写对账日期（YYYY-MM-DD）", "billDate", "required")
@@ -1124,11 +1133,19 @@ func (s *Service) applyRunRecon(ctx context.Context, p appctx.Principal, billDat
 		last = item
 	}
 	if last != nil {
-		s.record(ctx, p, "RECONCILIATION_RUN", last.ID, map[string]any{
+		s.recordActor(ctx, act, "RECONCILIATION_RUN", last.ID, map[string]any{
 			"billDate": billDate, "channel": ch, "diffCount": last.DiffCount, "diffCents": last.DiffCents,
-		}, meta)
+		}, requestID)
 	}
 	return last, nil
+}
+
+// RunSystemReconciliation is the worker entry (T9 日终对账消费者): same numbers and audit semantics
+// as the admin endpoint, without the platform-scope principal (worker side) or idempotency (the
+// recon rows are upserts, so a repeated run for the same bill date is safe).
+func (s *Service) RunSystemReconciliation(ctx context.Context, billDate, channel string) error {
+	_, err := s.runReconciliation(ctx, billDate, channel, actor.System(actor.SysSettle), "worker")
+	return err
 }
 
 func (s *Service) record(ctx context.Context, p appctx.Principal, action, resourceID string, detail map[string]any, meta RequestMeta) {
@@ -1139,5 +1156,16 @@ func (s *Service) record(ctx context.Context, p appctx.Principal, action, resour
 		Actor: actor.Actor{Type: actor.TypeStaff, ID: p.UserID, Name: p.Name, RoleCode: p.RoleCode, CountyID: p.CountyID, Channel: "admin"},
 		Action: action, Resource: "payment_channel_config", ResourceID: resourceID,
 		CountyID: p.CountyID, RequestID: meta.RequestID, IP: meta.IP, Detail: detail,
+	})
+}
+
+// recordActor writes the same audit shape with an explicit actor (worker SYSTEM path, T9).
+func (s *Service) recordActor(ctx context.Context, act actor.Actor, action, resourceID string, detail map[string]any, requestID string) {
+	if s.audit == nil {
+		return
+	}
+	_ = s.audit.Record(ctx, AuditEntry{
+		Actor: act, Action: action, Resource: "payment_reconciliation", ResourceID: resourceID,
+		RequestID: requestID, Detail: detail,
 	})
 }

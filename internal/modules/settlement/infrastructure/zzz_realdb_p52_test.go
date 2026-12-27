@@ -19,7 +19,9 @@ import (
 func TestRealDBConfirmPaidPaysTheLedgerPayable(t *testing.T) {
 	dsn := os.Getenv("GC_P52_DSN")
 	if dsn == "" {
-		t.Fatal("GC_P52_DSN is not set - this probe only runs against the sibling database")
+		// T20（docs/待办清单-文档同步收口-2026-12-27.md）：按约定隔离——未显式指定真库 DSN 时
+		// 跳过而非失败，保证 `go test ./...` 门禁不依赖外部环境；要复跑取证时设 GC_P52_DSN 即可。
+		t.Skip("GC_P52_DSN is not set - this probe only runs against the sibling database")
 	}
 	if !strings.Contains(dsn, "guard_care_p52") {
 		t.Fatal("GC_P52_DSN does not point at guard_care_p52 - refusing to touch another database")

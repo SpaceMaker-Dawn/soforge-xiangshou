@@ -372,8 +372,11 @@ type TxStore interface {
 	// UpdateOrderHospital replaces the chosen hospital (hospital_id / hospital_county_id / hospital_name)
 	// under the optimistic version guard (reschedule with hospitalId). It never touches orders.county_id.
 	UpdateOrderHospital(ctx context.Context, orderID string, expectedVersion int, hospitalID, hospitalCountyID, hospitalName string, now int64) (bool, error)
-	// InsertAuthorization writes a new per-order authorization letter row (reschedule re-issue).
+	// InsertAuthorization writes a new per-order authorization letter row (建单事务内首签).
 	InsertAuthorization(ctx context.Context, a *AuthorizationRow) error
+	// RenewAuthorization extends the order's existing authorization letter to the new rescheduled
+	// window (authorizations.order_id 唯一、每单一份：改期续签不走 VOID+重插，见 §3.9.6).
+	RenewAuthorization(ctx context.Context, orderID string, expiresAt, now int64) error
 }
 
 // HospitalRef is the hospital master row the order references (hospital_id / hospital_county_id).
