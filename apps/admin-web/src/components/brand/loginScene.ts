@@ -36,6 +36,7 @@ function createGlowTexture(inner: string, outer: string): THREE.CanvasTexture {
  * 登录页 3D 场景「守夜穹顶」：
  * 伞骨穹顶（守护伞）+ 琥珀灯芯（守夜灯）+ 轨道微粒与护盾弧（陪伴 / 守护）+ 星尘。
  * 纯 three.js 核心，不引 examples 附加包；透明底叠加在深墨品牌区上。
+ * 视差交互只在光标位于动画区（左侧 45% 品牌区）内生效，离开即回正。
  */
 export function mountLoginScene(container: HTMLElement, options: LoginSceneOptions = {}): LoginSceneHandle {
   const reducedMotion = Boolean(options.reducedMotion);
@@ -339,14 +340,47 @@ export function mountLoginScene(container: HTMLElement, options: LoginSceneOptio
 
   const pointer = { x: 0, y: 0 };
   const pointerTarget = { x: 0, y: 0 };
+  let pointerInside = false;
+
+  function setPointerInside(next: boolean) {
+    if (pointerInside === next) return;
+    pointerInside = next;
+    container.classList.toggle("is-pointer-inside", next);
+  }
+
+  /** 光标离开动画区：视差目标回正，场景恢复自然状态 */
+  function resetPointer() {
+    pointerTarget.x = 0;
+    pointerTarget.y = 0;
+    setPointerInside(false);
+  }
 
   function handlePointerMove(event: PointerEvent) {
     const rect = container.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    if (rect.width === 0 || rect.height === 0) {
+      resetPointer();
+      return;
+    }
+    // 只有光标位于 3D 动画区域（左侧 45% 品牌区）内才驱动视差；
+    // 右侧白色表单区及区域外移动一律视为「不在场」，视差缓慢回正
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) {
+      resetPointer();
+      return;
+    }
+    setPointerInside(true);
     const nx = (event.clientX - rect.left) / rect.width;
     const ny = (event.clientY - rect.top) / rect.height;
     pointerTarget.x = Math.max(-1, Math.min(1, (nx - 0.5) * 2));
     pointerTarget.y = Math.max(-1, Math.min(1, (ny - 0.5) * 2));
+  }
+
+  function handlePointerLeave() {
+    resetPointer();
   }
 
   let rafId = 0;
@@ -450,6 +484,8 @@ export function mountLoginScene(container: HTMLElement, options: LoginSceneOptio
   }
 
   window.addEventListener("pointermove", handlePointerMove, { passive: true });
+  document.documentElement.addEventListener("pointerleave", handlePointerLeave);
+  window.addEventListener("blur", handlePointerLeave);
   document.addEventListener("visibilitychange", handleVisibility);
   canvas.addEventListener("webglcontextlost", handleContextLost);
 
@@ -463,8 +499,11 @@ export function mountLoginScene(container: HTMLElement, options: LoginSceneOptio
     dispose() {
       stop();
       window.removeEventListener("pointermove", handlePointerMove);
+      document.documentElement.removeEventListener("pointerleave", handlePointerLeave);
+      window.removeEventListener("blur", handlePointerLeave);
       document.removeEventListener("visibilitychange", handleVisibility);
       canvas.removeEventListener("webglcontextlost", handleContextLost);
+      container.classList.remove("is-pointer-inside");
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       for (const item of disposables) item.dispose();

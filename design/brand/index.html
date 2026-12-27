@@ -429,7 +429,7 @@
         <div class="bg-kicker">02 · LOGIN 3D SCENE · THREE.JS</div>
         <h2>登录页 3D 场景「守夜穹顶」</h2>
       </div>
-      <p>运营工作台登录页左侧深墨品牌区：一把撑开的伞骨穹顶罩着一盏呼吸的琥珀守夜灯，轨道微粒与两道护盾弧缓慢环绕，星尘在远处漂移。鼠标移动时整个穹顶轻微视差倾斜，像值夜的人抬眼看了一眼门口。</p>
+      <p>运营工作台登录页左侧深墨品牌区（固定占整屏 45%）：一把撑开的伞骨穹顶罩着一盏呼吸的琥珀守夜灯，轨道微粒与两道护盾弧缓慢环绕，星尘在远处漂移。<b>只有光标进入这 45% 区域</b>，穹顶才随鼠标轻微视差倾斜，像值夜的人抬眼看了一眼门口；光标在右侧表单区时不响应。</p>
     </div>
 
     <div class="scene-grid">
@@ -477,7 +477,7 @@
           <tr><td>守夜灯</td><td>琥珀灯芯球体 + 双层径向光晕 Sprite + 极淡向下光锥；1.45Hz 呼吸缩放与透明度脉动。</td></tr>
           <tr><td>陪伴轨道</td><td>150 颗微粒（22% 琥珀 / 其余薄荷绿）沿倾斜椭圆轨道反向缓转；2 道 Torus 护盾弧反向缓转。</td></tr>
           <tr><td>星尘</td><td>420 颗远景点，8–17 半径球壳内分布，极慢旋转。</td></tr>
-          <tr><td>交互</td><td><code>pointermove</code> 驱动视差（Y 轴 ±0.26 rad、X 轴 ±0.16 rad），缓动跟随；不改页面滚动。</td></tr>
+          <tr><td>交互</td><td><b>仅光标位于左侧 45% 动画区内</b>时 <code>pointermove</code> 才驱动视差（Y 轴 ±0.26 rad、X 轴 ±0.16 rad），缓动跟随；在右侧表单区、区域外或离开窗口时视差回正；不改页面滚动。</td></tr>
           <tr><td>性能</td><td>动态 <code>import("three")</code> 独立 chunk（约 137 kB gzip），不拖慢登录表单；<code>IntersectionObserver</code> + <code>visibilitychange</code> 不可见即停；<code>devicePixelRatio</code> 上限 2。</td></tr>
           <tr><td>降级</td><td>无 WebGL / 初始化失败 → CSS 星空底；<code>prefers-reduced-motion</code> → 只渲染一帧静态画面；移动端（≤900px）隐藏画布。</td></tr>
           <tr><td>释放</td><td>组件卸载时取消 rAF、移除监听、dispose 几何体 / 材质 / 纹理 / 渲染器并 <code>forceContextLoss</code>。</td></tr>

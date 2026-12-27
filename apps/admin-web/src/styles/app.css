@@ -87,7 +87,8 @@ a {
 .auth-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(360px, 42%) 1fr;
+  /* 左侧 3D 动画品牌区固定占整屏 45%，右侧表单区占其余 55% */
+  grid-template-columns: 45% 1fr;
 }
 
 .auth-brand {
